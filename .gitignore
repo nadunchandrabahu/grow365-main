@@ -55,3 +55,6 @@ secrets/
 # Supabase CLI local state
 supabase/.branches/
 supabase/.temp/
+
+# Personal setup notes (kept locally, not in git)
+check-these.md
