@@ -1,0 +1,99 @@
+# Decisions
+
+Each entry: the decision, why, what else was considered, and when to revisit. Researched November 2026. Changing any of these needs the human's approval; record the change here with a date.
+
+---
+
+## D1. Expo (React Native) for iOS and Android
+**Decision:** one TypeScript codebase on Expo SDK 58 (React Native 0.88, React 19.3) with Expo Router.
+**Why:** one codebase for both stores; EAS builds iOS in the cloud, which matters because development happens on Windows; over-the-air updates for JavaScript fixes; mature libraries for everything Grow365 needs (WebView, pager, notifications, secure storage, image picking, in-app purchases through RevenueCat).
+**Considered:** Flutter (good, but a second language and weaker fit with the existing Expo and Supabase experience); native Swift and Kotlin (two codebases, needs a Mac for iOS).
+**Revisit:** not for the first release.
+
+## D2. Development builds instead of Expo Go
+**Decision:** phones run development builds (`expo-dev-client`): Android built locally or with EAS, iPhone built with EAS and installed through internal distribution.
+**Why:** through 2026 the store versions of Expo Go have lagged behind SDK releases while waiting on App Store approval, and Expo now recommends development builds for real apps. Expo Go also can't run some libraries the app will need (Google Sign-In needs custom native code; real in-app purchases need a development build), and remote push doesn't work in Expo Go on Android. A development build behaves like the shipped app.
+**Cost:** installing anything other than Expo Go on an iPhone needs the paid Apple Developer Program ($99 a year), and there's no iOS simulator on Windows. Until the Apple account exists, Expo Go from the App Store can preview early screens only if its SDK matches the project.
+**Revisit:** never for the iPhone build itself; Expo Go is a convenience at most.
+
+## D3. Supabase as the backend, in a US East region
+**Decision:** Supabase (Postgres, Auth, Storage, Realtime, Edge Functions, pg_cron). Projects: local (Docker) for tests, cloud dev on the free plan, cloud prod on Pro ($25 a month) from the beta onward. Region: East US.
+**Why:**
+- The data is relational (users, groups, memberships, studies, interactions) and the access rules are subtle (time windows by timezone, interaction-based access, a future paywall). Postgres row-level security puts those rules next to the data, and pgTAP lets them be proven with tests.
+- One service covers auth, file storage, realtime group feeds, server functions and scheduled jobs.
+- The free plan (500 MB database, 1 GB files, 50,000 monthly active users) is plenty for building and testing. Free projects pause after a week of inactivity, so production goes on Pro.
+- Grow Ministries International is based in Kansas and focused on the US; East US keeps most users close, and global users still get acceptable latency (images come from a CDN).
+- Keep the dev project in a separate free organisation so it doesn't add compute charges once prod is on Pro.
+**Considered:** Firebase (document database, so access rules like R1/R2 are awkward, and read-based pricing is hard to predict); Convex (great developer experience, but access logic lives in application code rather than tested database policies, and the team already knows Supabase).
+**Watch:** Supabase is retiring the old `anon` and `service_role` keys by the end of 2026. Use only publishable (`sb_publishable_…`) and secret (`sb_secret_…`) keys from day one.
+
+## D4. Study reader: the live Adobe Express page in a native screen
+**Decision:** a native reader screen hosting the live, published Adobe Express page in the system web engine (WKWebView on iOS, Android System WebView) through `react-native-webview`, with native header controls and no browser interface. The display mode (Adobe's normal page or its screen-reader-friendly `?page-mode=static` mode) is chosen in spike 0.7 and stored in `app_config.reader_mode`.
+**Facts behind it:**
+- Adobe offers no native SDK for viewing Express pages. Its Embed SDK brings Express *editing* tools into web applications (JavaScript only, business approval required); it doesn't render published pages in mobile apps.
+- A published Express page is a JavaScript web page. The sample study uses Adobe's own scrolling engine, loads an Adobe analytics frame and a OneTrust cookie banner, and carries `og:title` (the date) and a 1024×512 `og:image`.
+- Only a web engine can show the live page. Anything else (PDF export, copying the text into the app) is a snapshot that has to be re-made whenever the page changes.
+**What "not a browser" means here:** no Safari or Chrome sheet, no address bar, no leaving the app. The user sees a native screen; links that point elsewhere open outside the app.
+**Options considered:**
+| Option | Live page | Feels native | Verdict |
+|---|---|---|---|
+| Native screen + WebView (normal mode) | yes | good, but Adobe's custom scrolling may feel non-native | candidate |
+| Native screen + WebView (static mode) | yes | normal document scrolling, accessible, easy progress tracking; but it's an undocumented URL option and loads full-size images | candidate, needs a fallback |
+| SFSafariViewController / Chrome Custom Tabs | yes | no, it's visibly a browser | rejected |
+| Export to PDF or structured content rendered natively | no | yes | rejected for now; possible plan B if WebView fails review or UX |
+| Adobe's webpage embed code | no, a preview card that links out | no | rejected |
+**App Store risk:** guideline 4.2 rejects apps that are little more than a website. Grow365's streaks, journal, groups, reminders and profile make the reader one feature among many; keep it that way.
+**Revisit:** after spike 0.7, and if Adobe changes its page runtime.
+
+## D5. Supabase Storage for app files; Google Drive only as the form's upload inbox
+**Decision:** avatars and study covers live in Supabase Storage (CDN, RLS on writes). Google Drive is used only where Google Forms puts uploaded cover images; the ingest step copies them into Storage.
+**Why not Drive for app files:** it isn't a CDN; serving files would need Google credentials on the server; a sharing-permission mistake would expose personal files such as avatars; and Drive's API quotas aren't designed for app traffic.
+
+## D6. Content pipeline: Form → Sheet → Apps Script → Edge Function
+**Decision:** the content team fills in a Google Form; the response Sheet is the editable source of truth; Apps Script signs each row with an HMAC and posts it to the `ingest-study` Edge Function, which validates it, upserts by date, stores the cover, and reports back into the Sheet.
+**Why:** free, familiar to the ministry, easy to correct (edit the row and re-sync), auditable. The Supabase secret key never leaves Supabase; Google only holds a narrow shared secret that can be rotated.
+**Considered:** the server reading the Sheet on a schedule with a Google service account (more moving parts, credentials in Supabase); an admin screen in the app (more to build and secure; maybe later).
+
+## D7. Authentication
+**Decision:** Supabase Auth with email and password first, using 6-digit email codes for verification and password reset (no deep links to configure). Sign in with Apple and Google arrive together in Phase 6, because Apple guideline 4.8 requires an Apple-equivalent option whenever a third-party login like Google is offered. The session is encrypted at rest with a key in SecureStore (Keychain/Keystore).
+**Must do:** custom SMTP before anyone outside the Supabase team signs up; Supabase's built-in email only reaches team members and is limited to two emails an hour. Enable leaked-password protection and review auth rate limits on prod.
+
+## D8. Subscriptions later, through RevenueCat
+**Decision:** when payments come, use in-app purchase through RevenueCat (`react-native-purchases`). RevenueCat's webhook updates an `entitlements` table, and Postgres enforces access. Until then `app_config.paywall_enabled = false` and the paywall rule is already tested both ways.
+**Why:** Apple guideline 3.1.1 and Google Play require their billing for digital content; RevenueCat handles receipts, renewals, both stores and webhooks, and is free up to $2,500 of monthly tracked revenue (then 1%). Ongoing access to a growing library fits Apple's "ongoing value" rule for subscriptions (3.1.2).
+**Note:** the US storefront now allows links to outside purchases, but other countries don't, so in-app purchase everywhere keeps one simple flow.
+
+## D9. Notifications
+**Decision:** the daily reminder is a local scheduled notification (no server, free, works offline). Group activity uses the Expo Push Service, triggered by a database webhook calling `notify-group-post`.
+**Why:** cheapest reliable setup; one API for APNs and FCM. Remote push on iPhone needs the paid Apple account and an APNs key; Android needs FCM credentials uploaded to EAS.
+
+## D10. Testing and verification
+**Decision:** Jest with React Native Testing Library; pgTAP for database rules; Deno tests for Edge Functions; Maestro flows with screenshots on the Android emulator; human device checks for anything needing a real phone. Enforced by the Stop hook (`.claude/hooks/verify-gate.mjs`), the `verifier` subagent at phase gates, and the evidence log.
+**Why:** each layer catches what the others can't. Maestro screenshots give Claude a way to look at the UI. Maestro can't drive iPhones from Windows, so iOS relies on device checks and TestFlight; iOS E2E on EAS Workflows (macOS runners) is an option later.
+
+## D11. Styling with StyleSheet and design tokens
+**Decision:** React Native StyleSheet with typed tokens and a ThemeProvider; no NativeWind or Tamagui.
+**Why:** fewer build-configuration parts to break across SDK upgrades, easy multi-theme support, nothing that only works in some environments.
+
+## D12. Home carousel with react-native-pager-view
+**Decision:** a native pager with three pages and `initialPage` set to Today.
+**Why:** native paging feel on both platforms, one page visible at a time. Fallback: a horizontal FlatList with `pagingEnabled`.
+
+## D13. Bundle identifiers and app variants
+**Decision:** `net.grow365.app` for production, `net.grow365.app.preview` and `net.grow365.app.dev` selected by `APP_VARIANT`, so all three can be installed on one phone. Store listings and certificates belong to the ministry's developer accounts.
+
+## D14. Who owns the accounts
+**Decision:** the ministry enrols as an organisation with Apple and Google (needs a D-U-N-S number) and adds the developer as an admin. Expo and Supabase organisations are owned by a ministry email, with the developer as a member.
+**Why:** the app is published under the ministry's name; new personal Google Play accounts must run a closed test with 12 testers for 14 days before going to production, while organisation accounts don't; moving an app between accounts later is extra work, especially with Sign in with Apple.
+**Money:** Apple $99 a year (US nonprofits that publish only free apps can request a fee waiver; it ends once in-app purchases ship); Google $25 once.
+
+## Cost summary while building and testing
+| Service | Testing | At launch |
+|---|---|---|
+| Supabase | Free | Pro, $25/month |
+| Expo EAS | Free (30 builds a month, up to 15 iOS; 1,000 users of over-the-air updates) | Free, or Starter $19/month if needed |
+| Apple Developer Program | $99/year (or fee waiver while free) | same |
+| Google Play Console | $25 once | – |
+| Email (custom SMTP, e.g. Resend or Brevo free tier) | $0 | $0 at small volume |
+| Expo Push, Maestro, Google Forms/Sheets/Apps Script | $0 | $0 |
+| RevenueCat (Phase 7) | – | free to $2,500 monthly tracked revenue, then 1% |

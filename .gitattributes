@@ -1,0 +1,9 @@
+# Keep LF in the repo and the working copy so Prettier, shell scripts and the Stop hook behave the same on Windows.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.docx binary
+*.ttf binary
+*.otf binary

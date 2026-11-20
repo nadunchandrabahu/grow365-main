@@ -1,0 +1,19 @@
+node_modules/
+.expo/
+dist/
+web-build/
+coverage/
+artifacts/
+ios/
+android/
+Design/
+.claude/.state/
+package-lock.json
+src/types/database.types.ts
+supabase/.temp/
+supabase/.branches/
+
+# Hand-written docs and Claude setup files are not auto-formatted
+*.md
+.claude/
+assets/

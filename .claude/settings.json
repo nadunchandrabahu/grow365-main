@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(npm install*)",
+      "Bash(npm ci*)",
+      "Bash(npx expo install *)",
+      "Bash(npx expo lint*)",
+      "Bash(npx expo-doctor*)",
+      "Bash(npx expo start*)",
+      "Bash(npx expo run:android*)",
+      "Bash(npx tsc *)",
+      "Bash(npx jest*)",
+      "Bash(npx prettier *)",
+      "Bash(npx supabase start*)",
+      "Bash(npx supabase stop*)",
+      "Bash(npx supabase status*)",
+      "Bash(npx supabase db reset*)",
+      "Bash(npx supabase db lint*)",
+      "Bash(npx supabase test db*)",
+      "Bash(npx supabase migration new *)",
+      "Bash(npx supabase migration list*)",
+      "Bash(npx supabase gen types *)",
+      "Bash(npx supabase functions serve*)",
+      "Bash(deno test *)",
+      "Bash(deno check *)",
+      "Bash(maestro test *)",
+      "Bash(adb devices*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(node .claude/hooks/verify-gate.mjs*)"
+    ],
+    "ask": [
+      "Bash(npm run deploy*)",
+      "Bash(npm run release*)",
+      "Bash(npx supabase link*)",
+      "Bash(npx supabase db push*)",
+      "Bash(npx supabase functions deploy*)",
+      "Bash(npx supabase secrets *)",
+      "Bash(eas *)",
+      "Bash(npx eas-cli *)",
+      "Bash(git push*)",
+      "Bash(git reset --hard*)"
+    ],
+    "deny": [
+      "Read(./secrets/**)",
+      "Read(./**/*.p8)",
+      "Read(./**/*.p12)",
+      "Read(./**/*.jks)",
+      "Read(./**/*.keystore)",
+      "Read(./**/*service-account*.json)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/verify-gate.mjs",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

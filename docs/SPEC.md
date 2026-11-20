@@ -1,0 +1,294 @@
+# Grow365 product and technical spec
+
+This is the source of truth for behaviour. If code and this file disagree, ask which one is right, then update the other.
+
+Contents: 1 Principles · 2 Screens · 3 Rules R1–R12 · 4 Data model · 5 RLS matrix · 6 RPCs and Edge Functions · 7 Reader · 8 Brand, themes, icons · 9 npm scripts · 10 Test matrices · 11 Seed data · 12 Open questions
+
+---
+
+## 1. Principles
+- The server decides who can see what. The client only displays what Postgres returns.
+- Every rule below has tests (section 10). A rule without a test isn't done.
+- Keep personal data to the minimum: display name, email, avatar, timezone, and what the user writes.
+- The app must be worth installing on its own (streaks, journal, groups, reminders). The reader is one screen among many.
+
+## 2. Screens and navigation
+Auth stack (signed out): Welcome (logo, "Following Jesus Every Day") → Sign up → Verify email (6-digit code) · Sign in · Forgot password (email → code → new password).
+
+Tabs (signed in):
+1. **Home**: greeting, streak chip, three-page pager (Yesterday / Today / Tomorrow) opening on Today. Each page: day label and date, study name on top, one large cover image. Tap → Reader.
+2. **Journal**: segments "Entries" and "My Studies". Entries: newest first, new-entry button, editor with optional study link. My Studies: studies the user has bookmarked, journaled about or asked about (R2).
+3. **Groups**: segments "My groups" and "Discover", create-group button. Group home: today's study card, "N of M read today", discussion feed, composer. Group info: members, mute, leave, report; owner tools.
+4. **Profile**: avatar, name, email, member since, current and longest streak. Rows: Edit profile, Change password, Appearance, Notifications, Privacy Policy, Terms, Help and contact, Delete account, Sign out, app version.
+
+Stacks: Reader (from Home, My Studies, group study cards), Group home and Group info, Moderation queue (moderators only).
+
+## 3. Rules
+
+**R1. Study window.** For a signed-in user U with IANA timezone TZ, `local_today = (now() at time zone TZ)::date`. U can open published studies dated `local_today − 1`, `local_today` and `local_today + 1`. The app sends the device timezone (expo-localization) on launch; the server accepts a change at most once per 24 hours and falls back to `UTC` for invalid values. Known limitation: changing timezone can shift the window by up to a day. That's accepted.
+
+**R2. Access through interactions.** Interactions are: a bookmark, a journal entry linked to the study, or a group message or question authored by U and linked to the study. A study outside U's window is accessible only if U has an interaction with it **and** (`app_config.paywall_enabled` is false **or** U has an active `library` entitlement). Interactions can only be created for a study U can access at that moment. Removing the last interaction removes access to an out-of-window study.
+Note for the ministry: the Adobe Express pages are public web pages. The app never shows a study's URL outside its access rules, but anyone who already has a link (for example from the email list) can open it in a browser. The paywall protects access inside the app, not the pages themselves.
+
+**R3. Views.** The reader counts foreground seconds after the page finishes loading, pausing when the app goes to the background or the screen closes. It reports every 15 seconds and on exit through `record_study_view(study_id, seconds)`. The server rejects studies U can't access, caps each report at 60 seconds and the total at 7,200, and marks the view completed once the total reaches `app_config.min_view_seconds` (default 20). Completion is permanent.
+
+**R4. Streak.** The current streak is the number of consecutive published study dates, counting back from `local_today` if today's study is completed, or from `local_today − 1` if it isn't yet, where each date's study has a completed view by U. When the view happened doesn't matter, so reading yesterday's study this morning still counts for yesterday. Dates with no published study are skipped and don't break the streak. Viewing tomorrow's study early counts once tomorrow arrives. The longest streak is also reported.
+
+**R5. Groups.**
+- Any signed-in user can create up to 10 groups. Name 3–50 characters; description up to 500; optional password of at least 6 characters, stored only as a bcrypt hash in `group_secrets`.
+- Every group appears in Discover with name, description, member count and a lock icon if it has a password.
+- Joining: open groups in one tap; locked groups need the password. Five failed attempts by one user on one group within 15 minutes block further attempts for 15 minutes. Groups hold up to 200 members.
+- Owner: edit name and description, set, change or remove the password (existing members stay), remove members, delete any post, delete the group. Members can leave. The owner must transfer ownership before leaving unless they are the last member, in which case leaving deletes the group.
+- "Today in this group": members who have completed the study for their own local today, shown as a count and avatars.
+
+**R6. Discussion and moderation.**
+- Members post messages or questions (1–2,000 characters), optionally linked to a study the poster can access. Replies go one level deep. Authors can edit for 15 minutes and delete at any time; the owner and moderators can delete any post.
+- A trigger rejects posts that contain a term from `blocked_terms` (case-insensitive, whole words) with the error `BLOCKED_CONTENT`.
+- Report is available on every post, member and group, with a reason. Block hides everything the blocked user writes from the blocker and stops notifications from them.
+- Moderators (`profiles.is_moderator`, ministry staff) are notified of new reports, can hide posts and resolve reports. Target response time: 24 hours.
+- Terms of Use, accepted at sign-up, state zero tolerance for objectionable content and abusive users.
+
+**R7. Journal.** Entries are private to their author; there's no sharing in this version. Up to 10,000 characters, optional link to an accessible study, editable and deletable at any time. The privacy policy explains that entries are encrypted at rest by the hosting provider and shown only to the author in the app; staff with database access could technically read them. End-to-end encryption is a possible later improvement.
+
+**R8. Profiles and avatars.** Display name 1–40 characters. Avatar: square JPEG, 512 px, at most 1 MB, picked with the system photo picker. Avatars are publicly readable by URL (unguessable path); only the owner can write to their folder. Email is visible only to its owner. Other users see names and avatars only through group RPCs.
+
+**R9. Notifications.**
+- Daily reminder: a local notification at the user's chosen time (default 07:00), turned on when the user grants permission. Permission is asked in context (turning the reminder on, or after the first completed study), never at first launch.
+- Group activity: push for new messages and new questions in the user's groups, each with its own toggle (default on), plus per-group mute. Never sent to the author, to users who blocked the author, or for hidden posts. Text: the group name as the title and "{author name}: {first 80 characters}" as the body (see open question 5).
+- Tapping opens the group (or today's study for the reminder).
+
+**R10. Account deletion.** In the app: Profile → Delete account → explanation of what is deleted and how long it takes → type DELETE → Edge Function `delete-account`. It deletes the profile, journal entries, bookmarks, views, notification settings, push tokens, blocks, reports filed, group memberships, the user's group posts and replies, and avatar files. For groups the user owns, ownership passes to the longest-standing member; groups with no other members are deleted. If the user signed in with Apple, their Apple tokens are revoked. Finally the auth user is deleted. Active store subscriptions (Phase 7) can't be cancelled by the app, so the screen first tells the user to cancel them in their store account. Google Play also needs a web page where users can request deletion without the app (Phase 6.4).
+
+**R11. Content ingestion.**
+- Form fields: Study date (date, required) · Study name (required, at most 120 characters) · Adobe Express link (required) · Cover image (optional file upload; JPEG about 1200×1500 px, under 1 MB recommended, 3 MB maximum) · Scripture reference (optional) · Short summary (optional, at most 300 characters).
+- The response Sheet is the source of truth. Extra columns: `Status` (Published or Unpublished, default Published), `Sync status`, `Synced at`, `Error`.
+- Apps Script sends each row to `ingest-study` with headers `X-Grow365-Timestamp` and `X-Grow365-Signature` = hex HMAC-SHA256 of `timestamp + "." + body`, keyed with the shared secret in Script Properties. The function rejects bad signatures and timestamps more than 5 minutes old.
+- Validation: HTTPS only; host `express.adobe.com`, `new.express.adobe.com` or the legacy `spark.adobe.com`; path `/page/<id>` or `/webpage/<id>`; query string and fragment removed; date unique (re-submitting a date updates that study, and the change is logged).
+- Cover image: if the row has an uploaded file, the function returns a signed Storage upload URL, Apps Script uploads the Drive file to it, then calls the function again to finalise. Without a file, the function reads the page's `og:image` (it may appear as `property=` or `name=`) and stores a copy. Covers live in the public `study-covers` bucket as `<study_date>.<ext>`.
+- Errors are written back to the row's `Error` column in plain language. To move a study to another date, mark the old row Unpublished and submit a new one.
+
+**R12. Themes.** Options: System (follows the phone's light/dark setting), Light, Cream, Dark. All share the brand accents. The study pages keep their own Adobe Express styling.
+
+## 4. Data model
+All tables are in `public` with RLS enabled unless noted. Timestamps are `timestamptz default now()`. `uid` means `uuid references auth.users(id) on delete cascade`.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `app_config` | `key text pk`, `value jsonb`, `updated_at` | Keys: `paywall_enabled` (false), `min_view_seconds` (20), `reader_mode` ("static" or "page", set after the spike), `support_email`. Never secrets. |
+| `profiles` | `id uid pk`, `display_name`, `avatar_path`, `timezone text default 'UTC'`, `timezone_changed_at`, `theme text default 'system'`, `is_moderator bool default false`, `terms_accepted_at`, `created_at`, `updated_at` | Created by trigger on `auth.users`. `is_moderator` writable only by the service role. |
+| `studies` | `id uuid pk`, `study_date date unique`, `title`, `express_url`, `cover_path`, `scripture_ref`, `summary`, `is_published bool default true`, `source_row int`, `created_at`, `updated_at` | Written only by `ingest-study` (service role). |
+| `study_views` | `user_id uid`, `study_id uuid`, `first_viewed_at`, `last_viewed_at`, `total_seconds int`, `completed bool`, `completed_at`; pk (`user_id`, `study_id`) | Written only through `record_study_view`. |
+| `bookmarks` | `user_id uid`, `study_id uuid`, `created_at`; pk (`user_id`, `study_id`) | |
+| `journal_entries` | `id uuid pk`, `user_id uid`, `study_id uuid null`, `body text` (≤ 10,000), `created_at`, `updated_at` | Index (`user_id`, `created_at desc`). |
+| `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. |
+| `group_secrets` | `group_id uuid pk`, `password_hash text` | RLS on with no policies: no client role can read or write it. |
+| `group_members` | `group_id`, `user_id`, `role` (`owner`, `member`), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | |
+| `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by` | Realtime enabled. Index (`group_id`, `created_at desc`). |
+| `group_join_attempts` | `id`, `group_id`, `user_id`, `succeeded bool`, `created_at` | No client access. pg_cron deletes rows older than 7 days. |
+| `reports` | `id`, `reporter_id`, `target_type` (`post`, `user`, `group`), `target_id`, `reason`, `status` (`open`, `actioned`, `dismissed`), `created_at`, `resolved_by`, `resolved_at` | |
+| `user_blocks` | `blocker_id`, `blocked_id`, `created_at`; pk both | |
+| `blocked_terms` | `term text pk` | Managed by moderators in the dashboard. No client access. |
+| `notification_prefs` | `user_id pk`, `daily_reminder_enabled bool`, `daily_reminder_time time default '07:00'`, `group_messages bool default true`, `group_questions bool default true`, `updated_at` | |
+| `push_tokens` | `id`, `user_id`, `expo_token text unique`, `platform`, `created_at`, `last_seen_at` | |
+| `entitlements` (Phase 7) | `user_id`, `entitlement`, `status`, `expires_at`, `store`, `last_event_id`, `updated_at`; pk (`user_id`, `entitlement`) | Written only by `revenuecat-webhook`. |
+
+Storage buckets: `study-covers` (public read, service-role writes) and `avatars` (public read; insert, update and delete only under `{auth.uid()}/`; JPEG, PNG or WebP; at most 1 MB).
+
+Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
+
+## 5. RLS matrix
+"Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
+
+| Table | Select | Insert | Update | Delete |
+|---|---|---|---|---|
+| `app_config` | authenticated | – | – | – |
+| `profiles` | own | trigger only | own (not `is_moderator`) | via `delete-account` |
+| `studies` | published and `private.can_access_study` | – | – | – |
+| `study_views` | own | via RPC | via RPC | – |
+| `bookmarks` | own | own, study accessible | – | own |
+| `journal_entries` | own | own, linked study accessible | own, linked study accessible | own |
+| `groups` | authenticated | via RPC | via RPC (owner) | via RPC (owner) |
+| `group_secrets` | – | – | – | – |
+| `group_members` | members of the same group | via RPC | own `muted` only | via RPC |
+| `group_posts` | members; not deleted or hidden; author not blocked by viewer | members, own `author_id`, linked study accessible | author, body only, within 15 min | via RPC (soft delete) |
+| `group_join_attempts` | – | – | – | – |
+| `reports` | own; moderators all | own `reporter_id` | moderators | – |
+| `user_blocks` | own | own | – | own |
+| `blocked_terms` | – | – | – | – |
+| `notification_prefs` | own | own | own | – |
+| `push_tokens` | own | own | own | own |
+| `entitlements` | own | – | – | – |
+
+## 6. RPCs and Edge Functions
+Errors are raised as exceptions whose message is a code (for example `WRONG_PASSWORD`). The client maps codes to friendly text in one place.
+
+Public RPCs:
+- `health() → text`
+- `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_url, express_url, scripture_ref)`
+- `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`
+- `get_my_streak() → (current, longest, today_completed)`
+- `my_library() → (study_id, study_date, title, cover_url, bookmarked, journal_count, post_count, accessible)`
+- `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
+- `create_group(p_name, p_description, p_password default null) → uuid`: `GROUP_LIMIT`, `INVALID_INPUT`
+- `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes), `delete_group(p_group_id)`: `NOT_OWNER`
+- `join_group(p_group_id, p_password default null)`: `WRONG_PASSWORD`, `RATE_LIMITED`, `ALREADY_MEMBER`, `GROUP_FULL`, `NOT_FOUND`
+- `leave_group(p_group_id)`: `OWNER_MUST_TRANSFER`
+- `transfer_group_ownership(p_group_id, p_new_owner)`, `remove_group_member(p_group_id, p_user_id)`: `NOT_OWNER`, `NOT_MEMBER`
+- `group_members(p_group_id) → (user_id, display_name, avatar_url, role, joined_at)`: `NOT_MEMBER`
+- `group_today(p_group_id) → (study_id, title, member_count, completed_count, completed_user_ids)`
+- `delete_group_post(p_post_id)`: `NOT_ALLOWED`
+- `report_content(p_target_type, p_target_id, p_reason) → uuid`
+- Moderators only: `list_open_reports()`, `resolve_report(p_report_id, p_action)`, `hide_post(p_post_id)`
+
+Edge Functions:
+| Function | Auth | Purpose |
+|---|---|---|
+| `ingest-study` | `verify_jwt = false`; HMAC (R11) | Upsert a study from the Sheet; cover image handling. |
+| `delete-account` | user JWT | Delete the caller per R10. |
+| `notify-group-post` | `verify_jwt = false`; shared-secret header from the database webhook | Push for new posts per R9. |
+| `notify-report` | same as above | Tell moderators about new reports. |
+| `revenuecat-webhook` (Phase 7) | Authorization header set in RevenueCat | Keep `entitlements` in sync. |
+
+## 7. Reader
+- Screen: native header (back, title, bookmark toggle, journal button) above a `react-native-webview` filling the rest. Loading skeleton with the cover image; error and offline states with Retry.
+- URL: the study's `express_url`, plus `?page-mode=static` if `app_config.reader_mode` is `static` (decided in spike 0.7).
+- Navigation: only the study URL may load in the WebView's main frame. Any other link opens in the system browser through `Linking.openURL`; `mailto:` and `tel:` go to the OS. No new windows (`setSupportMultipleWindows={false}`, `javaScriptCanOpenWindowsAutomatically={false}`), no back/forward swipe gestures inside the WebView.
+- Safety: `originWhitelist` limited to `https://*`; `mixedContentMode="never"`; no file access; no injected tokens or app data; messages from the page are parsed defensively (expected shape only, everything else ignored); WebView debugging only in development builds.
+- Media and cookies: inline media playback allowed; shared cookies on so Adobe's cookie banner is dismissed once.
+- Tracking: foreground timer per R3. In static mode an injected script may also post scroll depth for a progress bar.
+- Content is not modified. Hiding parts of Adobe's page needs the ministry's approval and a check of Adobe's terms (open question 9).
+
+## 8. Brand, themes and icons
+Source: the `Design` folder (Grow365 2026 Branding.docx and icon images).
+
+Colours and their roles (contrast checked):
+| Token | Hex | Use |
+|---|---|---|
+| `brandBlue` | `#004080` | Primary buttons, headers, icon background. White text on it: 10.3:1. |
+| `brandOrange` | `#F7971C` | Accents, the streak, highlights. Use dark text on it (`#1A1A1A`: 7.8:1). On white it's only 2.2:1, so never use it for text or meaningful icons on light backgrounds; for orange text on light surfaces use `#B35F00` (4.6:1 on white). On dark navy it reaches 7.8:1. |
+| `cream` | `#F5F0E6` | Cream theme background, cards. Brand blue on cream: 9.0:1. |
+| `gray` | `#C8C8C8` | Dividers and borders only (1.7:1 on white). |
+| `white` | `#FFFFFF` | Light theme background. |
+| `navy900` (derived) | `#0A1A2F` | Dark theme background. Cream on it: 15.4:1. |
+
+Typography: Lexend (Regular 400 for body, Medium 500 and SemiBold 600 for headings), from `@expo-google-fonts/lexend`.
+
+Taglines: "Following Jesus Every Day" (primary); "When We Open the Bible, We Open the Door for Spiritual Transformation" and "Growing Deep Roots; Producing Lasting Fruits" (secondary).
+
+Icons and splash:
+- Use the tree design from "App icon 1" (no text). Text such as "GROW365" in "App icon 2"/"App icon 3" becomes unreadable at icon sizes.
+- The supplied files can't be used directly: "App icon 1.jpg" has rounded corners and a white margin baked in; the others aren't square or have dark corners. Ask for:
+  - iOS: 1024×1024 PNG, square, full bleed, no transparency, no rounded corners (iOS applies the mask). Optional dark and tinted variants.
+  - Android adaptive icon: 1024×1024 transparent PNG of the tree only, kept inside the central safe zone (about the middle 66%), with background colour `#004080`; plus a single-colour monochrome version for themed icons.
+  - Splash: the tree or "G365 png.png" badge (transparent) on `#004080`.
+- "G365 png.png" (transparent badge with tagline) suits the welcome screen and About.
+- Streak icon idea: a leaf or growing tree in brand orange rather than a flame, to fit "Growing Deep Roots".
+
+## 9. npm scripts contract
+```json
+{
+  "typecheck": "tsc --noEmit",
+  "lint": "expo lint",
+  "format:check": "prettier --check .",
+  "test": "jest --ci",
+  "test:db": "supabase test db",
+  "test:functions": "deno test --allow-env --allow-net --allow-read supabase/functions",
+  "e2e": "maestro test .maestro",
+  "verify:fast": "npm run typecheck && npm run lint && npm run test",
+  "verify": "npm run verify:fast && npm run test:db && npm run test:functions",
+  "doctor": "npx expo-doctor && npx expo install --check",
+  "gen:types": "supabase gen types typescript --local > src/types/database.types.ts"
+}
+```
+The Supabase CLI is a dev dependency (`npm i -D supabase`) so `supabase` works inside npm scripts.
+
+## 10. Test matrices
+Fixed instant for 10.1–10.3 unless stated: **T = 2026-11-18 13:30 UTC**.
+
+### 10.1 Access window (R1)
+| User timezone | Local date at T | Visible study dates |
+|---|---|---|
+| `UTC` | 2026-11-18 | 17, 18, 19 Nov |
+| `Australia/Sydney` (UTC+11) | 2026-11-19 | 18, 19, 20 Nov |
+| `Pacific/Kiritimati` (UTC+14) | 2026-11-19 | 18, 19, 20 Nov |
+| `Pacific/Honolulu` (UTC−10) | 2026-11-18 | 17, 18, 19 Nov |
+| `America/Chicago` (UTC−6) | 2026-11-18 | 17, 18, 19 Nov |
+
+Also: an unpublished study inside the window is hidden; anon sees nothing; Sydney user can't see 21 Nov.
+DST checks: `America/Chicago` at 2026-11-02 05:30 UTC → local date 2026-11-01 (a fixed −5 offset would wrongly give 2 Nov). `Australia/Sydney` at 2026-10-03 13:30 UTC → local date 2026-10-03 (a fixed +11 offset would wrongly give 4 Oct).
+
+### 10.2 Interactions and paywall (R2)
+UTC user U at T; old study S dated 2026-11-10.
+| Case | Expected |
+|---|---|
+| U has no interaction with S | not accessible |
+| U bookmarked S, paywall off | accessible |
+| U has a journal entry linked to S, paywall off | accessible |
+| U authored a group question linked to S, paywall off | accessible |
+| Another user bookmarked S | U: not accessible |
+| U bookmarked S, paywall on, no entitlement | not accessible |
+| U bookmarked S, paywall on, active entitlement | accessible |
+| U bookmarked S, paywall on, expired entitlement | not accessible |
+| Paywall on, studies in U's window, no entitlement | accessible |
+| U tries to bookmark S without access | rejected |
+| U deletes the only bookmark on S | not accessible again |
+
+### 10.3 Streak (R4)
+UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Dates listed have completed views.
+| Completed views | today_completed | current |
+|---|---|---|
+| none | false | 0 |
+| 18 | true | 1 |
+| 17, 18 | true | 2 |
+| 17 | false | 1 |
+| 16, 17 | false | 2 |
+| 15, 17, 18 | true | 2 |
+| 18, 19 (tomorrow read early) | true | 1 |
+| 16, 18; no study published for 17 | true | 2 |
+| 16 (read on the 17th), 17, 18 | true | 3 |
+| 1–10 Nov, then 17, 18 | true | 2 (longest 10) |
+| `Pacific/Kiritimati` user (local 19 Nov), views 18 and 19 | true | 2 |
+
+### 10.4 Groups (R5, R6)
+| Case | Expected |
+|---|---|
+| Any client role selects `group_secrets` | no rows or permission denied |
+| Non-member selects `groups` | sees name, description, member_count, has_password |
+| Non-member selects the group's posts | 0 rows |
+| Join an open group | becomes member; member_count +1 |
+| Join a locked group with a wrong password | `WRONG_PASSWORD`; attempt logged |
+| Five wrong attempts within 15 min, then the right password | `RATE_LIMITED` |
+| Right password after the 15-minute window | joins |
+| Member posts a message | allowed |
+| Non-member inserts a post | rejected |
+| Post containing a blocked term | `BLOCKED_CONTENT` |
+| Member links a post to an inaccessible study | rejected |
+| U blocks V, then reads the feed | V's posts hidden for U only |
+| Author deletes own post | soft-deleted, hidden from everyone |
+| Owner deletes another member's post | allowed |
+| Member deletes another member's post | `NOT_ALLOWED` |
+| Moderator hides a post | hidden |
+| Owner leaves while others remain | `OWNER_MUST_TRANSFER` |
+| Last member leaves | group deleted |
+| Non-owner calls `remove_group_member` | `NOT_OWNER` |
+| Non-member calls `group_members` | `NOT_MEMBER` |
+| User creates an 11th group | `GROUP_LIMIT` |
+
+## 11. Seed data and test clock
+- `supabase/seed.sql` (local only) creates `alice@test.local` (UTC), `bob@test.local` (Australia/Sydney) and `carol@test.local` (Pacific/Honolulu) with a known local-only password; studies for `current_date − 10` to `current_date + 3`, computed at seed time so local always has a yesterday, today and tomorrow; one open group and one locked group (password `grow365-test`); a few posts and journal entries.
+- Server-side time tests call `private.*` functions with fixed `p_now` values.
+- E2E tests that need time to pass use `scripts/shift-study-dates.mjs <days>` to move all study dates in the local database (refuses to run against anything but localhost).
+- Seed passwords and test accounts never go to a cloud project. The reviewer demo account (Phase 6.4) is created separately.
+
+## 12. Open questions for the ministry
+Defaults are in place so building can continue; confirm before the listed phase.
+1. Is the streak definition in R4 right, including catching up on yesterday's study? (Phase 2)
+2. Should tomorrow's study unlock at the user's local midnight (default) or at a fixed ministry time? (Phase 2)
+3. Should group members see who has read today's study, or only a count? (Phase 4)
+4. Minimum age: 13+ suggested, not aimed at children. (Phase 1)
+5. Should group notifications show the message text on the lock screen? (Phase 5)
+6. What will a subscription unlock and at what price? Default: past studies you've saved, journaled or asked about. (Phase 7)
+7. Who are the moderators, and what's the support email? (Phase 4)
+8. Are studies ever edited after publishing? (Edits on Adobe's side appear live in the app.)
+9. May the reader hide parts of Adobe's page (footer links, cookie banner)? Needs a check of Adobe's terms. (Phase 2)
+10. English only for now? (affects copy and dates)

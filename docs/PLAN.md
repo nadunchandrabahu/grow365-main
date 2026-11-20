@@ -1,0 +1,237 @@
+# Grow365 build plan
+
+Work top to bottom, one task at a time. Each task lists:
+- **Acceptance**: what must be true when it's done.
+- **Proof**: the evidence Claude must produce and log in `docs/PROGRESS.md` before ticking the box.
+- **Human**: what the person has to do or confirm (accounts, phones, decisions).
+
+Tags: `[plan-first]` means propose a short plan and wait for approval. `[human]` means the task can't finish without the person.
+
+A task is ticked `[x]` only after its proof is logged. Status words used in PROGRESS.md: `DONE`, `AWAITING DEVICE CHECK`, `BLOCKED: <reason>`.
+
+Rule numbers (R1–R12) refer to `docs/SPEC.md`.
+
+---
+
+## Phase 0: Foundations and de-risking
+
+Goal: an empty app runs on both phones, every test harness works, and the Adobe Express reader approach is proven on real devices before anything depends on it.
+
+- [ ] **0.1 Accounts and machine setup** `[human]`
+  - Acceptance: everything in `docs/SETUP.md` sections 1–3 is done or has a date. The Apple and Google developer accounts are enrolled as the ministry's organisation (or the decision to start personal is written in DECISIONS.md).
+  - Proof: SETUP checklist copied into PROGRESS.md with ticks; `node -v`, `git --version`, `docker --version`, `deno --version`, `maestro --version`, `eas --version`, `adb devices` outputs logged.
+  - Human: create the accounts; install the tools; enable USB debugging on the Android phone.
+
+- [x] **0.2 Scaffold the app**
+  - Acceptance:
+    - Expo SDK 58 TypeScript app created with `npx create-expo-app@latest grow365-scaffold --template default@sdk-58` in a temporary folder, then moved into this repo (this repo already has files, so don't scaffold in place). Merge `.gitignore`; keep this repo's `CLAUDE.md`, `docs/` and `.claude/`.
+    - Example screens removed; routes moved to `src/app/`; `tsconfig` strict with `@/*` → `src/*`.
+    - ESLint via `npx expo lint`, Prettier, Jest with `jest-expo` and React Native Testing Library.
+    - npm scripts exactly: `typecheck`, `lint`, `format:check`, `test`, `test:db`, `test:functions`, `e2e`, `verify:fast`, `verify`, `doctor`, `gen:types` (definitions in SPEC §9).
+    - `.gitignore` also covers `artifacts/`, `.env`, `.claude/.state/`, `.claude/settings.local.json`, `secrets/`.
+    - `git init` and a first commit.
+  - Proof: `npm run verify:fast` passes, including one smoke test that renders the root layout; `npm run doctor` reports no errors; the Stop hook ran once (exit 0) after the scripts existed.
+
+- [ ] **0.3 Development builds on both phones** `[human]`
+  - Acceptance:
+    - `app.config.ts` with name "Grow365", scheme `grow365`, and variants from `APP_VARIANT`: production `net.grow365.app`, `net.grow365.app.preview`, `net.grow365.app.dev` (all three can sit side by side on one phone).
+    - `eas.json` profiles: `development` (dev client, internal distribution), `preview` (internal), `production`, `e2e-test` (Android APK without credentials, cleartext allowed to `10.0.2.2` only).
+    - Expo project linked under the ministry's Expo organisation.
+    - Android: dev build installed on the emulator and the Android phone (`npx expo run:android`, or an EAS build if local builds fail).
+    - iPhone: device registered with `eas device:create`, development build made with EAS, Developer Mode on, app connects to `npx expo start`.
+  - Proof: commands, install output and EAS build IDs logged.
+  - Human: run the iOS EAS build when asked (needs the Apple account); confirm on both phones that the app opens and that a text change hot-reloads. Put phone screenshots in `artifacts/device/`.
+  - If the Apple account isn't ready: mark the iOS half `BLOCKED` and continue on Android. Later tasks don't wait for it, but Phase 0 doesn't close without it.
+
+- [ ] **0.4 Maestro and agent tooling**
+  - Acceptance: `.maestro/` with a `launch.yaml` flow that opens the dev build connected to Metro (through the dev client's deep link) or the `e2e-test` APK, waits for the first screen and runs `takeScreenshot` into `artifacts/screens/`; `npm run e2e` runs every flow. Optional: Maestro MCP and the Expo plugin connected (SETUP §4).
+  - Proof: flow passes on the emulator; the screenshot has been opened and described in PROGRESS.md.
+
+- [ ] **0.5 App identity, theme and fonts**
+  - Acceptance:
+    - Theme tokens and the four theme options (System, Light, Cream, Dark) in `src/theme/` per SPEC R12 and §8. Lexend loaded through `@expo-google-fonts/lexend`.
+    - Icons and splash per SPEC §8. The supplied icon files have rounded corners or non-square canvases baked in, so ask the designer for full-bleed exports. Until they arrive, generate clearly named placeholders with a script (`scripts/make-icons.mjs`).
+    - `android.blockedPermissions` blocks `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` (the system photo picker is enough).
+  - Proof: unit test that checks WCAG contrast for every text/background token pair in every theme (at least 4.5:1 for body text, 3:1 for large text and icons); Maestro screenshots of the placeholder home screen in light and dark.
+  - Human: request full-bleed icon exports from the designer (sizes in SPEC §8).
+
+- [ ] **0.6 Supabase: local stack, dev project and test harness**
+  - Acceptance:
+    - `npx supabase init`; local stack runs; `supabase/config.toml` committed.
+    - pgTAP plus the Basejump `supabase-test-helpers` SQL vendored into `supabase/tests/` (for `tests.create_supabase_user`, `tests.authenticate_as`, `tests.rls_enabled`).
+    - First migration: `private` schema, `app_config` table (keys from SPEC §4) with RLS, and a `public.health()` RPC.
+    - A test asserting that RLS is enabled on every table in `public` (it keeps future tables honest).
+    - Cloud dev project created in East US (decision D3). Publishable URL and key in `.env` (gitignored) and `.env.example` (placeholders).
+    - `src/lib/env.ts` (zod validation and an error screen) and `src/lib/supabase.ts` (a plain client for now; task 1.2 adds the encrypted session storage).
+  - Proof: `npm run test:db` output; the app calls `health()` on the emulator against local Supabase and on a phone against the dev project (screenshot or log line).
+  - Human: create the dev project in the ministry's Supabase organisation and share the publishable key.
+
+- [ ] **0.7 SPIKE: Adobe Express reader on real devices** `[plan-first]` `[human]`
+  - Why: the study viewer is the core experience and the riskiest part. Adobe offers no native viewer, so the live page has to be drawn by the system web engine inside a native screen (decision D4). Prove it feels good before building on it.
+  - Acceptance: a throwaway `src/app/spike-reader.tsx` loads the sample study (`https://new.express.adobe.com/webpage/elcHmRtsp0EJh`) in react-native-webview, in two modes:
+    - (a) the normal page;
+    - (b) Adobe's screen-reader-friendly mode, `?page-mode=static`, which renders every section as one normally scrolling document.
+    For each mode on both phones, record: time to first content, scroll feel, image quality and data used (Android: inspect the WebView with `chrome://inspect`), whether the OneTrust cookie banner appears and stays dismissed, that links open outside the app (SPEC §7), back navigation, rotation, text size, VoiceOver/TalkBack, and behaviour offline and on a slow network.
+  - Proof: findings table in PROGRESS.md; Maestro screenshots of both modes (Android); a recommended mode written into DECISIONS.md D4 with the completion-tracking approach (timer only, or timer plus scroll depth in static mode).
+  - Human: try both modes on the iPhone and the Android phone and pick one. **Gate:** Phase 2 doesn't start until this is signed off.
+
+**Phase 0 gate:** `/phase-gate`. The Android half of 0.3 and the 0.7 sign-off are required; the iOS half of 0.3 may stay BLOCKED only while the Apple account is pending, with an expected date.
+
+---
+
+## Phase 1: Accounts and sign-in
+
+- [ ] **1.1 Profiles table** `[plan-first]`
+  - Acceptance: `profiles` (SPEC §4) created by a trigger on `auth.users` insert; `display_name` comes from sign-up metadata; `timezone` is validated against `pg_timezone_names` and may change at most once per 24 hours (R1); `terms_accepted_at` is required; RLS lets users read and update only their own row (other users' names and avatars come through group RPCs).
+  - Proof: pgTAP covering the trigger, every policy, invalid timezones and the 24-hour limit.
+
+- [ ] **1.2 Supabase client and session security**
+  - Acceptance: the session is encrypted with a random AES key stored in SecureStore and the ciphertext kept in AsyncStorage (Supabase's "LargeSecureStore" pattern; SecureStore alone is too small for a session). Auto-refresh starts and stops with AppState. An auth provider plus Expo Router guards: signed-out users only see the auth stack.
+  - Proof: unit tests for the storage adapter (round trip; data unreadable without the key; corrupt data is cleared) and for the guards.
+
+- [ ] **1.3 Sign up, verify, sign in, forgot password**
+  - Acceptance: sign up with display name, email, password (≥ 8 characters with letters and numbers) and Terms/Privacy acceptance. Email confirmation uses a 6-digit code (`{{ .Token }}` in the email template, `verifyOtp` in the app), so no deep links are needed. Sign in and sign out. Forgot password: email → code → new password. Friendly error messages for every Supabase error code the flows can hit.
+  - Proof: RNTL tests for validation and error states; Maestro flow sign-up → read the code from the local mail catcher (`http://127.0.0.1:54324`, via a small script that passes it to Maestro) → verify → land on Home; same for forgot password.
+  - Human: set up custom SMTP on the dev project (SETUP §1). Supabase's built-in email only reaches project team members, two emails an hour. Then do one real sign-up on each phone.
+
+- [ ] **1.4 Change password**
+  - Acceptance: Profile → Change password asks for the current password (re-authenticates with it), then the new one twice; on success other sessions are signed out.
+  - Proof: unit tests; Maestro flow; pgTAP isn't needed (Supabase Auth owns this).
+
+- [ ] **1.5 Delete account** `[plan-first]`
+  - Acceptance: Profile → Delete account explains what will be deleted, asks for confirmation (type DELETE), and calls the Edge Function `delete-account`, which runs the effects in R10 and deletes the auth user. The user lands on the welcome screen with a confirmation message.
+  - Proof: Deno tests (the caller can only delete themselves; group ownership is handed over; every owned row is gone; Storage objects removed); pgTAP checking no rows remain for a deleted test user; Maestro flow.
+
+- [ ] **1.6 Legal and support pages** `[human]`
+  - Acceptance: Privacy Policy, Terms of Use (including zero tolerance for objectionable content and abusive users) and a support contact, hosted on grow365.net or a simple static site, linked from sign-up and Profile.
+  - Proof: links open and return HTTP 200 (logged); screenshots.
+  - Human: the ministry approves the text.
+
+---
+
+## Phase 2: Content pipeline, home and reader
+
+- [ ] **2.1 Studies, access rules and views** `[plan-first]`
+  - Acceptance: `studies` and `study_views` tables; `private.local_date`, `private.can_access_study`, `private.has_interaction`, `private.has_active_entitlement` (returns false until Phase 7); public RPCs `home_studies()`, `record_study_view()`; RLS on `studies` calls `private.can_access_study` (R1, R2, R3).
+  - Proof: pgTAP running every row of SPEC §10.1 (access window) and §10.2 (interactions and paywall), including flipping `paywall_enabled` to true to prove the future rule works today.
+
+- [ ] **2.2 Edge Function `ingest-study`**
+  - Acceptance: implements R11: HMAC-SHA256 signature and 5-minute timestamp check; validation; URL normalisation and host allowlist; idempotent upsert on `study_date`; cover image from the uploaded file if present, otherwise from the page's `og:image`, saved to the `study-covers` bucket; a structured result `{status, study_id, warnings[]}`.
+  - Proof: Deno tests with saved HTML fixtures of the sample page (both `name=` and `property=` meta forms), bad signatures, replayed timestamps, bad URLs, duplicate dates and missing images.
+
+- [ ] **2.3 Google Form, Sheet and Apps Script** `[human]`
+  - Acceptance: the Form fields from R11; the response Sheet gains `Status` (Published/Unpublished), `Sync status`, `Synced at` and `Error` columns; `apps-script/Code.gs` has an installable on-form-submit trigger and a "Grow365" menu (Sync selected rows, Sync all rows, Check links); the endpoint and secret live in Script Properties. Code is kept in the repo (optionally pushed with `clasp`).
+  - Proof: three sample rows (yesterday, today, tomorrow) synced to the dev project with their status written back; a bad URL row shows a readable error in the Sheet.
+  - Human: create the Form and Sheet in the ministry's Google account, paste the script, add the Script Properties, and authorise the trigger.
+
+- [ ] **2.4 Home screen**
+  - Acceptance: a streak chip in the header and a three-page horizontal pager (Yesterday, Today, Tomorrow) that opens on Today, one page visible at a time. Each page shows the study name at the top and one large cover image (expo-image with placeholder), plus the day label and date. Tapping opens the reader. Missing-study, loading, offline (cached data) and error states. Pull to refresh. Page dots with accessible labels.
+  - Proof: RNTL tests (three pages, initial page is Today, missing study state, labels); Maestro flow swiping both ways with screenshots in light and dark.
+  - Human: device check on both phones (swipe feel, image quality, text sizes).
+
+- [ ] **2.5 Reader screen**
+  - Acceptance: built from the mode chosen in spike 0.7. Native header (back, title, bookmark toggle, journal button) and a hardened WebView per `.claude/rules/reader.md`. Loading, error and offline states with retry. Foreground-time tracking with AppState, reported through `record_study_view` (R3).
+  - Proof: unit tests for the navigation allowlist and the message parser; pgTAP for `record_study_view` (inaccessible study rejected, seconds capped, completion threshold); Maestro flow open → wait → back.
+  - Human: device check on both phones.
+
+- [ ] **2.6 Streak**
+  - Acceptance: `get_my_streak()` returns `{current, longest, today_completed}` per R4; the Home chip updates after a completed view, with a small celebration and haptic when it grows.
+  - Proof: pgTAP running every row of SPEC §10.3; RNTL test for the chip states.
+
+**Phase 2 gate:** `/phase-gate`, plus a content-team trial: someone at the ministry adds a study through the Form and sees it appear in the app.
+
+---
+
+## Phase 3: Journal, bookmarks and My Studies
+
+- [ ] **3.1 Tables and rules** `[plan-first]`
+  - Acceptance: `journal_entries` and `bookmarks` with owner-only RLS; a study link can only be created for a study the user can currently access (R2, R7).
+  - Proof: pgTAP: owner-only access, other users get zero rows, linking to an inaccessible study fails.
+
+- [ ] **3.2 Journal**
+  - Acceptance: Journal tab with entries newest first; create, edit and delete; optional link to an accessible study (picker); local draft autosave; 10,000-character limit with a counter; empty state.
+  - Proof: RNTL tests; Maestro create/edit/delete flow with screenshots.
+
+- [ ] **3.3 Bookmarks and My Studies**
+  - Acceptance: bookmark toggle in the reader; a "My Studies" view (segment in the Journal tab) listing every study the user has interacted with, via `my_library()`, each opening in the reader when `accessible` is true and showing a lock otherwise (the lock appears only after Phase 7).
+  - Proof: pgTAP proving an old study opens with an interaction and doesn't without one; with `paywall_enabled = true` and no entitlement it is locked. Maestro flow: bookmark today's study, shift the local study dates back 10 days with the script in SPEC §11, confirm it's still listed and opens.
+
+---
+
+## Phase 4: Groups
+
+- [ ] **4.1 Group tables, RPCs and moderation** `[plan-first]`
+  - Acceptance: `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`; RPCs from SPEC §6; RLS from SPEC §5. Password hashes are bcrypt (`extensions.crypt` with `gen_salt('bf')`) and no client role can read them. Join rate limit per R5. A blocked-terms trigger rejects posts (R6). Realtime enabled on `group_posts`.
+  - Proof: pgTAP running every row of SPEC §10.4, including password hash unreadable, wrong password, rate limit, non-member can't read posts, blocked author hidden, owner and moderator delete rights.
+
+- [ ] **4.2 Discover, join and create**
+  - Acceptance: Groups tab with "My groups" and "Discover" segments; search; lock icon on password groups; password sheet; create-group form (name, description, optional password with confirmation); limits from R5.
+  - Proof: RNTL tests; Maestro flows for create, join an open group, join a locked group with wrong then right password.
+
+- [ ] **4.3 Group home and discussion**
+  - Acceptance: today's study card, "N of M members read today" (R5), discussion feed with live updates, composer (message or question, optional link to an accessible study), one level of replies, edit within 15 minutes, delete, Report and Block on every post and profile, owner tools (edit, password, remove member, delete group), leave group.
+  - Proof: RNTL tests; Maestro flow with two seeded users (`alice`, `bob`) posting and seeing each other's messages; screenshots.
+  - Human: device check with two accounts on two phones.
+
+- [ ] **4.4 Moderation operations** `[human]`
+  - Acceptance: new reports notify moderators (`profiles.is_moderator`) by email or push; moderators can hide posts and resolve reports from a simple in-app screen; the target response time (24 hours) and the moderator list are written in SPEC.
+  - Proof: Deno or pgTAP tests for moderator-only actions; a report raised in Maestro reaches the moderator queue.
+  - Human: the ministry names moderators and a support email.
+
+---
+
+## Phase 5: Profile, themes and notifications
+
+- [ ] **5.1 Profile and avatar**
+  - Acceptance: avatar from the system photo picker, cropped square, resized to 512 px and compressed (≤ 1 MB), uploaded to `avatars/{user_id}/…`; edit display name; shows email, member since, timezone, current and longest streak.
+  - Proof: pgTAP on Storage policies (users write only their own folder; size and type limits); RNTL tests; Maestro flow using a seeded image on the emulator.
+
+- [ ] **5.2 Appearance**
+  - Acceptance: theme picker (System, Light, Cream, Dark) applied instantly, remembered locally and in `profiles.theme`; the reader keeps the study's own styling.
+  - Proof: contrast test from 0.5 passes for all themes; Maestro screenshots of Home, Journal and Groups in every theme.
+
+- [ ] **5.3 Notification settings and the daily reminder**
+  - Acceptance: `notification_prefs` table; settings screen with a daily reminder toggle and time picker, group messages and group questions toggles, and per-group mute in group info. The reminder is a local daily notification rescheduled whenever settings change. Notification permission is asked in context (when the user turns on the reminder or first finishes a study), never at first launch. Android notification channels are set up.
+  - Proof: unit tests with a mocked `expo-notifications` (schedule, reschedule, cancel); pgTAP for prefs RLS.
+  - Human: device check that the reminder fires at the chosen time on both phones.
+
+- [ ] **5.4 Push for group messages and questions** `[plan-first]` `[human]`
+  - Acceptance: `push_tokens` table; token registered after sign-in on physical devices; a database webhook on new `group_posts` calls `notify-group-post`, which picks recipients per R9 and sends through the Expo Push API in batches, then removes tokens reported as `DeviceNotRegistered`. Tapping a notification opens the group.
+  - Proof: Deno tests for recipient selection (author excluded, prefs, mutes, blocks) and receipt handling.
+  - Human: iOS needs the APNs key set up through EAS credentials and Android needs FCM credentials uploaded to EAS; then confirm a push arrives on both phones and opens the right group.
+
+---
+
+## Phase 6: Hardening and beta
+
+- [ ] **6.1 Sign in with Apple and Google** `[plan-first]` `[human]`
+  - Acceptance: both ship in the same release (Apple guideline 4.8). Apple through `expo-apple-authentication` and `signInWithIdToken`; Google through the library Expo's Google auth guide recommends at the time (it currently lists `react-native-nitro-google-signin`, which supports Android Credential Manager). Apple tokens must be revoked when an account is deleted, so at first Apple sign-in an Edge Function exchanges Apple's authorization code for a refresh token and stores it server-side, and `delete-account` uses it to revoke.
+  - Proof: unit tests; Deno tests for the revoke call (mocked); device check on both phones.
+
+- [ ] **6.2 Security review**
+  - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
+  - Proof: the `verifier` subagent's report; grep results logged.
+
+- [ ] **6.3 Accessibility, performance and resilience**
+  - Acceptance: VoiceOver and TalkBack pass on every screen; dynamic text sizes don't break layouts; cold start measured; offline and error states everywhere; optional crash reporting (Sentry free tier) if the human agrees.
+  - Proof: checklist in PROGRESS.md; Maestro screenshots at the largest text size.
+
+- [ ] **6.4 Store readiness** `[human]`
+  - Acceptance: everything in `docs/STORE_COMPLIANCE.md` ticked: privacy policy, support URL, web page for account deletion requests (Google Play), App Privacy and Data safety answers, age rating, screenshots, a demo account with seeded content for reviewers, review notes explaining the reader and group moderation.
+  - Proof: compliance checklist with links.
+
+- [ ] **6.5 Production and beta testing** `[human]`
+  - Acceptance: prod Supabase project on the Pro plan in US East, migrations applied, secrets set, custom SMTP; EAS production builds; TestFlight and Google Play testing tracks live; a feedback channel for testers.
+  - Proof: build IDs, migration list, smoke test against prod logged.
+
+**Phase 6 gate:** `/phase-gate` plus a full regression on both phones.
+
+---
+
+## Phase 7: Subscriptions (later)
+
+Only start when the ministry asks.
+- [ ] **7.1 Offer** `[human]`: what the subscription unlocks (default: access to past studies you've saved, journaled or asked about), price, monthly/annual, trial.
+- [ ] **7.2 Store products and RevenueCat**: products in App Store Connect and Play Console; RevenueCat entitlement `library`; `react-native-purchases`; paywall with the required disclosures; restore purchases; manage-subscription link.
+- [ ] **7.3 Server entitlements**: `entitlements` table; `revenuecat-webhook` Edge Function (checks the Authorization header) writes it; `private.has_active_entitlement` reads it; flip `paywall_enabled` on the dev project and run the full test matrix, then prod with approval.
+- [ ] **7.4 Compliance**: Apple 3.1.1/3.1.2 and Google Play subscription rules from STORE_COMPLIANCE; account deletion warns about active subscriptions. If the ministry used Apple's nonprofit fee waiver, it ends once in-app purchases ship.
