@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Link } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ServerStatus } from '@/features/home/components/ServerStatus';
@@ -13,7 +14,8 @@ import { useTheme } from '@/theme';
  * on a device and by Maestro, and whether the app reaches Supabase.
  */
 export function HomePlaceholder() {
-  const { colors, spacing, typography } = useTheme();
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const { appEnv } = requireEnv();
 
   return (
     <SafeAreaView
@@ -33,8 +35,26 @@ export function HomePlaceholder() {
       </View>
       <ThemePicker />
       <View style={{ marginTop: spacing.xxl }}>
-        <ServerStatus client={getSupabase()} appEnv={requireEnv().appEnv} />
+        <ServerStatus client={getSupabase()} appEnv={appEnv} />
       </View>
+      {appEnv !== 'prod' ? (
+        // SPIKE 0.7: removed with the spike screen once the reader mode is chosen.
+        <Link href="/spike-reader" asChild>
+          <Pressable
+            testID="home-spike-reader-link"
+            accessibilityRole="link"
+            accessibilityLabel="Open the reader spike"
+            style={{
+              marginTop: spacing.lg,
+              minHeight: minTouchTarget,
+              justifyContent: 'center',
+              paddingHorizontal: spacing.lg,
+            }}
+          >
+            <Text style={[typography.label, { color: colors.link }]}>Reader spike (dev)</Text>
+          </Pressable>
+        </Link>
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -1,0 +1,79 @@
+# SPIKE 0.7 (throwaway): the sample Adobe Express study in page mode and static mode.
+# Needs internet on the emulator. Deleted with the spike screen once the mode is chosen.
+appId: ${APP_ID}
+name: Reader spike
+tags:
+  - spike
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- tapOn:
+    id: home-spike-reader-link
+- assertVisible:
+    id: spike-reader
+
+# Page mode (Adobe's normal page)
+- extendedWaitUntil:
+    notVisible:
+      id: spike-reader-loading
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: screens/spike-page-top
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: screens/spike-page-scrolled
+
+# Static mode (?page-mode=static)
+- tapOn:
+    id: spike-reader-mode-static
+- assertVisible:
+    id: spike-reader-mode-static
+    checked: true
+- extendedWaitUntil:
+    notVisible:
+      id: spike-reader-loading
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: screens/spike-static-top
+# As Adobe publishes it, static mode ignores finger scrolling (body touch-action: pinch-zoom).
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: screens/spike-static-swipe-no-fix
+
+# With the spike's scroll fix (needs the ministry's OK before real use, SPEC §12 Q9).
+- tapOn:
+    id: spike-reader-touch-fix
+- extendedWaitUntil:
+    notVisible:
+      id: spike-reader-loading
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: screens/spike-static-scrolled-fix
+
+# The reader's own controls in dark mode (the page itself keeps Adobe's colours)
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/spike-static-dark
+- setDarkMode: disabled
+
+- tapOn:
+    id: spike-reader-back
+- assertVisible:
+    id: home-placeholder

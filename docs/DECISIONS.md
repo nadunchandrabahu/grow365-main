@@ -44,7 +44,14 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 | Export to PDF or structured content rendered natively | no | yes | rejected for now; possible plan B if WebView fails review or UX |
 | Adobe's webpage embed code | no, a preview card that links out | no | rejected |
 **App Store risk:** guideline 4.2 rejects apps that are little more than a website. Grow365's streaks, journal, groups, reminders and profile make the reader one feature among many; keep it that way.
-**Revisit:** after spike 0.7, and if Adobe changes its page runtime.
+**Mode chosen (2026-11-22, by the human after spike 0.7 on the Pixel): page mode** (`app_config.reader_mode = "page"`, already the seeded default; no migration needed).
+- Why: it works as Adobe publishes it, with no change to Adobe's page (no dependency on SPEC §12 Q9). It loaded quickly enough on the phone, and the human liked Adobe's scrolling effects. The Instagram link opened outside the app, the study text grew with Android's font size, and TalkBack read it fine. It uses about 40% less data than static mode on a new study (11.5 vs 18.4 MB, first open).
+- Static mode was ruled out for now: as published it **doesn't scroll by touch** (Adobe sets `body { touch-action: pinch-zoom }`); it only scrolls with an injected style fix, which changes Adobe's page and needs the ministry's OK. It also loads full-size images.
+- Completion tracking: **foreground timer only** (R3). Page mode exposes no usable scroll position, so there's no scroll-depth progress bar.
+- Fallback: static mode plus the touch-action fix, if page mode breaks on iOS or with a future Adobe runtime (needs Q9 answered yes).
+- Still open: the iPhone check (Apple account, around 2026-12-05) can still overturn this.
+- Cost to accept: about 10–12 MB of mobile data per new study on first open (about 2 MB when revisited, thanks to Adobe's cache).
+**Revisit:** if the iPhone check fails, if Adobe changes its page runtime, or if data use becomes a complaint.
 
 ## D5. Supabase Storage for app files; Google Drive only as the form's upload inbox
 **Decision:** avatars and study covers live in Supabase Storage (CDN, RLS on writes). Google Drive is used only where Google Forms puts uploaded cover images; the ingest step copies them into Storage.

@@ -18,6 +18,84 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-22 · Task 0.7 SPIKE: Adobe Express reader · Android: AWAITING DEVICE CHECK · iOS: BLOCKED: Apple Developer account
+Plan approved by the human (2026-11-22), including adding `react-native-webview` (native).
+Changed:
+- `react-native-webview` 14.0.1 (`npx expo install`). Dev build rebuilt and reinstalled on the Pixel (`npx expo run:android -d 57021FDCH0031G --no-bundler` → BUILD SUCCESSFUL 3m 32s) and the emulator (1m 36s).
+- Kept for Phase 2, with unit tests:
+  - `src/features/reader/lib/navigation.ts`: `decideNavigation()`, the link allowlist. Only the https study (same path, optional `?page-mode=static`, any #hash) loads in the reader. Other http(s), `mailto:` and `tel:` links open outside with user info stripped. `javascript:`, `data:`, `file:`, `intent:`, `about:` and `blob:` are blocked. Frames load over https but never open outside.
+  - `messages.ts`: zod parser for `scroll` and `metrics` messages, 1 KB cap, everything else ignored.
+  - `webviewProps.ts`: `READER_WEBVIEW_PROPS`, every safety setting in one place.
+- Throwaway, deleted after the decision:
+  - `src/app/spike-reader.tsx` (redirects home in prod) and `src/features/reader/spike/` (`SpikeReaderScreen`, `metricsScript.ts` with the measurement script and the optional `TOUCH_FIX_SCRIPT`).
+  - "Reader spike (dev)" link on the placeholder home, hidden in prod.
+  - `.maestro/spike-reader.yaml` (tag `spike`).
+- **Security finding → SPEC §7 and `.claude/rules/reader.md` changed:** react-native-webview hands any URL outside `originWhitelist` straight to `Linking.openURL` before `onShouldStartLoadWithRequest` runs (`WebViewShared.tsx` `createOnShouldStartLoadWithRequest`). With the spec's `['https://*']`, `intent:` URLs could launch other apps and `http://grow@…` would open unsanitised. Now `['*']`, so `decideNavigation()` is the only gate. Tested in `webviewProps.test.ts`.
+- `.maestro/subflows/start-app.yaml`: `METRO_URL` default written as a fallback, because a plain default overrode `-e METRO_URL=…`.
+- SPEC §7: lessons for task 2.5 (reveal on first content; own error state; inject scripts idempotently at several points).
+Proof:
+- Tests first: the reader suites failed (modules missing), then passed. `npm run verify:fast` → **14 suites, 212 tests passed**, typecheck 0, lint 0. `format:check` clean.
+- `npm run e2e -- -e METRO_URL=http://10.0.2.2:8082` (local Supabase and Metro) → **4/4 flows passed** (Health, Launch, Reader spike, Themes). The spike flow also passed 3 more times on its own.
+- Screenshots checked in `artifacts/screens/`:
+  - `spike-page-top`, `spike-page-scrolled`, `spike-static-top`, `spike-static-swipe-no-fix` (did not move), `spike-static-scrolled-fix`, `spike-static-dark` (our controls in dark mode).
+  - `spike-offline-page`, `spike-offline-static`, `spike-reconnected`; `home-dark` (spike link readable).
+- Diagnostics through WebView DevTools (dev builds only): touch-action, injection and the network log.
+
+Findings (Android emulator, Pixel 10 Pro AVD, API 36; the emulator's own network is about 1.5–2 Mbps):
+| Check | Page mode (as published) | Static mode (`?page-mode=static`) |
+|---|---|---|
+| First content (FCP) | 2.7–3.2 s cold; 5.3 s throttled to 1.5 Mbps | 3.9–4.3 s cold; 3.9 s throttled; 1.3–2.5 s warm |
+| Main image (LCP, in-page) | 3.7–13 s warm; up to 58 s on the first-ever load | 3.8–7.1 s warm; 25 s once |
+| `onLoadEnd` ("fully loaded") | 10–53 s | 9–59 s |
+| Data, first-ever load (DevTools, storage cleared) | **11.5 MB**, about 420 requests (10.2 MB from express.adobe.com) | **18.4 MB**, about 360–390 requests (17.6 MB, full-size images) |
+| Data, repeat visit (Adobe service worker cache) | 2.0 MB | 1.95 MB |
+| Finger scrolling | Works with Adobe's own scroller; one swipe can jump a long way | **Doesn't scroll at all** as published: Adobe's CSS sets `body { touch-action: pinch-zoom }`. Scrolls normally with the 1-line `touch-action: auto` fix (needs the ministry's OK, SPEC §12 Q9) |
+| Scroll depth for progress | Not available (Adobe's scroller emits no usable scroll events) | Works (0–100%) with the fix |
+| Cookie banner (OneTrust) | Not shown on the emulator (US locale) | Not shown |
+| Links | All the page's links have `target=_blank`. A main-frame navigation to instagram.com went through `decideNavigation` → Chrome opened. A script-triggered click is blocked as a popup; a real finger tap needs the phone check | Same |
+| Malformed link | `http://grow@grow365.net` is in the live page (added by Adobe's script) → opens as `http://grow365.net/` | Same |
+| Back | Hardware back leaves the reader (the WebView has no history of its own) | Same |
+| Rotation | N/A: the app is portrait-locked (`orientation: 'portrait'`) | N/A |
+| Offline | **Android's own "Webpage not available" page with the raw URL.** Our error and Retry didn't show (the reveal fired on the error page's paint) | Same |
+| Large text (font 1.5×) | Changing the system font size rebuilds the screen (`fontScale` not in `configChanges`): back to home, plus the dev-only "multiple navigation containers" warning (the one seen in Expo Go). WebView text size not yet checked | Same |
+| Injection | `injectedJavaScriptBeforeContentLoaded` didn't run on one Android load. Fixed in the spike with idempotent scripts injected at 3 points | Same |
+| TalkBack / VoiceOver | Not checked yet (human) | Not checked yet (human) |
+
+Recommendation (draft for D4, needs the human's choice and approval to edit DECISIONS.md):
+- **Page mode for v1.** It works as Adobe publishes it, needs no change to Adobe's page (no Q9 dependency), and uses about 40% less data on a new study (11.5 vs 18.4 MB). Completion is timer-only (R3 already counts seconds, so nothing is lost).
+- Static mode is the fallback **only if** page mode fails on the phones: scrolling feels wrong, or TalkBack/VoiceOver can't read it. It would need the ministry's OK for the scroll fix, and accepts about 60% more data, in exchange for scroll-depth progress.
+- Either way task 2.5 must: reveal on first content; show our own error and offline states; check connectivity first; inject scripts idempotently; keep `originWhitelist={['*']}` + `decideNavigation`.
+- Data: about 10–18 MB per new study on first open. Worth mentioning to the ministry (mobile data plans); a "Wi-Fi only" pre-load could come later.
+
+Device check (human, Pixel now; iPhone once the Apple account exists):
+1. Start Metro: `npm run start:cloud` (stop any old Metro first). Open **Grow365 Dev** → tap **Reader spike (dev)**.   [ ] Android
+2. **Page mode:** how fast does the study appear? Scroll top to bottom: does it feel smooth and natural, or jumpy? Are the images sharp?   [ ] Android
+3. **Static mode, Scroll fix off:** try to scroll (expected: stuck). Then **Scroll fix on:** scroll top to bottom. Smooth? Images sharp?   [ ] Android
+4. At the bottom of the page, tap the **Instagram** icon → expected: it opens outside the app (Instagram or the browser), and "last link" shows instagram.com. Go back to the app.   [ ] Android
+5. Is there a cookie banner? If so, dismiss it, tap Reload: does it stay dismissed?   [ ] Android
+6. Settings → Display → Font size to the largest, then reopen the spike: is the study's text bigger? (Expect the app to restart to home when you change it.) Set it back.   [ ] Android
+7. Settings → Accessibility → TalkBack on: open the spike in each mode and swipe through. Does it read the study text in order? Which mode is easier? TalkBack off.   [ ] Android
+8. Airplane mode on → Reload → note what you see (expected: Android's plain error page; the real reader will have its own). Airplane mode off.   [ ] Android
+9. **Your pick:** page mode or static mode (with fix), and why.   [ ] Android
+10. iPhone: repeat 2–9 once the EAS dev build exists (Apple account, around 2026-12-05).   [ ] iPhone
+Not verified / risks:
+- All timings are from the emulator on a slowish link; the phone numbers will differ.
+- Real finger taps on `target=_blank` links, WebView text size, TalkBack, cookie banner in Australia, and everything on iOS are unverified.
+- Static mode's `?page-mode=static` is undocumented by Adobe and could change.
+- Data use is high for a daily app.
+- Local environment: the human's `npm run start:cloud` Metro on 8081 (started 07:17) hung after the native builds; I couldn't stop it (permission denied, it's the human's process), so I used Metro on 8082.
+Device results so far (human, Pixel 10 Pro, 2026-11-22):
+- Steps 1–2 (page mode): "loads quick enough", and the human likes Adobe's scrolling effects.   [x] Android
+- Step 4: the Instagram icon opened outside the app.   [x] Android
+- Step 9: **the human picks page mode**.   [x] Android
+- Step 6: with the largest font size, the study's text got bigger in page mode.   [x] Android
+- Step 7: TalkBack reads page mode fine.   [x] Android
+- Steps 5 (cookie banner, Pixel) and 8 (airplane mode, Pixel) not reported. The offline behaviour is known from the emulator and is covered by task 2.5's requirements.
+- **Decision recorded in DECISIONS.md D4: page mode**, timer-only completion, static mode plus fix as the fallback. `app_config.reader_mode` is already `"page"`, so no migration is needed.
+- Status: Android half DONE. iOS half BLOCKED until the Apple account (around 2026-12-05). The spike screen stays until the iPhone check, then it's deleted.
+- Human decisions (2026-11-22): Android sign-off is enough to open the Phase 2 gate for now; the app must still work on iOS. The Android half is committed locally (task stays unticked); next is task 1.1.
+Next: the human does the device check 1–9 and picks a mode. Then D4 is written (with approval), the spike screen is removed, and `reader_mode` is set with a new migration if static is chosen. The iPhone half waits for the Apple account. Phase 2 starts only after sign-off.
+
 ### 2026-11-22 · Task 0.6 Supabase: cloud dev project · DONE (human confirmed)
 Changed: no code. The human created the dev project "Grow365-data" (region `ap-southeast-2`, status ACTIVE_HEALTHY) and put its URL and publishable key in `.env.cloud` (gitignored; values never copied into docs or commits). They ran `npx supabase login` and `npx supabase link` in their own terminal.
 Proof:

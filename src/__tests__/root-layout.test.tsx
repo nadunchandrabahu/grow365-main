@@ -67,6 +67,20 @@ describe('root layout', () => {
     expect(rpc).toHaveBeenCalledWith('health');
   });
 
+  it('links to the reader spike outside production only', async () => {
+    await renderRouter({ _layout: RootLayout, index: HomeScreen }, { initialUrl: '/' });
+    expect(await screen.findByRole('link', { name: 'Open the reader spike' })).toBeOnTheScreen();
+  });
+
+  it('hides the reader spike link in production', async () => {
+    if (VALID_ENV.ok) {
+      jest.mocked(requireEnv).mockReturnValue({ ...VALID_ENV.env, appEnv: 'prod' });
+    }
+    await renderRouter({ _layout: RootLayout, index: HomeScreen }, { initialUrl: '/' });
+    expect(await screen.findByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('home-spike-reader-link')).toBeNull();
+  });
+
   it('shows a configuration error screen instead of the app when settings are invalid', async () => {
     jest.mocked(getEnv).mockReturnValue({
       ok: false,

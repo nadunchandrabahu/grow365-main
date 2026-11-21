@@ -11,14 +11,14 @@ The reader shows a third-party web page inside the app. Treat the page as untrus
 
 Loading
 - Source: the study's `express_url` from the server, plus `?page-mode=static` when `app_config.reader_mode` is `static`. Never build URLs from user input.
-- Show the cover image as a skeleton until `onLoadEnd`; show error and offline states with Retry on `onError` / `onHttpError`.
+- Show the cover image as a skeleton until the page's first content arrives (not `onLoadEnd`, which waits 30–60 s for every image and tracker); show error and offline states with Retry on `onError` / `onHttpError`.
 
 Navigation
 - `onShouldStartLoadWithRequest` allows only main-frame loads of the study URL (same origin and path, optional `page-mode` query). Everything else: return false and open it with `Linking.openURL` (http/https, `mailto:`, `tel:`). Unit-test this function with real URLs from the sample page (social links, Adobe legal links, the malformed `http://grow@grow365.net/` link).
 - `setSupportMultipleWindows={false}`, `javaScriptCanOpenWindowsAutomatically={false}`, `allowsBackForwardNavigationGestures={false}`.
 
 Safety
-- `originWhitelist={['https://*']}`, `mixedContentMode="never"`, `allowFileAccess={false}`, `allowsLinkPreview={false}`.
+- `originWhitelist={['*']}` (all navigations must reach the allowlist; react-native-webview opens anything outside the whitelist itself), use `READER_WEBVIEW_PROPS` from `src/features/reader/lib/webviewProps.ts`. `mixedContentMode="never"`, `allowFileAccess={false}`, `allowsLinkPreview={false}`.
 - Never inject tokens, user data or Supabase details into the page, and never expose functions to it.
 - `onMessage`: parse with zod against the one or two message shapes we inject (for example `{ type: 'scroll', depth: number }`); ignore anything else silently.
 - `webviewDebuggingEnabled` only in development builds.

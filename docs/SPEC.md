@@ -155,10 +155,14 @@ Edge Functions:
 - Screen: native header (back, title, bookmark toggle, journal button) above a `react-native-webview` filling the rest. Loading skeleton with the cover image; error and offline states with Retry.
 - URL: the study's `express_url`, plus `?page-mode=static` if `app_config.reader_mode` is `static` (decided in spike 0.7).
 - Navigation: only the study URL may load in the WebView's main frame. Any other link opens in the system browser through `Linking.openURL`; `mailto:` and `tel:` go to the OS. No new windows (`setSupportMultipleWindows={false}`, `javaScriptCanOpenWindowsAutomatically={false}`), no back/forward swipe gestures inside the WebView.
-- Safety: `originWhitelist` limited to `https://*`; `mixedContentMode="never"`; no file access; no injected tokens or app data; messages from the page are parsed defensively (expected shape only, everything else ignored); WebView debugging only in development builds.
+- Safety: `originWhitelist={['*']}` so that every navigation reaches the allowlist (changed in spike 0.7: react-native-webview hands URLs outside the whitelist straight to `Linking.openURL`, so `https://*` let `intent:` and `http:` links bypass it; the allowlist itself only loads the https study); `mixedContentMode="never"`; no file access; no injected tokens or app data; messages from the page are parsed defensively (expected shape only, everything else ignored); WebView debugging only in development builds.
 - Media and cookies: inline media playback allowed; shared cookies on so Adobe's cookie banner is dismissed once.
 - Tracking: foreground timer per R3. In static mode an injected script may also post scroll depth for a progress bar.
 - Content is not modified. Hiding parts of Adobe's page needs the ministry's approval and a check of Adobe's terms (open question 9).
+- Learned in spike 0.7 (Android), for task 2.5:
+  - Reveal the page on its first content from the study's own origin, not on `onLoadEnd`. `onLoadEnd` fires only after every image and tracker, 30–60 s.
+  - Replace Android's built-in "Webpage not available" page, which shows the raw URL, with our own error state (`renderError`), and ignore page messages from error pages.
+  - Android doesn't always run document-start scripts. Injected scripts must be idempotent and injected at document start, during load and after load.
 
 ## 8. Brand, themes and icons
 Source: the `Design` folder (Grow365 2026 Branding.docx and icon images).
