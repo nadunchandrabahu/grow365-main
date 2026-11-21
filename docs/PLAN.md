@@ -56,16 +56,17 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: unit test that checks WCAG contrast for every text/background token pair in every theme (at least 4.5:1 for body text, 3:1 for large text and icons); Maestro screenshots of the placeholder home screen in light and dark.
   - Human: request full-bleed icon exports from the designer (sizes in SPEC §8).
 
-- [ ] **0.6 Supabase: local stack, dev project and test harness**
+- [x] **0.6 Supabase: local stack, dev project and test harness**
   - Acceptance:
     - `npx supabase init`; local stack runs; `supabase/config.toml` committed.
     - pgTAP plus the Basejump `supabase-test-helpers` SQL vendored into `supabase/tests/` (for `tests.create_supabase_user`, `tests.authenticate_as`, `tests.rls_enabled`).
     - First migration: `private` schema, `app_config` table (keys from SPEC §4) with RLS, and a `public.health()` RPC.
     - A test asserting that RLS is enabled on every table in `public` (it keeps future tables honest).
-    - Cloud dev project created in East US (decision D3). Publishable URL and key in `.env` (gitignored) and `.env.example` (placeholders).
+    - Cloud dev project created in Sydney (decision D3, changed 2026-11-22; prod region decided before 6.5). Publishable URL and key in `.env` (gitignored) and `.env.example` (placeholders).
     - `src/lib/env.ts` (zod validation and an error screen) and `src/lib/supabase.ts` (a plain client for now; task 1.2 adds the encrypted session storage).
   - Proof: `npm run test:db` output; the app calls `health()` on the emulator against local Supabase and on a phone against the dev project (screenshot or log line).
   - Human: create the dev project in the ministry's Supabase organisation and share the publishable key.
+  - Status (2026-11-22): `DONE`. Local stack, migration, 34 pgTAP tests, env + client, health() on the emulator; dev project "Grow365-data" (Sydney) linked and migrated; human confirmed "Connected to the dev server" on the Pixel.
 
 - [ ] **0.7 SPIKE: Adobe Express reader on real devices** `[plan-first]` `[human]`
   - Why: the study viewer is the core experience and the riskiest part. Adobe offers no native viewer, so the live page has to be drawn by the system web engine inside a native screen (decision D4). Prove it feels good before building on it.

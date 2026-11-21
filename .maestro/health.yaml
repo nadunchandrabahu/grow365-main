@@ -1,0 +1,27 @@
+# Task 0.6: the app reaches the local Supabase stack and health() answers.
+# Needs `npx supabase start` and Metro started with the local .env (EXPO_PUBLIC_APP_ENV=local).
+appId: ${APP_ID}
+name: Health
+tags:
+  - smoke
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- extendedWaitUntil:
+    visible: Connected to the local server
+    timeout: 30000
+- assertVisible:
+    id: server-status
+- takeScreenshot: screens/health-local-light
+
+- tapOn:
+    id: theme-option-dark
+- assertVisible: Connected to the local server
+- takeScreenshot: screens/health-local-dark
+
+# Back to following the phone, for other flows.
+- tapOn:
+    id: theme-option-system

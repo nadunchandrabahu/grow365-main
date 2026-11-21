@@ -24,6 +24,7 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 - The free plan (500 MB database, 1 GB files, 50,000 monthly active users) is plenty for building and testing. Free projects pause after a week of inactivity, so production goes on Pro.
 - Grow Ministries International is based in Kansas and focused on the US; East US keeps most users close, and global users still get acceptable latency (images come from a CDN).
 - Keep the dev project in a separate free organisation so it doesn't add compute charges once prod is on Pro.
+**Change (2026-11-22, approved by the human):** the **dev** project goes in **Sydney** (`ap-southeast-2`), because the developer and the testers are in Australia and only they use it. **Prod** stays East US until the human confirms where most users are; that is decided before prod is created (task 6.5). A region can't be changed after a project is created, but dev can be recreated from the migrations at any time. Cost of the split: dev doesn't show the latency far-away users will feel; Phase 6 testing covers that against prod.
 **Considered:** Firebase (document database, so access rules like R1/R2 are awkward, and read-based pricing is hard to predict); Convex (great developer experience, but access logic lives in application code rather than tested database policies, and the team already knows Supabase).
 **Watch:** Supabase is retiring the old `anon` and `service_role` keys by the end of 2026. Use only publishable (`sb_publishable_…`) and secret (`sb_secret_…`) keys from day one.
 

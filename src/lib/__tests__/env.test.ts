@@ -1,0 +1,105 @@
+import { parseEnv, type RawEnv } from '@/lib/env';
+
+const LOCAL: RawEnv = {
+  EXPO_PUBLIC_SUPABASE_URL: 'http://10.0.2.2:54321',
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_localtestkey',
+  EXPO_PUBLIC_APP_ENV: 'local',
+};
+
+function problemsOf(raw: RawEnv) {
+  const result = parseEnv(raw);
+  if (result.ok) throw new Error('expected parseEnv to fail');
+  return result.problems;
+}
+
+describe('parseEnv', () => {
+  it('accepts the local stack settings', () => {
+    expect(parseEnv(LOCAL)).toEqual({
+      ok: true,
+      env: {
+        supabaseUrl: 'http://10.0.2.2:54321',
+        supabasePublishableKey: 'sb_publishable_localtestkey',
+        appEnv: 'local',
+      },
+    });
+  });
+
+  it('accepts a cloud project over https and drops a trailing slash', () => {
+    const result = parseEnv({
+      EXPO_PUBLIC_SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co/',
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_cloudkey',
+      EXPO_PUBLIC_APP_ENV: 'dev',
+    });
+    expect(result.ok && result.env.supabaseUrl).toBe('https://abcdefghijklmnopqrst.supabase.co');
+  });
+
+  it('names every missing variable', () => {
+    expect(problemsOf({})).toEqual([
+      { variable: 'EXPO_PUBLIC_SUPABASE_URL', message: 'is missing' },
+      { variable: 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', message: 'is missing' },
+      { variable: 'EXPO_PUBLIC_APP_ENV', message: 'must be one of local, dev, prod' },
+    ]);
+  });
+
+  it('treats blank values as missing', () => {
+    expect(problemsOf({ ...LOCAL, EXPO_PUBLIC_SUPABASE_URL: '  ' })).toEqual([
+      { variable: 'EXPO_PUBLIC_SUPABASE_URL', message: 'is missing' },
+    ]);
+  });
+
+  it('rejects a secret key with its own message', () => {
+    expect(
+      problemsOf({ ...LOCAL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_abc123' }),
+    ).toEqual([
+      {
+        variable: 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+        message: 'is a secret key. Only the publishable key (sb_publishable_…) may be in the app',
+      },
+    ]);
+  });
+
+  it('rejects legacy JWT keys and anything else that is not a publishable key', () => {
+    for (const key of ['eyJhbGciOiJIUzI1NiJ9.e30.sig', 'sb_temp_abc', 'publishable']) {
+      expect(problemsOf({ ...LOCAL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key })).toEqual([
+        {
+          variable: 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+          message: 'must be a publishable key (starts with sb_publishable_)',
+        },
+      ]);
+    }
+  });
+
+  it('rejects URLs that are not http or https', () => {
+    for (const url of ['not a url', 'ftp://example.com', 'javascript:alert(1)']) {
+      expect(problemsOf({ ...LOCAL, EXPO_PUBLIC_SUPABASE_URL: url })).toEqual([
+        { variable: 'EXPO_PUBLIC_SUPABASE_URL', message: 'must be an http or https URL' },
+      ]);
+    }
+  });
+
+  it.each(['dev', 'prod'])('requires https when the app env is %s', (appEnv) => {
+    expect(problemsOf({ ...LOCAL, EXPO_PUBLIC_APP_ENV: appEnv })).toEqual([
+      {
+        variable: 'EXPO_PUBLIC_SUPABASE_URL',
+        message: `must use https when EXPO_PUBLIC_APP_ENV is ${appEnv}`,
+      },
+    ]);
+  });
+
+  it('rejects an unknown app env', () => {
+    expect(problemsOf({ ...LOCAL, EXPO_PUBLIC_APP_ENV: 'staging' })).toEqual([
+      { variable: 'EXPO_PUBLIC_APP_ENV', message: 'must be one of local, dev, prod' },
+    ]);
+  });
+
+  it('never puts a value into a problem message', () => {
+    const raw: RawEnv = {
+      EXPO_PUBLIC_SUPABASE_URL: 'ftp://leaky-host.example',
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_DO_NOT_LEAK',
+      EXPO_PUBLIC_APP_ENV: 'leaky-env',
+    };
+    const text = JSON.stringify(problemsOf(raw));
+    expect(text).not.toContain('leaky');
+    expect(text).not.toContain('DO_NOT_LEAK');
+  });
+});

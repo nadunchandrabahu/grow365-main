@@ -7,6 +7,7 @@ module.exports = defineConfig([
   expoConfig,
   prettierConfig,
   {
-    ignores: ['dist/*', 'coverage/*', 'artifacts/*', '.expo/*'],
+    // Edge Functions are Deno code, checked by `deno test` (npm run test:functions).
+    ignores: ['dist/*', 'coverage/*', 'artifacts/*', '.expo/*', 'supabase/functions/**'],
   },
 ]);

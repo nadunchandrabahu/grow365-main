@@ -8,7 +8,7 @@ Everything Claude can't do for you: accounts, installs on your Windows PC, and g
   Needed for: installing development builds on the iPhone, TestFlight, push notifications, Sign in with Apple, in-app purchases.
 - [ ] **Google Play Console** as an organisation ($25 once). Organisation accounts skip the "12 testers for 14 days" rule that new personal accounts have. Add yourself as Admin.
 - [ ] **Expo**: create a free account and an organisation called `grow365`, owned by a ministry email, with you as a member.
-- [ ] **Supabase**: an organisation owned by a ministry email, with you as a member. Create the **dev** project in East US on the free plan. Keep the future **prod** project in a separate organisation that moves to Pro at beta.
+- [ ] **Supabase**: an organisation owned by a ministry email, with you as a member. Create the **dev** project in Sydney (`ap-southeast-2`) on the free plan (D3, changed 2026-11-22). Keep the future **prod** project in a separate organisation that moves to Pro at beta.
 - [ ] **Google (ministry account)**: owns the content Form, response Sheet, Apps Script and the Drive folder for uploaded covers.
 - [ ] **Email sending (custom SMTP)**: pick a provider with a free tier (Resend or Brevo, for example), verify grow365.net by adding the DNS records it gives you wherever the domain's DNS is managed (the site is built on Wix, so probably Wix's Domains page), then enter the SMTP details in Supabase → Authentication → SMTP. Until this is done, sign-up emails only reach people on the Supabase team, at two emails an hour.
 
@@ -58,6 +58,11 @@ App variables (public by design, safe in the app bundle):
 | `EXPO_PUBLIC_SUPABASE_URL` | `.env` locally; EAS environment variables for development, preview and production |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | same (the `sb_publishable_…` key) |
 | `EXPO_PUBLIC_APP_ENV` | `local`, `dev` or `prod` |
+
+Local files (both gitignored; `.env.example` shows the shape):
+- `.env`: the local Supabase stack as the Android emulator sees it (`http://10.0.2.2:54321`, the publishable key from `npx supabase status`, `local`). Used by `npx expo start` and `npm run e2e`.
+- `.env.cloud`: the cloud dev project (Sydney): `https://<project-ref>.supabase.co`, its publishable key from Project Settings → API Keys, `dev`. Used by `npm run start:cloud`, which starts Metro with these values for physical phones. Values already set in the shell win over `.env`, which is how this works.
+- If a variable is missing or wrong, the app shows "This build is missing its settings" with the variable's name instead of crashing (`src/lib/env.ts`).
 
 Secrets (never in the repo or the app):
 | Name | Where |

@@ -4,11 +4,15 @@ import {
   Lexend_600SemiBold,
   useFonts,
 } from '@expo-google-fonts/lexend';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
+import { EnvErrorScreen } from '@/components/EnvErrorScreen';
+import { getEnv } from '@/lib/env';
+import { createQueryClient } from '@/lib/queryClient';
 import { ThemeProvider, useTheme } from '@/theme';
 
 // Keep the splash up until Lexend is ready, so text never flashes in the system font.
@@ -21,6 +25,8 @@ export default function RootLayout() {
     Lexend_600SemiBold,
   });
   const ready = fontsLoaded || fontError !== null;
+  const [queryClient] = useState(createQueryClient);
+  const env = getEnv();
 
   useEffect(() => {
     // If the fonts fail, carry on with the system font rather than a stuck splash.
@@ -31,16 +37,30 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <ThemedStack />
+      {env.ok ? (
+        <QueryClientProvider client={queryClient}>
+          <ThemedStack />
+        </QueryClientProvider>
+      ) : (
+        <>
+          <ThemedStatusBar />
+          <EnvErrorScreen problems={env.problems} />
+        </>
+      )}
     </ThemeProvider>
   );
 }
 
+function ThemedStatusBar() {
+  const { statusBarStyle } = useTheme();
+  return <StatusBar style={statusBarStyle} />;
+}
+
 function ThemedStack() {
-  const { colors, statusBarStyle } = useTheme();
+  const { colors } = useTheme();
   return (
     <>
-      <StatusBar style={statusBarStyle} />
+      <ThemedStatusBar />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
       />

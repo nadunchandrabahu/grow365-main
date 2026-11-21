@@ -1,13 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ServerStatus } from '@/features/home/components/ServerStatus';
 import { ThemePicker } from '@/features/settings/components/ThemePicker';
+import { requireEnv } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 
 /**
  * Placeholder until the real home screen (task 2.4). Shows the brand type and
- * colours in the current theme, and the theme options so each theme can be
- * checked on a device and by Maestro.
+ * colours in the current theme, the theme options so each theme can be checked
+ * on a device and by Maestro, and whether the app reaches Supabase.
  */
 export function HomePlaceholder() {
   const { colors, spacing, typography } = useTheme();
@@ -29,6 +32,9 @@ export function HomePlaceholder() {
         />
       </View>
       <ThemePicker />
+      <View style={{ marginTop: spacing.xxl }}>
+        <ServerStatus client={getSupabase()} appEnv={requireEnv().appEnv} />
+      </View>
     </SafeAreaView>
   );
 }

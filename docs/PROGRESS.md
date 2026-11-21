@@ -18,6 +18,83 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-22 · Task 0.6 Supabase: cloud dev project · DONE (human confirmed)
+Changed: no code. The human created the dev project "Grow365-data" (region `ap-southeast-2`, status ACTIVE_HEALTHY) and put its URL and publishable key in `.env.cloud` (gitignored; values never copied into docs or commits). They ran `npx supabase login` and `npx supabase link` in their own terminal.
+Proof:
+- Link check: `supabase/.temp/project-ref` matches the host in `.env.cloud`; `supabase/.temp` is gitignored.
+- `npx supabase db push --remote --dry-run` → would push `20261121192834_foundation.sql` only (no seeds, no roles). CLI v3 needs `--remote`; without it, `db push` targets the local stack.
+- `npx supabase db push --remote --yes` (human approved) → "Applying migration 20261121192834_foundation.sql… Finished". **This migration is now applied in the cloud and must never be edited.**
+- Cloud REST as anon:
+  - `rpc/health` → `"ok"` 200, with `apikey` alone and with `apikey` + `Bearer <same key>`.
+  - No key → 401 "No API key found". This closes the local-only gap noted below.
+  - `app_config` → 42501.
+  - `Content-Profile: private` → PGRST106 (schema not exposed).
+- `npm run start:cloud -- --port 8085`: the Android bundle contains the `.env.cloud` URL, no `10.0.2.2` URL and no `sb_secret_…`. So shell-set variables do win over `.env`. Temporary Metro stopped afterwards.
+- Not run in the cloud: pgTAP (it would install pgTAP and the test helpers into the cloud database) and a signed-in check (it would create a real account and send a confirmation email). The same migration passed all 34 tests locally.
+Device check (human):
+1. Stop the running `npx expo start` (Ctrl+C), then run `npm run start:cloud` in the VS Code terminal.   [ ] done
+2. On the Pixel, open **Grow365 Dev** (not Expo Go) and connect to the server shown in the terminal (scan the QR code, or pick it from the dev launcher's list) → expected "Connected to the dev server" under the theme buttons.   [ ] Android
+3. Optional: turn on airplane mode and tap Retry → expected "Can't reach the server"; turn it off, tap Retry → connected again.   [ ] Android
+Next: the human runs steps 1–2. Then 0.6 is ticked and committed.
+Update 07:21: the human ran `npm run start:cloud` (Metro on 8081), but the Pixel showed a **white screen**. Two causes, neither in the app code:
+- The dev launcher reopened a remembered server, `192.168.1.120:8082` (an old Metro on another network), and logged `Couldn't connect to ws://…:8082`.
+- When pointed at `192.168.0.90:8081` (PC Wi-Fi; the phone is on 192.168.0.86), the PC itself reached Metro (200) but the phone couldn't. Most likely Windows Firewall: fnm runs Node from a new `fnm_multishells\…\node.exe` path each session, so an "allow Node.js" rule for an older path no longer matches.
+
+Workaround: `adb reverse tcp:8081 tcp:8081`, then open `exp+grow365://?__expo_url=http://127.0.0.1:8081` over USB. The app's Supabase calls still go over the phone's own internet. Result: `artifacts/device/0.6-phone-cloud.png` shows the placeholder home in the phone's dark theme with **"Connected to the dev server"**. No JS errors in the app's logcat.
+
+Follow-up for Wi-Fi without the cable: allow Node through Windows Firewall on private networks for the fnm path, or use `npx expo start --tunnel`. Human confirmed on the Pixel (2026-11-22): "Connected to the dev server".   [x] Android (step 3, airplane mode, not done; the error state is covered by unit tests).
+
+### 2026-11-22 · Task 0.6 Supabase: local stack, dev project and test harness · Local: DONE · Cloud: BLOCKED: dev project + publishable key (human)
+Changed:
+- Decision D3 changed with the human's approval: dev project in Sydney (`ap-southeast-2`); prod region decided before 6.5. Updated DECISIONS D3, PLAN 0.6, SETUP §1.
+- `npx supabase init` → `supabase/config.toml`: `project_id = "grow365"` (Docker container names), local analytics container off to save RAM. Everything else is the CLI default; `[api] schemas` stays `public, graphql_public`, so `private` is never exposed.
+- Migration `supabase/migrations/20261121192834_foundation.sql`:
+  - Locked-down default privileges: new public objects grant nothing to anon; authenticated never gets TRUNCATE/REFERENCES/TRIGGER; functions aren't executable by PUBLIC.
+  - `private` schema (no client access) and `private.set_updated_at()` trigger function.
+  - `public.app_config` (key check `^[a-z][a-z0-9_]*$`, `value jsonb`, `updated_at` by trigger), RLS on, one select policy for authenticated, privileges select-only for authenticated and none for anon. Seeded `paywall_enabled=false`, `min_view_seconds=20`, `reader_mode="page"` (provisional until the 0.7 spike), `support_email=null` (SPEC §12 Q7).
+  - `public.health()` → `'ok'` (SECURITY INVOKER, `search_path = ''`), executable by anon, authenticated and service_role.
+- pgTAP tests in `supabase/tests/`:
+  - `000-setup-tests-hooks.sql`: pgTAP plus the Basejump helpers, vendored from commit `d90a51f` (v0.0.6, MIT licence kept in the header).
+  - `security.test.sql` (10): RLS on every public table; anon has no table, sequence or function access except `health()`; no TRUNCATE for authenticated; `private` hidden; no SECURITY DEFINER in public; `search_path = ''` everywhere. Extension-owned objects are skipped, because the CLI installs pgTAP into public during runs.
+  - `app_config.test.sql` (17) and `health.test.sql` (6).
+- `src/types/database.types.ts` generated (`npm run gen:types`).
+- App:
+  - `@supabase/supabase-js`, `zod` and `@tanstack/react-query` (all JS-only; installed with `npx expo install`).
+  - `src/lib/env.ts`: zod validation. A secret key gets its own error; dev/prod require https; messages never contain values.
+  - `src/components/EnvErrorScreen.tsx`, rendered by `_layout.tsx` instead of the app when settings are invalid.
+  - `src/lib/supabase.ts`: a plain client with no stored session (1.2 adds encrypted storage).
+  - `src/lib/queryClient.ts`.
+  - `src/features/home/api/health.ts` (`useHealth`, zod-checked response) and `components/ServerStatus.tsx` (loading, connected, and error with retry) on the placeholder home.
+- `supabase/functions/_shared/http.ts` + `http_test.ts`: the `{ error: { code, message } }` response helper every Edge Function will use. `supabase/functions` is excluded from tsconfig and ESLint (Deno code). `deno.lock` pins `jsr:@std/assert@1.0.13`.
+- `.env` (gitignored): local stack for the emulator. `.env.example` committed. `.env.cloud` (gitignored) for phones via the new `npm run start:cloud`. Documented in SETUP §5 and SPEC §5 and §9.
+- `.maestro/health.yaml` (tags `smoke`, `backend`).
+Proof:
+- `npx supabase start` → 10 containers healthy (Postgres 17.12). `npx supabase db reset` → migration applies cleanly.
+- Tests first: before the migration, `npm run test:db` → FAIL (`function public.health() does not exist`, missing table). After: **4 files, 34 tests, PASS**.
+- Mutation check: disabled RLS on app_config, granted TRUNCATE to authenticated, added a table without RLS, a function with no search_path, and an anon-executable SECURITY DEFINER function → 6 security tests and 6 app_config tests failed, each naming the culprit. Reset afterwards. The same run showed the new defaults fail closed: anon had no SELECT on the new table and no EXECUTE on the new function, and authenticated had no TRUNCATE.
+- REST API as anon (local):
+  - `rpc/health` → `"ok"` 200, both with `apikey` only and with `apikey` + `Bearer <same key>` (what supabase-js sends when signed out).
+  - `app_config` → 42501 (401).
+  - `Content-Profile: private` → PGRST106 "Only the following schemas are exposed: public, graphql_public".
+- REST API signed in (throwaway local user `api-check@test.local`, random password not stored): `app_config` → 4 rows; PATCH `paywall_enabled` → 42501 (403).
+- `npm run verify` → typecheck 0 errors, lint 0 problems, Jest **11 suites / 163 tests passed**, pgTAP 34 passed, Deno **4 passed, 0 failed**. `npm run format:check` clean. `npm run doctor` → 20/20 checks, dependencies up to date.
+- Bundle check: Metro loaded `.env`; the Android bundle contains `10.0.2.2:54321` and no `sb_secret_…` key.
+- `npm run e2e` (emulator-5554) → **3/3 flows passed** (Health 35s, Launch 12s, Themes 25s).
+- Screenshots checked: `artifacts/screens/health-local-light.png` and `health-local-dark.png` show the placeholder home with "Connected to the local server" in Lexend, readable in both themes, no error overlay.
+Not verified / risks:
+- **Cloud half not done:** no dev project yet, so the phone hasn't called `health()` against the cloud. Needs the human (below).
+- The "can't reach the server" state is proven by unit tests only, not seen on a device. Update 2026-11-22: the env-error screen *was* checked on the emulator's dev build, with Metro started with the three variables blank. Screenshot `artifacts/screens/0.6-env-error.png`: heading, plain explanation, and the three variable names with no values; no red box, and no JS errors in logcat.
+- Human reported (2026-11-22) a dev-only console error in **Expo Go** on the phone: "Looks like you have configured linking in multiple places". It comes from Expo Router's `useLinking` and fires when a second navigation root mounts while one is still registered. It doesn't appear in the dev build: not in the Maestro runs, not on the env-error screen, and nothing in logcat. Expo Go isn't how this project runs (CLAUDE.md: development builds; Expo Go ignores our native config). Use "Grow365 Dev". Re-check if it ever shows in the dev build.
+- The local gateway answers `rpc/health` even with no `apikey`. The cloud gateway requires it; check when the dev project exists.
+- supabase-js sends the publishable key as `Authorization: Bearer` on signed-out REST calls (it leaves it out for Edge Functions). Supabase's gateway accepts this when it matches `apikey`. Our own code (Apps Script, tests) must still send keys only as `apikey`.
+- The Basejump helpers stay installed in the local database (schemas `tests`, `test_overrides`) after test runs. They are local only: `supabase/tests` is never pushed.
+- A stale Metro from an earlier session was still holding port 8081 (PID 13992); I stopped it. The human's own `npx expo start` on 8082 was left running.
+Device check (human):
+1. Create the dev project in Supabase (free plan, region **Sydney / ap-southeast-2**), ideally in a ministry-owned organisation. Send Claude the Project URL and the **publishable** key (`sb_publishable_…`). Never send the secret key or the database password.   [ ] done
+2. Claude then (with your OK, since it touches the cloud) runs `npx supabase link` and `npx supabase db push` to apply the migration, and writes `.env.cloud`.
+3. With `npm run start:cloud` running, open Grow365 Dev on the Pixel → expected "Connected to the dev server" under the theme buttons.   [ ] Android
+Next: the human creates the dev project (step 1). 0.6 stays unticked until steps 2–3 pass.
+
 ### 2026-11-21 · Task 0.3 Development builds on both phones · Android: DONE (human confirmed) · iOS: BLOCKED: Apple Developer account (expected around 2026-12-05)
 Changed: no code. Records the human's Android device check from the 0.3 entry below.
 Device check (human, 2026-11-21, Pixel 10 Pro `57021FDCH0031G`, 0.5 dev build):

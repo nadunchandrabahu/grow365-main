@@ -99,6 +99,8 @@ Server-side time logic lives in `private` functions that take `p_user` and `p_no
 ## 5. RLS matrix
 "Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
 
+Default privileges (migration `foundation`, task 0.6): new tables, sequences and functions in `public` grant nothing to `anon`; `authenticated` never gets TRUNCATE, REFERENCES or TRIGGER; new functions are not executable by PUBLIC. Each migration grants what its objects need explicitly. `supabase/tests/security.test.sql` checks all of this across every object, so a new table without RLS or a stray grant fails `npm run test:db`.
+
 | Table | Select | Insert | Update | Delete |
 |---|---|---|---|---|
 | `app_config` | authenticated | – | – | – |
@@ -204,6 +206,8 @@ Icons and splash:
 }
 ```
 The Supabase CLI is a dev dependency (`npm i -D supabase`) so `supabase` works inside npm scripts.
+
+Added in task 0.6 (outside the contract above): `"start:cloud": "node --env-file=.env.cloud node_modules/expo/bin/cli start --dev-client"`, which starts Metro against the cloud dev project for physical phones (SETUP §5). Edge Function code in `supabase/functions/` is Deno: it is excluded from `tsconfig.json` and ESLint and checked by `deno test` instead.
 
 `e2e` (changed 2026-11-21, task 0.4; was `maestro test .maestro`): `scripts/e2e.js` runs `maestro --device <emulator> test --test-output-dir artifacts/maestro .maestro`. It picks the running Android emulator and never a USB phone, because plain Maestro silently picked the plugged-in phone, which can't reach `10.0.2.2`. `E2E_DEVICE=<serial>` chooses a device on purpose. After the run it copies each flow's `takeScreenshot: screens/<name>` into `artifacts/screens/<name>.png`. Extra arguments pass through, e.g. `npm run e2e -- --include-tags smoke`.
 
