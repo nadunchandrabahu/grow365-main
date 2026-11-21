@@ -106,7 +106,10 @@ describe('cleartext allowlist plugin', () => {
 
   it('points the application at the network security config and turns cleartext off', () => {
     const manifest = {
-      manifest: { $: { 'xmlns:android': 'http://schemas.android.com/apk/res/android' }, application: [{ $: { 'android:name': '.MainApplication' } }] },
+      manifest: {
+        $: { 'xmlns:android': 'http://schemas.android.com/apk/res/android' },
+        application: [{ $: { 'android:name': '.MainApplication' } }],
+      },
     };
     const result = setNetworkSecurityConfig(manifest as never);
     const app = (result as typeof manifest).manifest.application[0].$ as Record<string, string>;

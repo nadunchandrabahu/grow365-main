@@ -18,6 +18,31 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-21 · Task 0.4 Maestro and agent tooling · DONE
+Changed:
+- `.maestro/launch.yaml` (tag `smoke`): runs `subflows/start-app.yaml`, asserts "Grow365", `takeScreenshot: screens/launch`.
+- `.maestro/subflows/start-app.yaml`: stops the app, opens the dev build through `exp+grow365://?__expo_url=<METRO_URL>&__expo_disable_onboarding=1&__expo_disable_fab=1` (same link shape `npx expo run:android` uses, plus flags that hide the dev-menu sheet and floating dev button so screenshots show only the app), waits up to 240 s for "Grow365". Overridable env: `APP_ID` (default `net.grow365.app.dev`), `APP_SCHEME`, `METRO_URL` (default `http://10.0.2.2:8081`), `START_TIMEOUT_MS`.
+- `.maestro/config.yaml`: runs every top-level flow; `subflows/` is not run on its own.
+- `scripts/e2e.js` (+ `.d.ts`) and `package.json` `e2e` → `node scripts/e2e.js`. Why: plain `maestro test .maestro` silently picked the USB-connected Pixel (`Selected device 57021FDCH0031G` in its log), which can't reach `10.0.2.2`. The flow then failed after 4 m 6 s. The wrapper picks the single running emulator (never a phone), or `E2E_DEVICE=<serial>`. It fails with a clear message if there's none or more than one, runs `maestro --device <serial> test --test-output-dir artifacts/maestro .maestro`, then copies that run's screenshots to `artifacts/screens/`. Maestro 2.12 refuses `takeScreenshot` paths outside its output folder and nests files as `<run>/<flow>/takeScreenshot/<path>`, hence the copy. On Windows it starts Maestro through `cmd.exe /d /c` (avoids Node's DEP0190 shell-args warning).
+- `docs/SPEC.md` §9: `e2e` script contract updated with the reason (was `maestro test .maestro`).
+- `src/__tests__/app-config.test.ts`: Prettier reformat of one long line from 0.3 (no logic change); `npm run format:check` was failing on it.
+- Agent tooling: Maestro MCP connected and used (`list_devices`, inline `run`); Expo plugin MCP docs tools connected. Maestro Viewer at http://127.0.0.1:9999/.
+Proof:
+- Tests first: `src/__tests__/e2e-script.test.ts` failed (module missing), then 14/14 passed. Mutation: making the wrapper pick the first ready device instead of the emulator → 3 failed; restored → passed.
+- `npm run e2e` (emulator-5554, Metro warm) → `[Passed] Launch (1m 9s)`, 1/1 flows passed, exit 0, `artifacts/screens/launch.png` copied.
+- Negative checks: `E2E_DEVICE=emulator-5999 npm run e2e` → exit 1, "not connected and ready". Changing the assertion to "Grow365 missing" → `[Failed] Launch … Assertion is false`, exit 1; restored.
+- `npm run verify:fast` → typecheck 0 errors, lint 0 problems, Jest 4 suites / 36 tests passed, 0 failed.
+- `npm run format:check` → all files pass.
+- Screenshot `artifacts/screens/launch.png` (1280×2856, emulator) opened: the "Grow365" heading centred on a light grey background, status bar at top. No dev-menu sheet, no floating dev button, no red box or error banner. Light only; dark mode needs the theme from 0.5.
+Device check (human): none for this task (emulator only).
+Not verified / risks:
+- Only the dev-build path is exercised. The `e2e-test` APK path (`APP_ID=net.grow365.app.preview`, `launchApp` without Metro) isn't written or tested, because that APK hasn't been built. Add it when the APK first exists.
+- Flows need Metro running (`npx expo start`) and a warm cache; a cold first bundle takes about 3 min (timeout is 4 min).
+- `/// <reference types="node" />` in the e2e test relies on `@types/node` arriving with Jest; it also makes Node types visible to typechecking project-wide (as before for `process`).
+- `artifacts/maestro/` collects a run folder per run (gitignored); clear it by hand if it grows.
+- Task 0.3 still open: Android device check steps 1–2 unconfirmed; iOS blocked until the Apple account (around 2026-12-05).
+Next: 0.5 App identity, theme and fonts.
+
 ### 2026-11-21 · Task 0.3 Development builds on both phones · Android: AWAITING DEVICE CHECK · iOS: BLOCKED: no Apple Developer account
 Changed: no source changes since the entry below. Machine: the human set `LongPathsEnabled=1` and restarted (confirmed with `reg query`; Deno 2.9.8 now on PATH). Deleted stale `.cxx` CMake caches left by the failed build in five `node_modules/*/android/` folders (generated build output, recreated by Gradle).
 Proof:
@@ -41,6 +66,7 @@ Not verified / risks:
 - The cold-bundle stall on the emulator's first load may come back for Maestro in 0.4; a warm Metro cache avoids it.
 - Nothing committed yet: 0.3 stays unticked until the device check and the iOS half are done.
 Next: human runs the Android device check (steps 1–2). 0.4 can start meanwhile; the iOS half waits for the Apple account.
+Update 2026-11-21: Apple Developer account expected in about 2 weeks (around **2026-12-05**). The human committed the 0.3 work (`d9e5bcd`, `30ea062`) and added a remote `origin`. Android device check steps 1–2 not yet confirmed. Started 0.4 at the human's request.
 
 ### 2026-11-21 · Task 0.3 Development builds on both phones · BLOCKED: Windows long paths off (human: admin registry change + restart)
 Changed:

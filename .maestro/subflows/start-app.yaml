@@ -1,0 +1,25 @@
+# Opens the app and waits for the root screen. Reused by every top-level flow.
+#
+# The default target is the development build (APP_VARIANT=development) loading
+# JavaScript from Metro on the PC. 10.0.2.2 is how the Android emulator reaches
+# the host. The deep link has the same shape `npx expo run:android` uses, plus
+# flags that skip the dev-menu onboarding sheet and hide the floating dev button
+# so screenshots show only the app.
+#
+# Override with `-e`, e.g. `maestro test -e METRO_URL=http://127.0.0.1:8081 .maestro`
+# after `adb reverse tcp:8081 tcp:8081`.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+  APP_SCHEME: exp+grow365
+  METRO_URL: http://10.0.2.2:8081
+  # A cold Metro cache takes about 3 minutes to bundle on this PC.
+  START_TIMEOUT_MS: '240000'
+---
+- stopApp
+- openLink: ${APP_SCHEME + '://?__expo_url=' + encodeURIComponent(METRO_URL) + '&__expo_disable_onboarding=1&__expo_disable_fab=1'}
+- extendedWaitUntil:
+    visible:
+      text: Grow365
+    timeout: ${START_TIMEOUT_MS}
+    label: Wait for the root screen

@@ -1,0 +1,4 @@
+# Maestro workspace config. `npm run e2e` (maestro test .maestro) runs every
+# top-level flow here. Shared steps live in subflows/ and are not run on their own.
+flows:
+  - '*'

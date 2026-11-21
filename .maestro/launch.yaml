@@ -1,0 +1,13 @@
+# Smoke test: the app starts and shows its first screen.
+appId: ${APP_ID}
+name: Launch
+tags:
+  - smoke
+env:
+  APP_ID: net.grow365.app.dev
+---
+- runFlow: subflows/start-app.yaml
+- assertVisible:
+    text: Grow365
+# Relative to the run's output folder; `npm run e2e` sets it to artifacts/.
+- takeScreenshot: screens/launch

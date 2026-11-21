@@ -193,7 +193,7 @@ Icons and splash:
   "test": "jest --ci",
   "test:db": "supabase test db",
   "test:functions": "deno test --allow-env --allow-net --allow-read supabase/functions",
-  "e2e": "maestro test .maestro",
+  "e2e": "node scripts/e2e.js",
   "verify:fast": "npm run typecheck && npm run lint && npm run test",
   "verify": "npm run verify:fast && npm run test:db && npm run test:functions",
   "doctor": "npx expo-doctor && npx expo install --check",
@@ -201,6 +201,8 @@ Icons and splash:
 }
 ```
 The Supabase CLI is a dev dependency (`npm i -D supabase`) so `supabase` works inside npm scripts.
+
+`e2e` (changed 2026-11-21, task 0.4; was `maestro test .maestro`): `scripts/e2e.js` runs `maestro --device <emulator> test --test-output-dir artifacts/maestro .maestro`. It picks the running Android emulator and never a USB phone, because plain Maestro silently picked the plugged-in phone, which can't reach `10.0.2.2`. `E2E_DEVICE=<serial>` chooses a device on purpose. After the run it copies each flow's `takeScreenshot: screens/<name>` into `artifacts/screens/<name>.png`. Extra arguments pass through, e.g. `npm run e2e -- --include-tags smoke`.
 
 ## 10. Test matrices
 Fixed instant for 10.1–10.3 unless stated: **T = 2026-11-18 13:30 UTC**.

@@ -42,8 +42,9 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: commands, install output and EAS build IDs logged.
   - Human: run the iOS EAS build when asked (needs the Apple account); confirm on both phones that the app opens and that a text change hot-reloads. Put phone screenshots in `artifacts/device/`.
   - If the Apple account isn't ready: mark the iOS half `BLOCKED` and continue on Android. Later tasks don't wait for it, but Phase 0 doesn't close without it.
+  - Status (2026-11-21): Android `AWAITING DEVICE CHECK` (built, installed and hot-reloading on emulator and Pixel 10 Pro); iOS `BLOCKED: Apple Developer account`, expected around 2026-12-05.
 
-- [ ] **0.4 Maestro and agent tooling**
+- [x] **0.4 Maestro and agent tooling**
   - Acceptance: `.maestro/` with a `launch.yaml` flow that opens the dev build connected to Metro (through the dev client's deep link) or the `e2e-test` APK, waits for the first screen and runs `takeScreenshot` into `artifacts/screens/`; `npm run e2e` runs every flow. Optional: Maestro MCP and the Expo plugin connected (SETUP §4).
   - Proof: flow passes on the emulator; the screenshot has been opened and described in PROGRESS.md.
 
