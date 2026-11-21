@@ -18,6 +18,15 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-21 · Task 0.3 Development builds on both phones · Android: DONE (human confirmed) · iOS: BLOCKED: Apple Developer account (expected around 2026-12-05)
+Changed: no code. Records the human's Android device check from the 0.3 entry below.
+Device check (human, 2026-11-21, Pixel 10 Pro `57021FDCH0031G`, 0.5 dev build):
+1. Opened "Grow365 Dev" with `npx expo start` running on the PC → Grow365 heading shown.   [x] Android
+2. Edited the heading text in `src/features/home/components/HomePlaceholder.tsx` (it moved there from `src/app/index.tsx` in 0.5), saved → the phone showed the new text; reverted (`git status` clean).   [x] Android
+3. iPhone: still blocked; steps unchanged from the entry below.   [ ] iPhone
+Not verified / risks: the iOS half is not started. The task stays unticked in PLAN.md until it is done, as PLAN allows for Phase 0.
+Next: iOS half when the Apple account arrives; 0.6 can start meanwhile.
+
 ### 2026-11-21 · Task 0.5 App identity, theme and fonts · DONE
 Changed:
 - `src/theme/`: `tokens.ts` (palette, 4-pt spacing, radii, 48-pt min touch target, Lexend families, type scale), `themes.ts` (Light, Cream and Dark themes with 16 semantic colour roles; System resolves from the phone's setting per R12), `contrast.ts` (WCAG luminance and contrast), `ThemeProvider.tsx` (`useTheme()`; preference held in memory until Settings stores it in `profiles.theme`), `index.ts`.
