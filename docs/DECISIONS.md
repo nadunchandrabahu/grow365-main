@@ -86,6 +86,7 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 **Decision:** the ministry enrols as an organisation with Apple and Google (needs a D-U-N-S number) and adds the developer as an admin. Expo and Supabase organisations are owned by a ministry email, with the developer as a member.
 **Why:** the app is published under the ministry's name; new personal Google Play accounts must run a closed test with 12 testers for 14 days before going to production, while organisation accounts don't; moving an app between accounts later is extra work, especially with Sign in with Apple.
 **Money:** Apple $99 a year (US nonprofits that publish only free apps can request a fee waiver; it ends once in-app purchases ship); Google $25 once.
+**Change (2026-11-21, approved by the human):** the Expo project starts on the developer's personal Expo account, `@nadunchandrabahu/grow365` (EAS project ID `91ca160d-caab-4c9d-a607-6210ff87e3ac`), instead of a ministry-owned `grow365` organisation. Apple, Google and Supabase ownership is unchanged by this. To move later: create the ministry organisation, transfer the project in the Expo dashboard (project settings → transfer), update `owner` in `app.config.ts`, and re-create EAS environment variables and credentials there. Do this before the first store submission (task 6.4) so store credentials are never tied to the personal account.
 
 ## Cost summary while building and testing
 | Service | Testing | At launch |
