@@ -84,7 +84,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 ## Phase 1: Accounts and sign-in
 
-- [ ] **1.1 Profiles table** `[plan-first]`
+- [x] **1.1 Profiles table** `[plan-first]`
   - Acceptance: `profiles` (SPEC §4) created by a trigger on `auth.users` insert; `display_name` comes from sign-up metadata; `timezone` is validated against `pg_timezone_names` and may change at most once per 24 hours (R1); `terms_accepted_at` is required; RLS lets users read and update only their own row (other users' names and avatars come through group RPCs).
   - Proof: pgTAP covering the trigger, every policy, invalid timezones and the 24-hour limit.
 

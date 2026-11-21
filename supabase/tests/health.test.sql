@@ -6,7 +6,7 @@ select has_function('public', 'health', array[]::name[], 'health() exists');
 select function_returns('public', 'health', array[]::name[], 'text', 'health() returns text');
 select isnt_definer('public', 'health', array[]::name[], 'health() runs as the caller');
 
-select tests.create_supabase_user('health_user');
+select tests.create_grow365_user('health_user');
 
 select tests.clear_authentication();
 select is(public.health(), 'ok', 'anon can call health()');

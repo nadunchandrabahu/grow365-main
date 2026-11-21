@@ -37,6 +37,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"profiles": {
+                  Row: {
+                    "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avatar_path"?: string | null,"created_at"?: string,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at": string,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "avatar_path"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -45,6 +59,9 @@ export type Database = {
           Functions: {
             "health":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"set_my_timezone":
+{ Args: { "p_tz": string }; Returns: undefined
                            }
           }
           Enums: {

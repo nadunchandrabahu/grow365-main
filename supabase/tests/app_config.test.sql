@@ -20,7 +20,7 @@ select results_eq(
   'seeded with the SPEC §4 keys and defaults (paywall off)'
 );
 
-select tests.create_supabase_user('reader');
+select tests.create_grow365_user('reader');
 
 -- Signed-in user: reads every flag, changes nothing.
 select tests.authenticate_as('reader');

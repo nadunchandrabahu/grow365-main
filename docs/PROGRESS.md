@@ -18,6 +18,39 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-22 · Task 1.1 Profiles table · DONE
+Plan approved by the human (2026-11-22).
+Changed:
+- SPEC §6: new error codes `INVALID_DISPLAY_NAME` and `TERMS_NOT_ACCEPTED`, and the sign-up metadata contract (`display_name`, `terms_accepted`, optional `timezone`).
+- Migration `supabase/migrations/20261121221827_profiles.sql`:
+  - `public.profiles` with the SPEC §4 columns. Checks: name 1–40 characters with no control characters; `avatar_path` only inside the owner's folder; `theme` in system/light/cream/dark.
+  - RLS on: select own row; update own row. Privileges: select, and update of (display_name, avatar_path, theme, timezone) only. No insert or delete for clients.
+  - `private.profiles_guard()` (before insert/update): normalises the name; invalid timezone → `UTC` on insert and `INVALID_TIMEZONE` on update; one timezone change per 24 h (`TIMEZONE_CHANGE_LIMIT`), and the same timezone again is a no-op; stamps `timezone_changed_at` and `updated_at`.
+  - `private.handle_new_user()` (after insert on `auth.users`): requires `terms_accepted: true` (JSON boolean) or raises `TERMS_NOT_ACCEPTED`; stamps `terms_accepted_at` with the server clock.
+  - `public.set_my_timezone(p_tz)` (SECURITY INVOKER, authenticated only).
+  - Helpers `private.normalise_display_name` and `private.is_valid_timezone`.
+- Tests:
+  - `supabase/tests/001-grow365-helpers.sql`: `tests.create_grow365_user()` creates users with valid sign-up metadata. `app_config.test.sql` and `health.test.sql` now use it (assertions unchanged), because metadata-less users are refused.
+  - `profiles.test.sql`: 50 tests (trigger, every policy, column privileges, anon, invalid and fallback timezones, the 24 h limit at 23 h 59 m and 24 h, avatar folder, account-deletion cascade).
+- `src/types/database.types.ts` regenerated (profiles, set_my_timezone).
+Proof:
+- Tests first: `profiles.test.sql` failed (`relation "public.profiles" does not exist`), then **6 files, 85 tests PASS** after the migration (security.test.sql's schema-wide checks pass with the new table and functions).
+- Mutation check, one at a time against the local DB, then reset. Each was caught:
+  - authenticated granted UPDATE(is_moderator) → test 31;
+  - select policy `using (true)` → tests 21–23, 25;
+  - guard without timezone validation or the 24 h limit → tests 11, 39, 41, 44–46;
+  - avatar folder check dropped → test 30;
+  - sign-up without the Terms check → tests 14–16, 20.
+- Real local sign-up through GoTrue (`POST /auth/v1/signup`): with metadata → profile "Real User", Australia/Sydney, Terms stamped. Without Terms → HTTP 500 `{"code":"P0001","message":"TERMS_NOT_ACCEPTED"}` and no auth user created (the code reaches the client; useful for 1.3's messages).
+- `npm run verify` → Jest 14 suites / 212 tests, pgTAP 85, Deno 4 passed, 0 failed. `format:check` clean.
+- Cloud (human approved): `npx supabase db push --remote --dry-run` → only `20261121221827_profiles.sql`; `db push --remote --yes` → applied. Cloud REST as anon: `profiles` → 42501; `rpc/set_my_timezone` → 42501 (401); `rpc/health` → "ok".
+Device check: none (no UI in this task).
+Not verified / risks:
+- No real sign-up on the cloud project yet: confirmation emails need custom SMTP (task 1.3).
+- **Any user created without sign-up metadata is refused from now on:** dashboard "Add user", the 6.4 reviewer account, and OAuth sign-ins (Apple/Google, task 6.1) can't pass `terms_accepted`. 6.1 needs a design for this, for example accepting the Terms in the app before starting OAuth and recording it after.
+- The 24 h rule uses the database clock (`now()`); tests pin it by setting `timezone_changed_at`, not with a `p_now` parameter.
+Next: task 1.2 (encrypted session storage, auth provider and route guards).
+
 ### 2026-11-22 · Task 0.7 SPIKE: Adobe Express reader · Android: AWAITING DEVICE CHECK · iOS: BLOCKED: Apple Developer account
 Plan approved by the human (2026-11-22), including adding `react-native-webview` (native).
 Changed:

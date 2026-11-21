@@ -131,6 +131,7 @@ Public RPCs:
 - `get_my_streak() → (current, longest, today_completed)`
 - `my_library() → (study_id, study_date, title, cover_url, bookmarked, journal_count, post_count, accessible)`
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
+- Profile rules (task 1.1, raised by triggers on `profiles` and on sign-up): `INVALID_DISPLAY_NAME` (not 1–40 characters after trimming, or contains control characters), `TERMS_NOT_ACCEPTED` (sign-up metadata lacks `terms_accepted: true`). Sign-up metadata: `display_name`, `terms_accepted`, `timezone` (optional; invalid → `UTC`).
 - `create_group(p_name, p_description, p_password default null) → uuid`: `GROUP_LIMIT`, `INVALID_INPUT`
 - `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes), `delete_group(p_group_id)`: `NOT_OWNER`
 - `join_group(p_group_id, p_password default null)`: `WRONG_PASSWORD`, `RATE_LIMITED`, `ALREADY_MEMBER`, `GROUP_FULL`, `NOT_FOUND`
