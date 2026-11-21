@@ -1,0 +1,107 @@
+import type { ColorSchemeName } from 'react-native';
+
+import { palette } from './tokens';
+
+/** What the person picks in Settings (R12); stored later as `profiles.theme`. */
+export const THEME_PREFERENCES = ['system', 'light', 'cream', 'dark'] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+
+/** The themes that actually exist; `system` resolves to light or dark. */
+export const THEME_NAMES = ['light', 'cream', 'dark'] as const;
+export type ThemeName = (typeof THEME_NAMES)[number];
+
+/**
+ * Semantic colour roles. Contrast rules for each role are in
+ * src/theme/__tests__/themes.test.ts; add a rule there when adding a role.
+ */
+export type ThemeColors = {
+  background: string;
+  surface: string;
+  text: string;
+  textMuted: string;
+  heading: string;
+  link: string;
+  /** Orange-family text that stays readable (never raw brand orange on light). */
+  textAccent: string;
+  textDanger: string;
+  primary: string;
+  onPrimary: string;
+  /** Brand orange fill: streak, highlights. Put `onAccent` text on it. */
+  accent: string;
+  onAccent: string;
+  icon: string;
+  /** Meaningful orange-family icons, e.g. the streak leaf. */
+  iconAccent: string;
+  /** Edges of controls such as unselected options and text fields (3:1). */
+  outline: string;
+  /** Dividers and decorative borders only. */
+  border: string;
+};
+
+export type Theme = {
+  name: ThemeName;
+  colors: ThemeColors;
+  /** Status bar content colour that reads on `background`. */
+  statusBarStyle: 'light' | 'dark';
+};
+
+const lightText = {
+  text: palette.ink,
+  textMuted: palette.inkMuted,
+  heading: palette.brandBlue,
+  link: palette.brandBlue,
+  textAccent: palette.orangeText,
+  textDanger: palette.dangerLight,
+  primary: palette.brandBlue,
+  onPrimary: palette.white,
+  accent: palette.brandOrange,
+  onAccent: palette.ink,
+  icon: palette.brandBlue,
+  iconAccent: palette.orangeText,
+  outline: palette.outlineLight,
+  border: palette.gray,
+} as const;
+
+export const themes: Record<ThemeName, Theme> = {
+  light: {
+    name: 'light',
+    statusBarStyle: 'dark',
+    colors: { background: palette.white, surface: palette.cream, ...lightText },
+  },
+  cream: {
+    name: 'cream',
+    statusBarStyle: 'dark',
+    colors: { background: palette.cream, surface: palette.white, ...lightText },
+  },
+  dark: {
+    name: 'dark',
+    statusBarStyle: 'light',
+    colors: {
+      background: palette.navy900,
+      surface: palette.navy800,
+      text: palette.cream,
+      textMuted: palette.slate200,
+      heading: palette.cream,
+      link: palette.sky300,
+      textAccent: palette.brandOrange,
+      textDanger: palette.dangerDark,
+      primary: palette.sky300,
+      onPrimary: palette.navy900,
+      accent: palette.brandOrange,
+      onAccent: palette.navy900,
+      icon: palette.cream,
+      iconAccent: palette.brandOrange,
+      outline: palette.outlineDark,
+      border: palette.navy600,
+    },
+  },
+};
+
+/** `system` follows the phone; anything the phone doesn't report as dark is light. */
+export function resolveThemeName(
+  preference: ThemePreference,
+  systemScheme: ColorSchemeName | 'unspecified' | null | undefined,
+): ThemeName {
+  if (preference !== 'system') return preference;
+  return systemScheme === 'dark' ? 'dark' : 'light';
+}

@@ -18,6 +18,61 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-21 · Task 0.5 App identity, theme and fonts · DONE
+Changed:
+- `src/theme/`: `tokens.ts` (palette, 4-pt spacing, radii, 48-pt min touch target, Lexend families, type scale), `themes.ts` (Light, Cream and Dark themes with 16 semantic colour roles; System resolves from the phone's setting per R12), `contrast.ts` (WCAG luminance and contrast), `ThemeProvider.tsx` (`useTheme()`; preference held in memory until Settings stores it in `profiles.theme`), `index.ts`.
+- Colour decisions, with ratios computed:
+  - Orange text on light surfaces is `#9A5200`, not SPEC's `#B35F00`, which is only 4.06:1 on cream (fails body text).
+  - Dark-theme buttons and links use `#8CC4FF`, because brand blue on navy is 1.70:1.
+  - Light themes: surface cream/white, text `#1A1A1A`, muted `#555555`, control edges `#767676`.
+  - Dark theme: surface `#13294A`, muted `#B8C2D0`, edges `#8796AD`.
+  - SPEC §8 updated with both changes.
+- Lexend 400/500/600 via `@expo-google-fonts/lexend` (^0.4.1, JS + font files, installed with `npx expo install`) and `useFonts` in `src/app/_layout.tsx`. The splash stays up until fonts are ready; if fonts fail, the app falls back to the system font.
+  - Chose `useFonts` over the expo-font config plugin because the plugin needs per-platform family names (Android filename, iOS PostScript name).
+- Root layout: `ThemeProvider` around a themed `Stack` (screen background from the theme) and `StatusBar` style per theme.
+- Placeholder home (`src/features/home/components/HomePlaceholder.tsx`, route `src/app/index.tsx` stays thin): Lexend heading, primary tagline, orange accent bar, and `ThemePicker` (`src/features/settings/components/ThemePicker.tsx`).
+  - The picker is a radio group with `theme-option-<name>` test IDs and labels, at least 48×48. It moves to Settings later.
+- Icons and splash: `scripts/make-icons.mjs` (no dependencies; supersampled shapes and a hand-written PNG encoder) generates PLACEHOLDER art in `assets/images/placeholder/`:
+  - `icon.png`: 1024 RGB, full bleed, brand blue with an orange/cream tree
+  - `android-foreground.png` and `android-monochrome.png`: 1024 RGBA, tree inside the safe zone
+  - `splash.png`: 1024 RGBA
+  - `favicon.png`: 48
+  - a `README.md`.
+  Fully transparent pixels take the nearby shape's colour, so Android's resizer doesn't blend black into the edges; the first version showed a grey fringe.
+- `app.config.ts`:
+  - icon paths point to the placeholders; adaptive icon background `#004080` (no background image); splash on `#004080` in light and dark (`imageWidth` 200)
+  - `android.blockedPermissions`: `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`
+  - removed the template's `assets/expo.icon` and `assets/images/*` icons.
+- `.maestro/themes.yaml` (tag `theme`): taps each theme option, asserts it's checked, takes screenshots; also System with the emulator in light then dark (`setDarkMode`), leaving light mode on at the end.
+Proof:
+- Tests first: theme, provider, picker and identity tests failed (missing modules; template icons; no blocked permissions; no tagline), then passed.
+- Contrast test `src/theme/__tests__/themes.test.ts`: 84 tests. Every text token (`text`, `textMuted`, `heading`, `link`, `textAccent`, `textDanger`) on `background` and `surface` must be ≥4.5:1; `onPrimary`/`primary` and `onAccent`/`accent` ≥4.5:1; icons, control edges and `primary` on both backgrounds ≥3:1, in all 3 themes. Every colour token must have a rule or be marked decorative (`border`, `accent`); every value must come from the palette; brand orange is never text or an icon on light themes.
+- Mutation checks: `orangeText` back to `#B35F00` → 2 failed (textAccent and iconAccent on cream); dark `primary` back to brand blue → 3 failed. Both restored → 84/84.
+- `npm run verify:fast` → typecheck 0 errors, lint 0 problems, Jest 8 suites / 144 tests passed, 0 failed. `npm run format:check` → clean.
+- `npx expo config --type introspect`: manifest has `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` with `tools:node="remove"`. Generated `android/`: adaptive icon uses `@color/iconBackground` = `#004080` plus foreground and monochrome; `splashscreen_background` = `#004080` (also in `values-night`).
+- Dev build rebuilt after `npx expo prebuild --clean -p android` (logs `artifacts/logs/run-android-0.5.log`, `run-android-0.5b.log`): emulator BUILD SUCCESSFUL 3m 45s, then 3m 58s; Pixel 10 Pro 3m 52s. `dumpsys package net.grow365.app.dev | grep -c READ_MEDIA` → 0 on both.
+- `npm run e2e` → `[Passed] Launch (36s)`, `[Passed] Themes (34s)`, 2/2 flows, exit 0.
+- Screenshots opened and checked:
+  - `artifacts/screens/home-light.png`: white background; blue Lexend heading; grey tagline; orange bar; Light pill filled blue with white text; other pills cream with grey edges.
+  - `artifacts/screens/home-cream.png`: cream background; Cream pill selected; unselected pills white.
+  - `artifacts/screens/home-dark.png`: navy background; cream heading; light-grey tagline; Dark pill light blue with navy text; status bar icons light.
+  - `artifacts/screens/home-system-light.png` and `home-system-dark.png`: System selected; follows the emulator's light/dark setting.
+  - `artifacts/screens/launch.png`: as above.
+  - All in Lexend (geometric letterforms), no error overlays.
+Device check (human, optional for this task's proof, useful before the phase gate). Dev build already installed on the Pixel; start `npx expo start` on the PC first:
+1. Look at the "Grow365 Dev" launcher icon → expected orange/cream tree on blue in a circle or squircle, nothing clipped.   [ ] Android
+2. Open the app → expected a blue splash with the tree, then the home screen in Lexend.   [ ] Android
+3. Tap Light / Cream / Dark / System → colours change; with System, switch the phone to dark mode → app turns navy.   [ ] Android
+4. Long-press the icon area → Settings → Themed icons on (Android 13+) → expected a single-colour tree.   [ ] Android
+Human (from the plan): ask the designer for full-bleed exports per SPEC §8 (iOS 1024×1024 PNG, no transparency or rounded corners; Android 1024×1024 transparent tree inside the middle 66% + a monochrome version; transparent splash art). Then replace the files in `assets/images/placeholder/` (or point `ICONS` in `app.config.ts` at new ones); the app-config tests check sizes and transparency.
+Not verified / risks:
+- Launcher icon and splash not seen on a launcher: adb swipes didn't open the emulator's app drawer. Checked through the generated Android resources instead (above) and device check steps 1–2.
+- In "System" + phone dark mode, Android's gesture bar is drawn dark on navy (both runs). The status bar is right. Follow-up: set the navigation bar style per theme (e.g. `expo-system-ui` / `expo-navigation-bar`) when the real screens are built.
+- **Metro hung twice** (port open, no HTTP response) after a native Android build ran while it was serving: `prebuild --clean` + `run:android`, then `run:android` ×2. Restarting Metro fixed it each time. Probably the file watcher and the thousands of files Gradle writes in `android/`. Follow-up: try excluding `android/` and `ios/` build folders from Metro's watcher (`metro.config.js`). Until then, restart Metro after a native build.
+- Theme choice resets when the app restarts (in-memory only until Settings writes `profiles.theme`).
+- iOS not checked (no Apple account yet); fonts and icons are cross-platform by design, but iOS rendering is unverified.
+Next: 0.6 Supabase: local stack, dev project and test harness (needs Docker Desktop running).
+
 ### 2026-11-21 · Task 0.4 Maestro and agent tooling · DONE
 Changed:
 - `.maestro/launch.yaml` (tag `smoke`): runs `subflows/start-app.yaml`, asserts "Grow365", `takeScreenshot: screens/launch`.

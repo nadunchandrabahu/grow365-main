@@ -19,6 +19,21 @@ type AppVariant = keyof typeof VARIANTS;
 
 const EAS_PROJECT_ID = '91ca160d-caab-4c9d-a607-6210ff87e3ac';
 
+const BRAND_BLUE = '#004080';
+
+/**
+ * PLACEHOLDER artwork from `node scripts/make-icons.mjs`. Swap in the designer's
+ * full-bleed exports (SPEC §8) when they arrive; src/__tests__/app-config.test.ts
+ * checks sizes and transparency.
+ */
+const ICONS = {
+  icon: './assets/images/placeholder/icon.png',
+  androidForeground: './assets/images/placeholder/android-foreground.png',
+  androidMonochrome: './assets/images/placeholder/android-monochrome.png',
+  splash: './assets/images/placeholder/splash.png',
+  favicon: './assets/images/placeholder/favicon.png',
+} as const;
+
 /** The only host the e2e APK may reach over plain http (emulator → PC). */
 export const E2E_CLEARTEXT_HOSTS = ['10.0.2.2'] as const;
 
@@ -43,26 +58,31 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     owner: 'nadunchandrabahu',
     version: '1.0.0',
     orientation: 'portrait',
-    icon: './assets/images/icon.png',
+    icon: ICONS.icon,
     scheme,
     userInterfaceStyle: 'automatic',
     ios: {
       bundleIdentifier: id,
-      icon: './assets/expo.icon',
+      icon: ICONS.icon,
     },
     android: {
       package: id,
       adaptiveIcon: {
-        backgroundColor: '#E6F4FE',
-        foregroundImage: './assets/images/android-icon-foreground.png',
-        backgroundImage: './assets/images/android-icon-background.png',
-        monochromeImage: './assets/images/android-icon-monochrome.png',
+        backgroundColor: BRAND_BLUE,
+        foregroundImage: ICONS.androidForeground,
+        monochromeImage: ICONS.androidMonochrome,
       },
       predictiveBackGestureEnabled: false,
+      // Photos come through the system photo picker, which needs no permission
+      // (STORE_COMPLIANCE.md). Block these in case a library adds them.
+      blockedPermissions: [
+        'android.permission.READ_MEDIA_IMAGES',
+        'android.permission.READ_MEDIA_VIDEO',
+      ],
     },
     web: {
       output: 'server',
-      favicon: './assets/images/favicon.png',
+      favicon: ICONS.favicon,
     },
     plugins: [
       'expo-router',
@@ -70,9 +90,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-splash-screen',
         {
-          backgroundColor: '#208AEF',
-          image: './assets/images/splash-icon.png',
-          imageWidth: 76,
+          backgroundColor: BRAND_BLUE,
+          image: ICONS.splash,
+          imageWidth: 200,
+          dark: { backgroundColor: BRAND_BLUE, image: ICONS.splash },
         },
       ],
     ],

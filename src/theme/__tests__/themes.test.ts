@@ -1,0 +1,114 @@
+import { contrastRatio } from '@/theme/contrast';
+import {
+  THEME_NAMES,
+  THEME_PREFERENCES,
+  resolveThemeName,
+  themes,
+  type ThemeColors,
+} from '@/theme/themes';
+import { palette } from '@/theme/tokens';
+
+type ColorToken = keyof ThemeColors;
+
+// WCAG 2.2 AA: 4.5:1 for body text, 3:1 for large text, icons and the edges of controls.
+const BODY_TEXT = 4.5;
+const LARGE_TEXT_OR_ICON = 3;
+
+const BACKGROUNDS: ColorToken[] = ['background', 'surface'];
+
+/** Every pairing the UI is allowed to use, with its minimum contrast. */
+const REQUIREMENTS: { fg: ColorToken; bg: ColorToken; min: number; use: string }[] = [
+  ...(['text', 'textMuted', 'heading', 'link', 'textAccent', 'textDanger'] as const).flatMap((fg) =>
+    BACKGROUNDS.map((bg) => ({ fg, bg, min: BODY_TEXT, use: 'body text' })),
+  ),
+  { fg: 'onPrimary', bg: 'primary', min: BODY_TEXT, use: 'text on primary buttons' },
+  { fg: 'onAccent', bg: 'accent', min: BODY_TEXT, use: 'text on orange fills' },
+  ...(['icon', 'iconAccent', 'outline', 'primary'] as const).flatMap((fg) =>
+    BACKGROUNDS.map((bg) => ({ fg, bg, min: LARGE_TEXT_OR_ICON, use: 'icons and control edges' })),
+  ),
+];
+
+/** Tokens that never carry meaning on their own (dividers, decorative fills). */
+const DECORATIVE: ColorToken[] = ['border', 'accent'];
+
+describe.each(THEME_NAMES)('%s theme', (name) => {
+  const { colors } = themes[name];
+
+  it.each(REQUIREMENTS)('$fg on $bg ≥ $min:1 ($use)', ({ fg, bg, min }) => {
+    expect(contrastRatio(colors[fg], colors[bg])).toBeGreaterThanOrEqual(min);
+  });
+
+  it('has a contrast rule or a decorative label for every colour token', () => {
+    const covered = new Set<ColorToken>([
+      ...REQUIREMENTS.flatMap((r) => [r.fg, r.bg]),
+      ...DECORATIVE,
+    ]);
+    const tokens = Object.keys(colors) as ColorToken[];
+    expect(tokens.filter((token) => !covered.has(token))).toEqual([]);
+  });
+
+  it('uses brand orange as an accent fill', () => {
+    expect(colors.accent).toBe(palette.brandOrange);
+  });
+});
+
+describe('brand rules (SPEC §8)', () => {
+  it('never uses brand orange as text or a meaningful icon on a light background', () => {
+    for (const name of ['light', 'cream'] as const) {
+      const { colors } = themes[name];
+      for (const token of [
+        'text',
+        'textMuted',
+        'heading',
+        'link',
+        'textAccent',
+        'icon',
+        'iconAccent',
+      ] as const) {
+        expect(colors[token]).not.toBe(palette.brandOrange);
+      }
+    }
+  });
+
+  it('uses brand blue for primary actions on light backgrounds', () => {
+    expect(themes.light.colors.primary).toBe(palette.brandBlue);
+    expect(themes.cream.colors.primary).toBe(palette.brandBlue);
+  });
+
+  it('gives the cream theme a cream background and the dark theme navy', () => {
+    expect(themes.light.colors.background).toBe(palette.white);
+    expect(themes.cream.colors.background).toBe(palette.cream);
+    expect(themes.dark.colors.background).toBe(palette.navy900);
+  });
+
+  it('only uses colours from the palette', () => {
+    const allowed = new Set<string>(Object.values(palette));
+    for (const name of THEME_NAMES) {
+      for (const [token, value] of Object.entries(themes[name].colors)) {
+        expect({ token, value, inPalette: allowed.has(value) }).toEqual({
+          token,
+          value,
+          inPalette: true,
+        });
+      }
+    }
+  });
+});
+
+describe('resolveThemeName (R12)', () => {
+  it('offers System, Light, Cream and Dark', () => {
+    expect(THEME_PREFERENCES).toEqual(['system', 'light', 'cream', 'dark']);
+  });
+
+  it.each([
+    ['system', 'dark', 'dark'],
+    ['system', 'light', 'light'],
+    ['system', null, 'light'],
+    ['system', 'unspecified', 'light'],
+    ['light', 'dark', 'light'],
+    ['cream', 'dark', 'cream'],
+    ['dark', 'light', 'dark'],
+  ] as const)('preference %s with phone set to %s → %s', (preference, scheme, expected) => {
+    expect(resolveThemeName(preference, scheme)).toBe(expected);
+  });
+});

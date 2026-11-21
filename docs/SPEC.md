@@ -165,11 +165,14 @@ Colours and their roles (contrast checked):
 | Token | Hex | Use |
 |---|---|---|
 | `brandBlue` | `#004080` | Primary buttons, headers, icon background. White text on it: 10.3:1. |
-| `brandOrange` | `#F7971C` | Accents, the streak, highlights. Use dark text on it (`#1A1A1A`: 7.8:1). On white it's only 2.2:1, so never use it for text or meaningful icons on light backgrounds; for orange text on light surfaces use `#B35F00` (4.6:1 on white). On dark navy it reaches 7.8:1. |
+| `brandOrange` | `#F7971C` | Accents, the streak, highlights. Use dark text on it (`#1A1A1A`: 7.8:1). On white it's only 2.2:1, so never use it for text or meaningful icons on light backgrounds; for orange text on light surfaces use `#9A5200` (5.9:1 on white, 5.2:1 on cream). (Changed 2026-11-21 in task 0.5: the earlier `#B35F00` is 4.6:1 on white but only 4.1:1 on cream.) On dark navy it reaches 7.8:1. |
 | `cream` | `#F5F0E6` | Cream theme background, cards. Brand blue on cream: 9.0:1. |
 | `gray` | `#C8C8C8` | Dividers and borders only (1.7:1 on white). |
 | `white` | `#FFFFFF` | Light theme background. |
 | `navy900` (derived) | `#0A1A2F` | Dark theme background. Cream on it: 15.4:1. |
+| `sky300` (derived) | `#8CC4FF` | Dark theme buttons and links (brand blue on navy is only 1.7:1). Navy text on it: 9.5:1. Added in task 0.5. |
+
+The full token set, the four themes and their semantic roles live in `src/theme/`. `src/theme/__tests__/themes.test.ts` checks every text/background pair in every theme against WCAG AA (4.5:1 text; 3:1 icons and control edges).
 
 Typography: Lexend (Regular 400 for body, Medium 500 and SemiBold 600 for headings), from `@expo-google-fonts/lexend`.
 

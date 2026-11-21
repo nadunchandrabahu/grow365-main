@@ -48,7 +48,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: `.maestro/` with a `launch.yaml` flow that opens the dev build connected to Metro (through the dev client's deep link) or the `e2e-test` APK, waits for the first screen and runs `takeScreenshot` into `artifacts/screens/`; `npm run e2e` runs every flow. Optional: Maestro MCP and the Expo plugin connected (SETUP §4).
   - Proof: flow passes on the emulator; the screenshot has been opened and described in PROGRESS.md.
 
-- [ ] **0.5 App identity, theme and fonts**
+- [x] **0.5 App identity, theme and fonts**
   - Acceptance:
     - Theme tokens and the four theme options (System, Light, Cream, Dark) in `src/theme/` per SPEC R12 and §8. Lexend loaded through `@expo-google-fonts/lexend`.
     - Icons and splash per SPEC §8. The supplied icon files have rounded corners or non-square canvases baked in, so ask the designer for full-bleed exports. Until they arrive, generate clearly named placeholders with a script (`scripts/make-icons.mjs`).

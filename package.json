@@ -23,6 +23,7 @@
     "preset": "jest-expo"
   },
   "dependencies": {
+    "@expo-google-fonts/lexend": "^0.4.1",
     "@expo/ui": "~58.0.29",
     "expo": "~58.0.26",
     "expo-constants": "~58.0.16",

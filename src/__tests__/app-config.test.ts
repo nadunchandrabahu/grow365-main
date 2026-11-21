@@ -1,6 +1,10 @@
 /**
  * @jest-environment node
  */
+/// <reference types="node" />
+import fs from 'node:fs';
+import path from 'node:path';
+
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 import appConfig, { E2E_CLEARTEXT_HOSTS } from '../../app.config';
@@ -115,5 +119,65 @@ describe('cleartext allowlist plugin', () => {
     const app = (result as typeof manifest).manifest.application[0].$ as Record<string, string>;
     expect(app['android:networkSecurityConfig']).toBe('@xml/network_security_config');
     expect(app['android:usesCleartextTraffic']).toBe('false');
+  });
+});
+
+/** Width, height and PNG colour type (2 = RGB, 6 = RGBA) from the IHDR chunk. */
+function pngInfo(relativePath: string) {
+  const bytes = fs.readFileSync(path.join(process.cwd(), relativePath));
+  expect(bytes.subarray(1, 4).toString('latin1')).toBe('PNG');
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), colorType: bytes[25] };
+}
+
+type SplashOptions = { backgroundColor?: string; image?: string; dark?: SplashOptions };
+
+function splashOptions(config: ExpoConfig): SplashOptions {
+  const entry = config.plugins?.find(
+    (p): p is [string, SplashOptions] => Array.isArray(p) && p[0] === 'expo-splash-screen',
+  );
+  if (!entry) throw new Error('expo-splash-screen plugin missing');
+  return entry[1];
+}
+
+describe('app identity (SPEC §8) and permissions', () => {
+  const config = configFor('production');
+
+  it('uses a square, full-bleed 1024 PNG without transparency as the app icon', () => {
+    expect(config.icon).toBeDefined();
+    expect(config.ios?.icon).toBe(config.icon);
+    expect(pngInfo(config.icon as string)).toEqual({ width: 1024, height: 1024, colorType: 2 });
+  });
+
+  it('uses a transparent 1024 foreground and monochrome on brand blue for the Android adaptive icon', () => {
+    const adaptive = config.android?.adaptiveIcon;
+    expect(adaptive?.backgroundColor).toBe('#004080');
+    expect(adaptive?.backgroundImage).toBeUndefined();
+    for (const file of [adaptive?.foregroundImage, adaptive?.monochromeImage]) {
+      expect(pngInfo(file as string)).toEqual({ width: 1024, height: 1024, colorType: 6 });
+    }
+  });
+
+  it('shows the splash image on brand blue in light and dark mode', () => {
+    const splash = splashOptions(config);
+    expect(splash.backgroundColor).toBe('#004080');
+    expect(splash.dark?.backgroundColor).toBe('#004080');
+    const info = pngInfo(splash.image as string);
+    expect(info.colorType).toBe(6);
+    expect(info.width).toBe(info.height);
+  });
+
+  it('has a favicon for web', () => {
+    expect(pngInfo(config.web?.favicon as string)).toMatchObject({ width: 48, height: 48 });
+  });
+
+  it('blocks the broad media permissions; the system photo picker is enough', () => {
+    for (const variant of ['development', 'preview', 'production', 'e2e']) {
+      expect(configFor(variant).android?.blockedPermissions).toEqual(
+        expect.arrayContaining([
+          'android.permission.READ_MEDIA_IMAGES',
+          'android.permission.READ_MEDIA_VIDEO',
+        ]),
+      );
+    }
   });
 });

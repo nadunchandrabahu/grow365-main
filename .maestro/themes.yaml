@@ -1,0 +1,46 @@
+# Screenshots of the placeholder home in every theme (R12), for checking contrast
+# and brand colours by eye. The contrast maths is unit-tested in src/theme.
+appId: ${APP_ID}
+name: Themes
+tags:
+  - theme
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+
+- tapOn:
+    id: theme-option-light
+- assertVisible:
+    id: theme-option-light
+    checked: true
+- takeScreenshot: screens/home-light
+
+- tapOn:
+    id: theme-option-cream
+- assertVisible:
+    id: theme-option-cream
+    checked: true
+- takeScreenshot: screens/home-cream
+
+- tapOn:
+    id: theme-option-dark
+- assertVisible:
+    id: theme-option-dark
+    checked: true
+- takeScreenshot: screens/home-dark
+
+# System follows the phone: light now, then dark.
+- tapOn:
+    id: theme-option-system
+- assertVisible:
+    id: theme-option-system
+    checked: true
+- takeScreenshot: screens/home-system-light
+- setDarkMode: enabled
+- assertVisible: Grow365
+- takeScreenshot: screens/home-system-dark
+
+# Leave the emulator in light mode for other flows.
+- setDarkMode: disabled
