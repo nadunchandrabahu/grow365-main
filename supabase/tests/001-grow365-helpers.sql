@@ -15,7 +15,7 @@ security invoker
 as $$
   select tests.create_supabase_user(
     identifier,
-    identifier || '@test.local',
+    identifier || '@pgtap.local',
     null,
     jsonb_build_object(
       'display_name', coalesce(display_name, identifier),

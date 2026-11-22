@@ -289,7 +289,7 @@ UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Date
 | User creates an 11th group | `GROUP_LIMIT` |
 
 ## 11. Seed data and test clock
-- `supabase/seed.sql` (local only) creates `alice@test.local` (UTC), `bob@test.local` (Australia/Sydney) and `carol@test.local` (Pacific/Honolulu) with a known local-only password; studies for `current_date − 10` to `current_date + 3`, computed at seed time so local always has a yesterday, today and tomorrow; one open group and one locked group (password `grow365-test`); a few posts and journal entries.
+- `supabase/seed.sql` (local only) creates `alice@test.local` (UTC), `bob@test.local` (Australia/Sydney) and `carol@test.local` (Pacific/Honolulu) with the local-only password `grow365-local-1` (task 1.2; Maestro signs in as alice). pgTAP creates its own users under `@pgtap.local`, so they never collide with the seed; studies for `current_date − 10` to `current_date + 3`, computed at seed time so local always has a yesterday, today and tomorrow; one open group and one locked group (password `grow365-test`); a few posts and journal entries.
 - Server-side time tests call `private.*` functions with fixed `p_now` values.
 - E2E tests that need time to pass use `scripts/shift-study-dates.mjs <days>` to move all study dates in the local database (refuses to run against anything but localhost).
 - Seed passwords and test accounts never go to a cloud project. The reviewer demo account (Phase 6.4) is created separately.

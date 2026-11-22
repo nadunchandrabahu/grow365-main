@@ -1,20 +1,29 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js';
 
 import type { Database } from '@/types/database.types';
 
-import { requireEnv, type Env } from './env';
+import { createDeviceSessionStorage } from './auth/deviceSessionStorage';
+import { requireEnv, type AppEnv, type Env } from './env';
 
 export type AppSupabaseClient = SupabaseClient<Database>;
 
+/** One stored session per backend, so switching a dev build between local and cloud is clean. */
+export function sessionStorageKey(appEnv: AppEnv): string {
+  return `grow365-auth-${appEnv}`;
+}
+
 /**
- * A plain client: no session is stored yet. Task 1.2 adds encrypted session storage
- * (key in SecureStore) and auto-refresh tied to app state.
+ * The session is persisted through `storage` (encrypted on devices, see
+ * `src/lib/auth/encryptedStorage.ts`). Token refresh is started and stopped with the app state
+ * by the auth provider (`src/lib/auth/autoRefresh.ts`).
  */
-export function createSupabaseClient(env: Env): AppSupabaseClient {
+export function createSupabaseClient(env: Env, storage: SupportedStorage): AppSupabaseClient {
   return createClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
     auth: {
-      persistSession: false,
-      autoRefreshToken: false,
+      storage,
+      storageKey: sessionStorageKey(env.appEnv),
+      persistSession: true,
+      autoRefreshToken: true,
       detectSessionInUrl: false,
     },
   });
@@ -24,6 +33,6 @@ let client: AppSupabaseClient | null = null;
 
 /** The shared client. Only call it after the root layout has checked getEnv(). */
 export function getSupabase(): AppSupabaseClient {
-  client ??= createSupabaseClient(requireEnv());
+  client ??= createSupabaseClient(requireEnv(), createDeviceSessionStorage());
   return client;
 }

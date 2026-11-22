@@ -18,6 +18,73 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-22 · Task 1.2 Supabase client and session security · DONE
+Dependencies approved by the human (2026-11-22), installed with `npx expo install`: `expo-secure-store` ~58.0.3, `@react-native-async-storage/async-storage` 2.2.0, `expo-crypto` ~58.0.8 (native) and `@noble/ciphers` 1.3.0 (plain JS).
+Changed:
+- `src/lib/auth/encryptedStorage.ts`: the LargeSecureStore pattern with AES-256-GCM.
+  - Each storage key gets a random 256-bit key in SecureStore (`grow365.enc.<key>`). The value lives in AsyncStorage as `v1.<nonce>.<ciphertext+tag>`.
+  - A fresh 12-byte nonce on every write. The storage key name is bound in as associated data.
+  - A missing or wrong key, a tampered, truncated or unencrypted record, or an unreadable keystore all lead to the same result: both entries are cleared and `getItem` returns null (the person is signed out; nothing crashes).
+  - Operations are serialised, so concurrent writes can't create two keys. Values and keys never appear in error messages.
+- `src/lib/auth/deviceSessionStorage.ts`: wires SecureStore (iOS `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`), AsyncStorage and `expo-crypto`.
+- `src/lib/auth/autoRefresh.ts`: `bindAutoRefreshToAppState()`.
+  - `active` → `startAutoRefresh`; `background` or `inactive` → `stopAutoRefresh`.
+  - `unknown` or null (iOS at launch) leaves supabase-js's own ticker running.
+  - Failures are swallowed; unbinding stops refresh.
+- `src/lib/supabase.ts`: `persistSession` and `autoRefreshToken` on, encrypted storage, `storageKey` `grow365-auth-<appEnv>` (local and cloud sessions never mix). Exports `sessionStorageKey`.
+- `src/lib/errors.ts` (new, per app-code rules): `authErrorMessage()` and `isNetworkError()`. Server text never reaches the screen.
+- `src/features/auth/`:
+  - `components/AuthProvider.tsx`: status `loading`/`signedIn`/`signedOut` from `onAuthStateChange` (INITIAL_SESSION onwards). Binds auto-refresh to AppState. Clears the TanStack Query cache once signed out.
+  - `api/useSignIn.ts` and `api/useSignOut.ts`. Sign-out uses scope `local`: this phone only; 1.4 signs out other devices on a password change.
+  - `components/WelcomeScreen.tsx`: logo, tagline and a plain sign-in form. Task 1.3 adds sign-up, codes, forgot password and full validation.
+- Routes:
+  - `src/app/(app)/` (index and spike-reader moved here) and `src/app/(auth)/welcome.tsx`.
+  - The root `_layout.tsx` uses `Stack.Protected` with `redirectTo`. The splash stays up until fonts **and** the stored session are ready, so the wrong screen never flashes.
+  - `src/components/ThemedStack.tsx` is shared by the layouts.
+- Placeholder home: a Sign out button with an offline error (moves to Profile later).
+- `app.config.ts`: `expo-secure-store` plugin (`faceIDPermission: false`). Prebuild re-run: the manifest now has `android:fullBackupContent`/`dataExtractionRules` = `@xml/secure_store_*`, so the session key is excluded from Android Auto Backup.
+- `jest.setup.js`: the AsyncStorage jest mock (native boundary). `src/test/fakeSupabase.ts`: a fake auth client for router tests.
+- `supabase/seed.sql` (new, local only): `alice`, `bob` and `carol@test.local` per SPEC §11, password `grow365-local-1` (SPEC §11 updated).
+  - pgTAP users moved from `@test.local` to `@pgtap.local` in `001-grow365-helpers.sql` and `profiles.test.sql`: they collided with the seed (`users_email_partial_key`). Assertions unchanged.
+- Maestro:
+  - `subflows/sign-in.yaml` and `subflows/sign-out.yaml` (conditional). Health, Themes and Reader spike now sign in first.
+  - New `auth-session.yaml` (tags `smoke`, `auth`, `backend`).
+Proof:
+- Tests first: 5 new or changed suites failed (modules missing), then passed.
+- `npm run verify` → Jest **19 suites / 273 tests**, pgTAP **6 files / 85 tests**, Deno **4 passed**, 0 failed. Typecheck and lint clean, `format:check` clean, `npm run doctor` 20/20.
+- New unit tests:
+  - `encryptedStorage.test.ts` (30): round trip (including 20 KB and unicode), ciphertext-only storage, nonce reuse, a key per slot, no key / wrong key / malformed key / keystore error, slot-swap with its own key, 7 corruption cases, concurrency, recovery after a failed write, no secrets in errors.
+  - `autoRefresh.test.ts` (7), `AuthProvider.test.tsx` (7), `errors.test.ts` (10), `supabase.test.ts` (2).
+  - `root-layout.test.tsx` (18). Guards: signed-out `/` and `/spike-reader` → `/welcome`; signed-in `/welcome` → `/`. Also: sign in and out, external SIGNED_OUT, cache cleared, nothing rendered before the session is known, error messages never echo the password.
+- Mutation check: 5 deliberate breaks, each caught after two tests were tightened:
+  - corrupt data not cleared → 11 failed;
+  - associated data removed → 1 failed;
+  - write queue removed → 1 failed;
+  - `(app)` guard forced true → 9 failed;
+  - cache clear removed → 1 failed.
+- Real local GoTrue: the seed user signs in (refresh token returned); a wrong password → `invalid_credentials`.
+- Android dev build rebuilt on the emulator (`npx expo run:android -d emulator-5554 --no-bundler`, BUILD SUCCESSFUL 4m 42s after prebuild).
+- `npm run e2e -- --exclude-tags spike` → **4/4 passed** (Auth session 2m 35s, Health, Launch, Themes). `--include-tags spike` → **1/1 passed**. The first attempt failed only because a freshly booted emulator showed "System UI isn't responding" over the app; dismissed and re-run.
+- On-device storage check (emulator, signed in): pulled `databases/RKStorage` with `run-as`. It holds one `v1.<nonce>.<hex>` record under `grow365-auth-local`; `refresh_token`, `access_token`, `eyJ` and the email are **absent** in plain text.
+- Screenshots checked in `artifacts/screens/`:
+  - `auth-welcome-light`: logo, tagline, form; brand blue button with white text.
+  - `auth-sign-in-error`: red message "That email and password don't match an account."; password masked.
+  - `auth-signed-in` and `auth-session-restored`: home after a cold restart, "Connected to the local server", Sign out button.
+  - `auth-welcome-dark`: navy background, cream heading, readable fields, light-blue button with dark text.
+  - The existing `home-*` theme shots still come from the Themes flow (now signed in).
+Device check (human, Pixel). The Pixel's dev build is out of date: it lacks the new native modules and will fail to load this JS until rebuilt.
+1. With the Pixel plugged in: `npx expo run:android -d <pixel serial> --no-bundler`, then `npm run start:cloud` and open **Grow365 Dev** → expected: the welcome screen with the sign-in form (no crash, no red screen).   [ ] Android
+2. Signing in on the cloud dev project isn't possible yet. It has no users, and confirmation emails need custom SMTP (task 1.3). The full phone sign-in check happens in 1.3's "one real sign-up on each phone".   [ ] Android
+3. iPhone: once the Apple account exists, check the same welcome screen and later a sign-in that survives an app restart (Keychain path).   [ ] iPhone
+Not verified / risks:
+- **iOS Keychain path** (SecureStore with `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`) has not run anywhere yet (Apple account pending). The code has no Android-only APIs.
+- **Real-hardware Keystore:** only the emulator's Keystore was exercised. No phone has signed in yet (cloud sign-up needs SMTP).
+- **Offline cold start with an expired access token:** supabase-js may spend a while retrying the refresh before INITIAL_SESSION arrives, keeping the splash up. Not measured; worth checking in 6.3 (resilience).
+- **Splash:** if INITIAL_SESSION never arrives, the splash stays up. supabase-js always emits it, but there's no timeout fallback.
+- **Typed routes:** `.expo/types/router.d.ts` is regenerated by `expo start`. A clean clone must run Metro once before `typecheck` sees `/welcome` (same as before for other routes).
+- **Test pitfall for later tasks:** in RNTL v14 `fireEvent` is async and must be awaited. An un-awaited press inside `renderRouter` silently broke the *next* test.
+Next: task 1.3 (sign up, verify, sign in, forgot password). Human first: custom SMTP on the dev project (SETUP §1).
+
 ### 2026-11-22 · Task 1.1 Profiles table · DONE
 Plan approved by the human (2026-11-22).
 Changed:

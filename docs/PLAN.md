@@ -88,7 +88,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: `profiles` (SPEC §4) created by a trigger on `auth.users` insert; `display_name` comes from sign-up metadata; `timezone` is validated against `pg_timezone_names` and may change at most once per 24 hours (R1); `terms_accepted_at` is required; RLS lets users read and update only their own row (other users' names and avatars come through group RPCs).
   - Proof: pgTAP covering the trigger, every policy, invalid timezones and the 24-hour limit.
 
-- [ ] **1.2 Supabase client and session security**
+- [x] **1.2 Supabase client and session security**
   - Acceptance: the session is encrypted with a random AES key stored in SecureStore and the ciphertext kept in AsyncStorage (Supabase's "LargeSecureStore" pattern; SecureStore alone is too small for a session). Auto-refresh starts and stops with AppState. An auth provider plus Expo Router guards: signed-out users only see the auth stack.
   - Proof: unit tests for the storage adapter (round trip; data unreadable without the key; corrupt data is cleared) and for the guards.
 

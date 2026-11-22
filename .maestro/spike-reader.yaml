@@ -9,6 +9,7 @@ env:
 ---
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
 - tapOn:
     id: home-spike-reader-link
 - assertVisible:

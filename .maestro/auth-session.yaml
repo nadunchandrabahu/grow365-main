@@ -1,0 +1,82 @@
+# Task 1.2: route guards and the encrypted session on a real Android runtime.
+# Signed out → only the welcome screen; wrong password → friendly error; sign in → home;
+# restart the app → still signed in (session read back from encrypted storage);
+# sign out → welcome, and it stays signed out after a restart.
+# Needs `npx supabase db reset` (seed users) and Metro with the local .env.
+appId: ${APP_ID}
+name: Auth session
+tags:
+  - smoke
+  - auth
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- assertVisible:
+    id: welcome-screen
+- assertNotVisible:
+    id: home-placeholder
+- takeScreenshot: screens/auth-welcome-light
+
+# Empty form: asks for both fields without calling the server.
+- tapOn:
+    id: sign-in-submit
+- assertVisible: Enter your email and password.
+
+# Wrong password: friendly message, still signed out.
+- tapOn:
+    id: sign-in-email
+- eraseText
+- inputText: alice@test.local
+- tapOn:
+    id: sign-in-password
+- eraseText
+- inputText: wrong-pass-9
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible: .*match an account.*
+    timeout: 20000
+- assertVisible:
+    id: welcome-screen
+- takeScreenshot: screens/auth-sign-in-error
+
+# Right password: home.
+- runFlow: subflows/sign-in.yaml
+- assertNotVisible:
+    id: welcome-screen
+- takeScreenshot: screens/auth-signed-in
+
+# Cold restart: the session comes back from encrypted storage, no sign-in needed.
+- runFlow: subflows/start-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-placeholder
+    timeout: 30000
+    label: Session restored after restart
+- assertNotVisible:
+    id: welcome-screen
+- takeScreenshot: screens/auth-session-restored
+
+# Sign out: welcome, and still signed out after a restart.
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/start-app.yaml
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 30000
+    label: Still signed out after restart
+- assertNotVisible:
+    id: home-placeholder
+
+# The welcome screen in dark mode.
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- assertVisible:
+    id: welcome-screen
+- takeScreenshot: screens/auth-welcome-dark
+- setDarkMode: disabled

@@ -35,45 +35,45 @@ select is((select created_at from public.profiles where id = tests.get_supabase_
   now(), 'created_at is set at sign-up');
 
 select lives_ok(
-  $$ select tests.create_supabase_user('carol', 'carol@test.local', null,
+  $$ select tests.create_supabase_user('carol', 'carol@pgtap.local', null,
        '{"display_name": "Carol", "terms_accepted": true, "timezone": "Mars/Olympus_Mons"}') $$,
   'sign-up with an invalid timezone still succeeds');
 select is((select timezone from public.profiles where id = tests.get_supabase_uid('carol')), 'UTC',
   'an invalid sign-up timezone falls back to UTC (R1)');
 
 select lives_ok(
-  $$ select tests.create_supabase_user('dave', 'dave@test.local', null,
+  $$ select tests.create_supabase_user('dave', 'dave@pgtap.local', null,
        '{"display_name": "Dave", "terms_accepted": true}') $$,
   'sign-up without a timezone succeeds');
 select is((select timezone from public.profiles where id = tests.get_supabase_uid('dave')), 'UTC',
   'a missing sign-up timezone defaults to UTC');
 
 select throws_ok(
-  $$ select tests.create_supabase_user('no_terms', 'no_terms@test.local', null,
+  $$ select tests.create_supabase_user('no_terms', 'no_terms@pgtap.local', null,
        '{"display_name": "No Terms"}') $$,
   'P0001', 'TERMS_NOT_ACCEPTED', 'sign-up without Terms acceptance is refused');
 select throws_ok(
-  $$ select tests.create_supabase_user('terms_false', 'terms_false@test.local', null,
+  $$ select tests.create_supabase_user('terms_false', 'terms_false@pgtap.local', null,
        '{"display_name": "Nope", "terms_accepted": false}') $$,
   'P0001', 'TERMS_NOT_ACCEPTED', 'sign-up with terms_accepted false is refused');
 select throws_ok(
-  $$ select tests.create_supabase_user('terms_string', 'terms_string@test.local', null,
+  $$ select tests.create_supabase_user('terms_string', 'terms_string@pgtap.local', null,
        '{"display_name": "Nope", "terms_accepted": "yes"}') $$,
   'P0001', 'TERMS_NOT_ACCEPTED', 'terms_accepted must be the JSON boolean true');
 select throws_ok(
-  $$ select tests.create_supabase_user('no_name', 'no_name@test.local', null,
+  $$ select tests.create_supabase_user('no_name', 'no_name@pgtap.local', null,
        '{"terms_accepted": true}') $$,
   'P0001', 'INVALID_DISPLAY_NAME', 'sign-up without a display name is refused');
 select throws_ok(
-  $$ select tests.create_supabase_user('blank_name', 'blank_name@test.local', null,
+  $$ select tests.create_supabase_user('blank_name', 'blank_name@pgtap.local', null,
        '{"display_name": "    ", "terms_accepted": true}') $$,
   'P0001', 'INVALID_DISPLAY_NAME', 'sign-up with a blank display name is refused');
 select throws_ok(
-  format($$ select tests.create_supabase_user('long_name', 'long_name@test.local', null,
+  format($$ select tests.create_supabase_user('long_name', 'long_name@pgtap.local', null,
        '{"display_name": "%s", "terms_accepted": true}') $$, repeat('x', 41)),
   'P0001', 'INVALID_DISPLAY_NAME', 'sign-up with a 41-character display name is refused');
 select is(
-  (select count(*)::int from auth.users where email like '%name@test.local' or email like 'terms%'
+  (select count(*)::int from auth.users where email like '%name@pgtap.local' or email like 'terms%'
      or email like 'no_terms%'),
   0, 'refused sign-ups leave no auth user behind');
 

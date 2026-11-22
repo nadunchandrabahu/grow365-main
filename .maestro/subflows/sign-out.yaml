@@ -1,0 +1,20 @@
+# Signs out if the app is on the placeholder home, then waits for the welcome screen.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- runFlow:
+    when:
+      visible:
+        id: home-placeholder
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: home-sign-out
+      - tapOn:
+          id: home-sign-out
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 30000
+    label: Wait for the welcome screen after sign-out

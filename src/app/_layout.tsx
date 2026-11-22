@@ -11,11 +11,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { EnvErrorScreen } from '@/components/EnvErrorScreen';
+import { ThemedStack } from '@/components/ThemedStack';
+import { AuthProvider, useAuth } from '@/features/auth/components/AuthProvider';
 import { getEnv } from '@/lib/env';
 import { createQueryClient } from '@/lib/queryClient';
+import { getSupabase } from '@/lib/supabase';
 import { ThemeProvider, useTheme } from '@/theme';
 
-// Keep the splash up until Lexend is ready, so text never flashes in the system font.
+// Keep the splash up until Lexend is ready and the stored session has been read, so text never
+// flashes in the system font and the wrong screen never flashes before the right one.
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -24,25 +28,19 @@ export default function RootLayout() {
     Lexend_500Medium,
     Lexend_600SemiBold,
   });
-  const ready = fontsLoaded || fontError !== null;
-  const [queryClient] = useState(createQueryClient);
+  // If the fonts fail, carry on with the system font rather than a stuck splash.
+  const fontsReady = fontsLoaded || fontError !== null;
   const env = getEnv();
 
-  useEffect(() => {
-    // If the fonts fail, carry on with the system font rather than a stuck splash.
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
-
-  if (!ready) return null;
+  if (!fontsReady) return null;
 
   return (
     <ThemeProvider>
       {env.ok ? (
-        <QueryClientProvider client={queryClient}>
-          <ThemedStack />
-        </QueryClientProvider>
+        <SignedInOrOut />
       ) : (
         <>
+          <HideSplash />
           <ThemedStatusBar />
           <EnvErrorScreen problems={env.problems} />
         </>
@@ -51,19 +49,52 @@ export default function RootLayout() {
   );
 }
 
+function SignedInOrOut() {
+  const [queryClient] = useState(createQueryClient);
+  const [client] = useState(getSupabase);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={client}>
+        <GuardedStack />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+/**
+ * Route guards (task 1.2): signed-out users only reach the (auth) group and signed-in users
+ * only the (app) group. A screen whose guard turns false is left at once and its history is
+ * dropped, so Back can't return to it.
+ */
+function GuardedStack() {
+  const { status } = useAuth();
+  if (status === 'loading') return null;
+  const signedIn = status === 'signedIn';
+
+  return (
+    <>
+      <HideSplash />
+      <ThemedStatusBar />
+      <ThemedStack>
+        <Stack.Protected guard={signedIn} redirectTo="/welcome">
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!signedIn} redirectTo="/">
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+      </ThemedStack>
+    </>
+  );
+}
+
+function HideSplash() {
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+  }, []);
+  return null;
+}
+
 function ThemedStatusBar() {
   const { statusBarStyle } = useTheme();
   return <StatusBar style={statusBarStyle} />;
-}
-
-function ThemedStack() {
-  const { colors } = useTheme();
-  return (
-    <>
-      <ThemedStatusBar />
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
-      />
-    </>
-  );
 }

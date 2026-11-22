@@ -1,0 +1,30 @@
+# Signs in as a local seed user (supabase/seed.sql) if the app is on the welcome screen, then
+# waits for home. Reused by flows that need the signed-in app (task 1.2 guards).
+# Override with `-e E2E_EMAIL=… -e E2E_PASSWORD=…`; defaults are local-only seed values.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+  E2E_EMAIL: "${typeof E2E_EMAIL === 'undefined' ? 'alice@test.local' : E2E_EMAIL}"
+  E2E_PASSWORD: "${typeof E2E_PASSWORD === 'undefined' ? 'grow365-local-1' : E2E_PASSWORD}"
+---
+- runFlow:
+    when:
+      visible:
+        id: welcome-screen
+    commands:
+      - tapOn:
+          id: sign-in-email
+      - eraseText
+      - inputText: ${E2E_EMAIL}
+      - tapOn:
+          id: sign-in-password
+      - eraseText
+      - inputText: ${E2E_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: sign-in-submit
+- extendedWaitUntil:
+    visible:
+      id: home-placeholder
+    timeout: 30000
+    label: Wait for home after sign-in

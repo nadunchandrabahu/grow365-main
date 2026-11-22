@@ -10,6 +10,7 @@ env:
 ---
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
 - extendedWaitUntil:
     visible: Connected to the local server
     timeout: 30000

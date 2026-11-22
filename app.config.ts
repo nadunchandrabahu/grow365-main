@@ -87,6 +87,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       'expo-router',
       'expo-dev-client',
+      // Keeps SecureStore (the session key) out of Android Auto Backup. No biometrics are
+      // used, so no Face ID usage text is added to iOS.
+      ['expo-secure-store', { faceIDPermission: false }],
       [
         'expo-splash-screen',
         {
