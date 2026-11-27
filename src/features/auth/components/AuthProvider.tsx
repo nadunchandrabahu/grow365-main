@@ -1,6 +1,14 @@
 import type { Session } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AppState } from 'react-native';
 
 import { bindAutoRefreshToAppState, type AppStateLike } from '@/lib/auth/autoRefresh';
@@ -12,6 +20,13 @@ export type AuthContextValue = {
   /** `loading` until supabase-js has read the stored session. */
   status: AuthStatus;
   session: Session | null;
+  /**
+   * True after a password-reset code was accepted (PASSWORD_RECOVERY) and until the new
+   * password is saved. The session is real, but the guards keep the person on the reset screen.
+   */
+  recovering: boolean;
+  /** Call once the new password has been saved; the guards then open the app. */
+  finishRecovery: () => void;
   client: AppSupabaseClient;
 };
 
@@ -24,22 +39,34 @@ type Props = {
   children: ReactNode;
 };
 
-type State = { status: AuthStatus; session: Session | null };
+type State = { status: AuthStatus; session: Session | null; recovering: boolean };
 
 /**
- * Tracks whether someone is signed in (task 1.2). The route guards in the root layout read
- * `status`; this provider never decides access to data, which stays with RLS in Postgres.
+ * Tracks whether someone is signed in (tasks 1.2, 1.3). The route guards in the root layout
+ * read `status` and `recovering`; this provider never decides access to data, which stays with
+ * RLS in Postgres.
  */
 export function AuthProvider({ client, appState = AppState, children }: Props) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<State>({ status: 'loading', session: null });
+  const [state, setState] = useState<State>({
+    status: 'loading',
+    session: null,
+    recovering: false,
+  });
 
   useEffect(() => {
     // INITIAL_SESSION arrives once the stored session has been read (and refreshed if needed),
-    // then SIGNED_IN, TOKEN_REFRESHED, USER_UPDATED and SIGNED_OUT as they happen.
+    // then SIGNED_IN, PASSWORD_RECOVERY, TOKEN_REFRESHED, USER_UPDATED and SIGNED_OUT.
     // Never call other supabase-js methods inside this callback (it holds the auth lock).
-    const { data } = client.auth.onAuthStateChange((_event, session) => {
-      setState(session ? { status: 'signedIn', session } : { status: 'signedOut', session: null });
+    const { data } = client.auth.onAuthStateChange((event, session) => {
+      setState((previous) => {
+        if (!session) return { status: 'signedOut', session: null, recovering: false };
+        // Recovery starts with PASSWORD_RECOVERY and only ends through finishRecovery (or a
+        // sign-out), so USER_UPDATED or TOKEN_REFRESHED in between can't open the app early.
+        const recovering =
+          event === 'PASSWORD_RECOVERY' || (previous.recovering && event !== 'SIGNED_IN');
+        return { status: 'signedIn', session, recovering };
+      });
     });
     return () => data.subscription.unsubscribe();
   }, [client]);
@@ -52,9 +79,20 @@ export function AuthProvider({ client, appState = AppState, children }: Props) {
     if (state.status === 'signedOut') queryClient.clear();
   }, [state.status, queryClient]);
 
+  const finishRecovery = useCallback(
+    () => setState((previous) => ({ ...previous, recovering: false })),
+    [],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ status: state.status, session: state.session, client }),
-    [state, client],
+    () => ({
+      status: state.status,
+      session: state.session,
+      recovering: state.recovering,
+      finishRecovery,
+      client,
+    }),
+    [state, finishRecovery, client],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

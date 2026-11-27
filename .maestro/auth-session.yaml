@@ -19,12 +19,19 @@ env:
     id: welcome-screen
 - assertNotVisible:
     id: home-placeholder
-- takeScreenshot: screens/auth-welcome-light
+- takeScreenshot: screens/auth-session-welcome
 
 # Empty form: asks for both fields without calling the server.
 - tapOn:
+    id: welcome-sign-in
+- extendedWaitUntil:
+    visible:
+      id: sign-in-screen
+    timeout: 15000
+- tapOn:
     id: sign-in-submit
-- assertVisible: Enter your email and password.
+- assertVisible: Enter your email address.
+- assertVisible: Enter your password.
 
 # Wrong password: friendly message, still signed out.
 - tapOn:
@@ -42,13 +49,13 @@ env:
     visible: .*match an account.*
     timeout: 20000
 - assertVisible:
-    id: welcome-screen
+    id: sign-in-screen
 - takeScreenshot: screens/auth-sign-in-error
 
 # Right password: home.
 - runFlow: subflows/sign-in.yaml
 - assertNotVisible:
-    id: welcome-screen
+    id: sign-in-screen
 - takeScreenshot: screens/auth-signed-in
 
 # Cold restart: the session comes back from encrypted storage, no sign-in needed.

@@ -18,6 +18,122 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-28 · Task 1.3 Sign up, verify, sign in, forgot password · Android + cloud dev: DONE · iOS: BLOCKED: Apple Developer account
+Changed:
+- Cloud dev project: the human set the auth settings (SETUP §1) and Brevo custom SMTP. With the human's OK, I pushed only the two email templates; details and diagnosis are in the 2026-11-22 entry's 2026-11-28 update.
+- `docs/SETUP.md` §1: dev SMTP ticked; note to turn off Brevo's authorised-IP restriction.
+- No app code changed since the 2026-11-22 entry.
+Proof:
+- `npm run verify` (2026-11-28) → Jest **21 suites / 346 passed**, pgTAP **6 files / 85 passed** (Result: PASS), Deno **4 passed**, 0 failed; typecheck, lint and format clean (exit 0).
+- Pixel against the cloud dev project (`npm run start:cloud`), human-reported, backed by cloud auth logs (UTC 2026-11-27):
+  1. Sign up with a real inbox: `/signup` 200 at 20:42:31, 6-digit code emailed, `/verify` 200 at 20:44:00 → Home.   [x] Android
+  2. Sign out, then sign in: a wrong password gave `invalid_credentials` (20:44:31), the right one `/token` 200 (20:44:36).   [x] Android
+  3. Forgot password with a code: `/recover` 200 at 21:00:27 (our template: code, no link), `/verify` 200 at 21:01:06, `PUT /user` 200 (new password saved), sign-in `/token` 200 at 21:01:21. Human: "works as intended".   [x] Android
+- Earlier reset attempts (20:45, 20:51) got Supabase's default link email. Cause: the hosted Auth server timed out fetching the custom recovery template and fell back to its default. It recovered by itself, with no change from us.
+Device check (human):
+1. iPhone: sign up, verify, sign in, forgot password against the dev project, once the Apple account exists (expected around 2026-12-05).   [ ] iPhone
+Not verified / risks:
+- **Supabase template fallback can happen again.** If the platform can't fetch the template, users get a link email the app can't use. The Site URL is still `http://localhost:3000`. Watch for it in Phase 6. If it recurs: report it to Supabase with the request ids above, or move to a Send Email auth hook (needs approval). Before prod, consider pointing the Site URL at a grow365.net page that says "use the code in the app".
+- Old-password refusal after the cloud reset wasn't seen in the logs (no failed sign-in after 21:01). It is covered on the local stack by `password-reset.yaml`.
+- Prod project needs the same auth settings, templates and SMTP (task 6.5).
+- Terms and Privacy links are still placeholders (task 1.6).
+Next: task 1.4 Change password.
+
+### 2026-11-22 · Task 1.3 Sign up, verify, sign in, forgot password · Local + Android (local stack): DONE · Cloud: AWAITING human (SMTP + auth settings) · iOS: BLOCKED: Apple Developer account
+Dependencies (pinned stack, plain JS, installed with `npx expo install`): `react-hook-form` 7.92.0 and `@hookform/resolvers` 7.0.8.
+Changed:
+- Local auth config (`supabase/config.toml`):
+  - email confirmations on, 6-digit OTP, 1 h expiry;
+  - `minimum_password_length = 8` and `password_requirements = "letters_digits"`, so the server enforces the same rule as the app;
+  - code-only email templates `supabase/templates/confirmation.html` and `recovery.html` (`{{ .Token }}`, no links).
+- Real error shapes probed through supabase-js against the local stack before mapping them:
+  - `user_already_exists`, `weak_password` (with `reasons`), `validation_failed` (bad email), `email_not_confirmed`, `otp_expired` (wrong or expired code), `over_email_send_rate_limit`.
+  - **Our sign-up trigger's errors arrive as `AuthRetryableFetchError` with status 500** ("Database error saving new user"). The 1.2 `isNetworkError` would have called that "offline". It now counts only status 0/absent as network.
+- `src/lib/errors.ts`: messages for every code above plus rate limits, `same_password`, `signup_disabled`, `email_address_not_authorized` (built-in SMTP), session expiry, and leaked passwords (`pwned`). Server text never shown.
+- `src/features/auth/schemas.ts` (zod, mirrors the server): name 1–40 with no control characters; email; password ≥ 8 with letters and numbers (Unicode-aware); Terms required; 6-digit code; reset with a matching confirmation.
+- `AuthProvider`: new `recovering` state. `PASSWORD_RECOVERY` sets it; only `finishRecovery()` or a sign-out clears it, so USER_UPDATED or TOKEN_REFRESHED can't open the app early. The root guard treats a recovery session as signed out.
+- `src/features/auth/api/authMutations.ts`:
+  - `useSignUp`: metadata `display_name`, `terms_accepted: true`, `timezone` from `deviceTimeZone()`.
+  - `useVerifySignUp`, `useResendSignUpCode`, `useRequestPasswordReset`.
+  - `useResetPassword`: verify the recovery code, then `updateUser`, then `finishRecovery`. A retry after a refused password skips the already-used code.
+- Screens in `src/features/auth/components/`:
+  - Welcome: Create account / Sign in.
+  - Sign in: show/hide password; Forgot password? carries the email; email_not_confirmed → "Enter your code", which also sends a fresh code.
+  - Sign up: name, email, password, Terms checkbox, links to Terms and Privacy.
+  - Verify email and Reset password: "Send a new code" with a 60-second cooldown; an invalid email param shows a way back. Reset also has Cancel, which ends a recovery session.
+  - Forgot password.
+  - Routes in `src/app/(auth)/`; the auth stack shows a native Back header.
+- Shared form components `src/components/form/` (TextField with password toggle, FormTextField for react-hook-form, Button, Checkbox, FormMessage), reusable by later features.
+- `src/lib/dates.ts` `deviceTimeZone()`:
+  - It uses Hermes `Intl` instead of expo-localization (SPEC R1 names expo-localization). This avoids a new native module now; the server falls back to UTC.
+  - Revisit when R1's "send timezone on launch" is built.
+- `src/lib/links.ts`: **placeholder** Terms and Privacy URLs (`https://grow365.net/terms`, `/privacy`) until task 1.6.
+- Tests:
+  - `src/test/appRoutes.tsx` (the shared route tree); `fakeSupabase.ts` gained signUp, verifyOtp (emits SIGNED_IN or PASSWORD_RECOVERY), resend, resetPasswordForEmail and updateUser.
+  - `root-layout.test.tsx`: the sign-in tests moved to `authFlows.test.tsx`; added a guard test that signed-in users are kept off `/sign-up`.
+- `supabase/tests/profiles.test.sql` line 174: `delete … where id = (select tests.get_supabase_uid('dave'))`.
+  - It used to call the volatile lookup once per `auth.users` row. With the extra local users (seed plus e2e sign-ups), the lookup re-ran after dave's row was gone and raised "not found". Same assertion, evaluated once.
+- Maestro:
+  - `scripts/read-code.js` reads the newest 6-digit code from Mailpit's API (refuses anything but localhost); `scripts/new-email.js` makes unique `e2e.<ms>@test.local` addresses.
+  - `subflows/create-account.yaml` (new); `subflows/sign-in.yaml` now goes through Welcome → Sign in.
+  - New flows `sign-up.yaml` and `password-reset.yaml` (tag `auth`); `auth-session.yaml` updated.
+- `docs/SETUP.md` §1: cloud auth settings checklist (confirm email, OTP length, password policy, templates).
+Proof:
+- Tests first: 5 suites failed (modules missing, 2 new error mappings), then passed.
+- `npm run verify` → Jest **21 suites / 346 tests**, pgTAP **6 files / 85**, Deno **4**, 0 failed. Typecheck and lint clean, `format:check` clean.
+- New and changed unit tests: `schemas.test.ts` (27), `errors.test.ts` (27), `authFlows.test.tsx` (41: every screen's validation, success path, server errors, cooldown, missing param, recovery guard, retry without re-using the code, cancel), `AuthProvider.test.tsx` (+2 recovery).
+- Mutation check, 6 deliberate breaks, all caught:
+  - guard ignores recovery → 3 failed;
+  - reset always re-verifies → 1 failed;
+  - 500 treated as offline → 3 failed;
+  - letters+digits rule removed → 3 failed;
+  - PASSWORD_RECOVERY ignored → 4 failed;
+  - `terms_accepted` false → 1 failed.
+- Maestro on the emulator (local stack, Mailpit):
+  - Sign up (2m 52s), Password reset (4m 33s) and Auth session pass on the final run; Health, Launch and Themes in the run before; Reader spike separately. **7/7 flows**.
+  - Password reset checks that the old password is refused and the new one works.
+  - Two earlier failures were flow-script problems, not app bugs:
+    - Maestro tapped mid-text in a filled field, so erasing left part of the old email.
+    - After a failed submit the first invalid field takes focus. That's intended, for accessibility: the keyboard opens and Back first closes it. Also, Maestro's `hideKeyboard` presses Back when no keyboard is up.
+    - Confirmed with a probe flow: plain Back from Sign up returns to Welcome.
+- Screenshots checked in `artifacts/screens/`:
+  - `auth-welcome-light`: logo, Create account (filled) and Sign in (outlined).
+  - `auth-sign-up-errors-light` and `-dark`: all four messages in red or salmon, name field focused.
+  - `auth-sign-up-filled`.
+  - `auth-verify-email`: the address, code field, Verify, Send a new code, Use a different email.
+  - `auth-reset-mismatch-light` and `-dark`: "The passwords don't match." on the confirm field; readable in dark.
+  - `auth-sign-up-home` and `auth-reset-home`: home after verifying and after resetting.
+  - Cosmetic: long addresses wrap at a dot ("e2e⏎.1795…").
+Device check (human):
+1. Pixel against the **local** stack: rebuilt dev build (`npx expo run:android -d 57021FDCH0031G --no-bundler`, BUILD SUCCESSFUL 1m 11s). Metro on 8083 with `EXPO_PUBLIC_SUPABASE_URL=http://192.168.0.90:54321`; codes read from Mailpit on the PC. Human: "test run works well". No account from the Pixel appears in the local database, so the phone run covered the app opening and the existing screens, not a full sign-up with a code (to confirm with the human).   [~] Android
+2. Cloud dev project: set the auth settings in `docs/SETUP.md` §1 (confirm email, OTP 6, password policy, the two templates) and custom SMTP. Then do one real sign-up with a real inbox, and one forgot-password, on the Pixel with `npm run start:cloud`.   [ ] Android
+3. iPhone: the same once the Apple account exists.   [ ] iPhone
+Update 2026-11-28 (cloud check, Pixel, `npm run start:cloud`):
+- Human set the auth settings and Brevo custom SMTP on the dev project. Steps 1–4 passed: real sign-up with an emailed code, verify → Home, sign out, sign in.
+- Forgot password failed: the email had Supabase's default link (to Site URL `http://localhost:3000`), not a code. `supabase config diff` showed the cloud's recovery subject was still the default "Reset your password", so our template was never saved there. The app's call (`resetPasswordForEmail`) is correct.
+- With the human's OK, pushed **only** the two email templates. A cut-down config was used because a full `config push` would also have changed `max_frequency` to 1 s, MFA, Site URL, redirect URLs, the pooler and storage. Command: `supabase config push --workdir <scratch dir with templates-only config.toml> --remote=<dev ref> --yes` → "2 properties pushed", auth `updated`, 19 remote properties untouched. A preview diff run first listed only the two subject updates.
+- Pending: human re-runs forgot password (step 5) and confirms the code email arrives.
+- Re-test after the push: the email still had a link. The human confirmed the dashboard Reset password body is our template. Cloud auth logs (`supabase logs --remote --service auth --since 3h`), times UTC 2026-11-27:
+  - 20:37 sign-up email **rejected by Brevo**: `525 5.7.1 Unauthorized IP address`. Brevo's authorised-IP list blocks Supabase's sending IPs, which aren't fixed. A retry at 20:42 got through.
+  - 20:45:14 `/recover` → 504. `templatemailer: template type "recovery": Get "https://api.supabase.com/platform/auth/<ref>/templates/recovery": context deadline exceeded`: the Auth server couldn't fetch the custom template from Supabase's platform.
+  - 20:45:17 `/recover` 200. At 20:45:36 a GET `/verify` 303 (the email link was tapped) logged the user in and redirected to the Site URL. 20:46:08 second tap: "Email link is invalid or has expired".
+  - 20:50:09 config reload (the template push). 20:51:09 `/recover` 200, with no error logged.
+  - The logs don't say which template each email used. Next evidence: the subject of the newest email ("Reset your Grow365 password" means our pushed template was used).
+- Human: the newest email (07:51 local = 20:51 UTC) had the subject **"Reset Your Password"**, a link and no code. That is the Auth server's built-in default, although the cloud config now holds our subject. Diagnosis:
+  - Supabase docs (self-hosting, Custom Email Templates): "If Supabase Auth cannot fetch the template or if the fetched template is invalid, it falls back to the default template."
+  - Not invalid: `recovery.html` and `confirmation.html` have the same structure and are plain ASCII, and the confirmation one renders correctly.
+  - So the fetch is failing. The 504 at 20:45:14 and the 200 at 20:45:17 share request id `01a21ec1-26e1-70e5-b6e7-4cccc8ffaa2f`: the template fetch timed out, the server fell back to the default, and still sent the email. The 20:51:09 request (`01a21ec6-ac67-7810-9d1e-9cb0c01720b0`) took 2.7 s, about the SMTP time, with no fetch error. The fallback may have been cached.
+  - Cause is on Supabase's hosted platform, not in the app, the templates or our config. Next: retry now; if it still falls back, report to Supabase support with these request ids. Fallback plan (needs approval): a Send Email auth hook that sends through Brevo's API.
+- Separate issue: Brevo rejected the 20:40:40 sign-up email (`01a21ebd-12a0-7c19-aa52-a09d32beb9f1`, `525 5.7.1 Unauthorized IP address`). The human should turn off Brevo's authorised-IP restriction (Security → Authorised IPs).
+Not verified / risks:
+- **Cloud project not configured yet.** Until step 2 it still has link-style emails and the default password policy, so sign-up there won't work with the app. `supabase config push` could apply the settings, but only with the human's OK.
+- Real email delivery (SMTP, spam folders, the 60 s resend limit) is untested; locally Mailpit catches everything.
+- If the app is killed after a reset code is accepted but before the new password is saved, the next launch opens the app signed in, without the new password. The person was verified by email, and 1.4's Change password covers it.
+- Signing up with an already-registered, unconfirmed email returns `over_email_send_rate_limit` locally (resend within `max_frequency`). On cloud (60 s) the message reads "We just sent an email…", which is accurate.
+- Terms and Privacy links are placeholders (task 1.6).
+- `deviceTimeZone()` relies on Hermes Intl. Verified on the emulator: every account created through the app recorded `Australia/Sydney` (the emulator's zone) in `profiles.timezone`. Not yet seen from a physical phone.
+Next: the human finishes step 2 (cloud settings + SMTP) and confirms a real sign-up; then tick 1.3. Task 1.4 (change password) can start meanwhile if the human wants.
+
 ### 2026-11-22 · Task 1.2 Supabase client and session security · DONE
 Dependencies approved by the human (2026-11-22), installed with `npx expo install`: `expo-secure-store` ~58.0.3, `@react-native-async-storage/async-storage` 2.2.0, `expo-crypto` ~58.0.8 (native) and `@noble/ciphers` 1.3.0 (plain JS).
 Changed:

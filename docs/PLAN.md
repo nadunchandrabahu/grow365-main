@@ -96,6 +96,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: sign up with display name, email, password (≥ 8 characters with letters and numbers) and Terms/Privacy acceptance. Email confirmation uses a 6-digit code (`{{ .Token }}` in the email template, `verifyOtp` in the app), so no deep links are needed. Sign in and sign out. Forgot password: email → code → new password. Friendly error messages for every Supabase error code the flows can hit.
   - Proof: RNTL tests for validation and error states; Maestro flow sign-up → read the code from the local mail catcher (`http://127.0.0.1:54324`, via a small script that passes it to Maestro) → verify → land on Home; same for forgot password.
   - Human: set up custom SMTP on the dev project (SETUP §1). Supabase's built-in email only reaches project team members, two emails an hour. Then do one real sign-up on each phone.
+  - Status (2026-11-28): Android `DONE`. Local stack: unit tests and Maestro flows. Cloud dev project: the human did a real sign-up, sign-in and forgot-password with a code on the Pixel, confirmed in the cloud auth logs. iOS `BLOCKED: Apple Developer account` (around 2026-12-05): repeat the real sign-up on the iPhone, then tick this task. Android sign-off is accepted for now, as with 0.3 and 0.7.
 
 - [ ] **1.4 Change password**
   - Acceptance: Profile → Change password asks for the current password (re-authenticates with it), then the new one twice; on success other sessions are signed out.

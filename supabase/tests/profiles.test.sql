@@ -171,7 +171,8 @@ select tests.authenticate_as_service_role();
 select lives_ok($$ update public.profiles set is_moderator = true where id = tests.get_supabase_uid('bob') $$,
   'the service role can make a user a moderator');
 reset role;
-delete from auth.users where id = tests.get_supabase_uid('dave');
+-- Scalar subquery: look the id up once, not once per auth.users row (the function is volatile).
+delete from auth.users where id = (select tests.get_supabase_uid('dave'));
 select is((select count(*)::int from public.profiles p
             where not exists (select 1 from auth.users u where u.id = p.id)), 0,
   'deleting an auth user deletes their profile');

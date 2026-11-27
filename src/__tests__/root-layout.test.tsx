@@ -1,14 +1,12 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+
+import HomeScreen from '@/app/(app)/index';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { useEffect } from 'react';
 
-import AppLayout from '@/app/(app)/_layout';
-import HomeScreen from '@/app/(app)/index';
-import AuthLayout from '@/app/(auth)/_layout';
-import WelcomeRoute from '@/app/(auth)/welcome';
-import RootLayout from '@/app/_layout';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // The env parser has its own tests (src/lib/__tests__/env.test.ts). Here we choose its result,
@@ -32,14 +30,7 @@ const VALID_ENV: EnvResult = {
   },
 };
 
-const ROUTES = {
-  _layout: RootLayout,
-  '(app)/_layout': AppLayout,
-  '(app)/index': HomeScreen,
-  '(app)/spike-reader': () => null,
-  '(auth)/_layout': AuthLayout,
-  '(auth)/welcome': WelcomeRoute,
-};
+const ROUTES = APP_ROUTES;
 
 let fake: ReturnType<typeof createFakeSupabase>;
 
@@ -180,80 +171,18 @@ describe('root layout: signed out', () => {
     expect(fake.rpc).not.toHaveBeenCalled();
   });
 
+  it('sends a signed-in user away from the other auth screens too', async () => {
+    useFake(fakeSession());
+    await renderRouter(ROUTES, { initialUrl: '/sign-up' });
+    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(screen).toHavePathname('/');
+  });
+
   it('keeps signed-out users out of other app screens too', async () => {
     await renderRouter(ROUTES, { initialUrl: '/spike-reader' });
 
     expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/welcome');
-  });
-
-  it('signs in with the trimmed email and moves to home', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    await fireEvent.changeText(await screen.findByLabelText('Email'), '  alice@test.local ');
-    await fireEvent.changeText(screen.getByLabelText('Password'), 'grow365-local-1');
-    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-
-    await waitFor(() =>
-      expect(fake.auth.signInWithPassword).toHaveBeenCalledWith({
-        email: 'alice@test.local',
-        password: 'grow365-local-1',
-      }),
-    );
-    await act(async () => fake.emit('SIGNED_IN', fakeSession()));
-
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
-    expect(screen).toHavePathname('/');
-  });
-
-  it('asks for both fields before calling the server', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    await fireEvent.press(await screen.findByRole('button', { name: 'Sign in' }));
-
-    expect(await screen.findByText('Enter your email and password.')).toBeOnTheScreen();
-    expect(fake.auth.signInWithPassword).not.toHaveBeenCalled();
-  });
-
-  it('shows a friendly message for wrong credentials and never echoes the password', async () => {
-    fake.auth.signInWithPassword.mockResolvedValueOnce({
-      data: { session: null, user: null },
-      error: Object.assign(new Error('Invalid login credentials'), {
-        name: 'AuthApiError',
-        status: 400,
-        code: 'invalid_credentials',
-      }),
-    } as never);
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    await fireEvent.changeText(await screen.findByLabelText('Email'), 'alice@test.local');
-    await fireEvent.changeText(screen.getByLabelText('Password'), 'wrong-pass-9');
-    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-
-    expect(
-      await screen.findByText('That email and password don’t match an account.'),
-    ).toBeOnTheScreen();
-    expect(screen.queryByText(/wrong-pass-9/)).toBeNull();
-    expect(screen.getByTestId('welcome-screen')).toBeOnTheScreen();
-  });
-
-  it('shows an offline message when the server can’t be reached', async () => {
-    fake.auth.signInWithPassword.mockResolvedValueOnce({
-      data: { session: null, user: null },
-      error: Object.assign(new Error('Failed to fetch'), {
-        name: 'AuthRetryableFetchError',
-        status: 0,
-      }),
-    } as never);
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    await fireEvent.changeText(await screen.findByLabelText('Email'), 'alice@test.local');
-    await fireEvent.changeText(screen.getByLabelText('Password'), 'grow365-local-1');
-    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
-
-    expect(
-      await screen.findByText('Can’t reach the server. Check your connection and try again.'),
-    ).toBeOnTheScreen();
   });
 });
 

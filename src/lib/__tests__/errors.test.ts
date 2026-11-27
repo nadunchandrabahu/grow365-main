@@ -1,42 +1,90 @@
-import { authErrorMessage } from '@/lib/errors';
+import { authErrorMessage, isNetworkError } from '@/lib/errors';
 
 function authError(name: string, extra: Record<string, unknown> = {}) {
   return Object.assign(new Error('raw server text with alice@test.local'), { name, ...extra });
 }
 
+const OFFLINE = 'Can’t reach the server. Check your connection and try again.';
+const GENERIC = 'Something went wrong. Please try again.';
+
 describe('authErrorMessage', () => {
+  // Shapes below were captured from the local Supabase stack through supabase-js (task 1.3).
   it.each([
+    ['invalid_credentials', 'That email and password don’t match an account.'],
+    ['email_not_confirmed', 'Confirm your email address first. Enter the code we emailed you.'],
+    ['user_already_exists', 'An account with this email already exists. Sign in instead.'],
+    ['email_exists', 'An account with this email already exists. Sign in instead.'],
+    ['validation_failed', 'Enter a valid email address.'],
+    ['email_address_invalid', 'Enter a valid email address.'],
+    ['otp_expired', 'That code is wrong or has expired. Check it, or ask for a new one.'],
     [
-      authError('AuthApiError', { code: 'invalid_credentials', status: 400 }),
-      'That email and password don’t match an account.',
+      'over_email_send_rate_limit',
+      'We just sent an email. Wait a minute, then ask for a new code.',
     ],
+    ['over_request_rate_limit', 'Too many attempts. Wait a few minutes and try again.'],
+    ['same_password', 'Choose a password you haven’t used for this account before.'],
+    ['signup_disabled', 'New accounts can’t be created right now. Please try again later.'],
+    ['user_banned', 'This account can’t sign in. Contact support for help.'],
     [
-      authError('AuthApiError', { code: 'email_not_confirmed', status: 400 }),
-      'Confirm your email address first, then sign in.',
+      'email_address_not_authorized',
+      'We can’t send email to this address yet. Contact support for help.',
     ],
-    [
-      authError('AuthApiError', { code: 'over_request_rate_limit', status: 429 }),
-      'Too many attempts. Wait a few minutes and try again.',
-    ],
-    [
-      authError('AuthApiError', { code: 'user_banned', status: 400 }),
-      'This account can’t sign in. Contact support for help.',
-    ],
-    [
-      authError('AuthRetryableFetchError', { status: 0 }),
-      'Can’t reach the server. Check your connection and try again.',
-    ],
-    [
-      new TypeError('Network request failed'),
-      'Can’t reach the server. Check your connection and try again.',
-    ],
-    [
-      authError('AuthApiError', { code: 'something_new', status: 500 }),
-      'Something went wrong. Please try again.',
-    ],
-    ['a string', 'Something went wrong. Please try again.'],
-    [null, 'Something went wrong. Please try again.'],
-  ])('maps %o to friendly text', (error, expected) => {
+    ['session_not_found', 'Your session has ended. Start again.'],
+    ['session_expired', 'Your session has ended. Start again.'],
+  ])('maps the %s code', (code, expected) => {
+    expect(authErrorMessage(authError('AuthApiError', { code, status: 400 }))).toBe(expected);
+  });
+
+  it('explains weak passwords by reason', () => {
+    expect(
+      authErrorMessage(
+        authError('AuthWeakPasswordError', {
+          code: 'weak_password',
+          status: 422,
+          reasons: ['length'],
+        }),
+      ),
+    ).toBe('Use at least 8 characters with letters and numbers.');
+    expect(
+      authErrorMessage(
+        authError('AuthWeakPasswordError', {
+          code: 'weak_password',
+          status: 422,
+          reasons: ['characters'],
+        }),
+      ),
+    ).toBe('Use at least 8 characters with letters and numbers.');
+    expect(
+      authErrorMessage(
+        authError('AuthWeakPasswordError', {
+          code: 'weak_password',
+          status: 422,
+          reasons: ['pwned'],
+        }),
+      ),
+    ).toBe('That password has appeared in a data breach. Choose a different one.');
+  });
+
+  it('treats a 500 from sign-up (a profile rule failed) as a server problem, not offline', () => {
+    const error = authError('AuthRetryableFetchError', {
+      status: 500,
+      message: 'Database error saving new user',
+    });
+    expect(isNetworkError(error)).toBe(false);
+    expect(authErrorMessage(error)).toBe(
+      'We couldn’t create your account. Check your name and try again.',
+    );
+  });
+
+  it.each([
+    [authError('AuthRetryableFetchError', { status: 0 }), OFFLINE],
+    [authError('AuthRetryableFetchError', {}), OFFLINE],
+    [new TypeError('Network request failed'), OFFLINE],
+    [authError('AuthRetryableFetchError', { status: 502 }), GENERIC],
+    [authError('AuthApiError', { code: 'something_new', status: 500 }), GENERIC],
+    ['a string', GENERIC],
+    [null, GENERIC],
+  ])('maps %o', (error, expected) => {
     expect(authErrorMessage(error)).toBe(expected);
   });
 

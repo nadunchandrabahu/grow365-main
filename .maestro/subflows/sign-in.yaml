@@ -13,6 +13,13 @@ env:
         id: welcome-screen
     commands:
       - tapOn:
+          id: welcome-sign-in
+- runFlow:
+    when:
+      visible:
+        id: sign-in-screen
+    commands:
+      - tapOn:
           id: sign-in-email
       - eraseText
       - inputText: ${E2E_EMAIL}

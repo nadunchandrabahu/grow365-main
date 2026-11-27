@@ -1,18 +1,46 @@
 /**
  * Friendly messages for errors the app can hit, in one place (SPEC §6).
  * Server text never reaches the screen: it can contain emails or internal details.
- * Task 1.3 extends this with the sign-up, verification and password-reset codes.
+ *
+ * Auth error shapes were captured from the local stack through supabase-js (task 1.3):
+ * - API errors carry a `code` (`invalid_credentials`, `otp_expired`, …).
+ * - `weak_password` also carries `reasons` (`length`, `characters`, `pwned`).
+ * - No response at all is `AuthRetryableFetchError` with status 0.
+ * - A rule in our sign-up trigger (TERMS_NOT_ACCEPTED, INVALID_DISPLAY_NAME) arrives as
+ *   `AuthRetryableFetchError` with status 500 "Database error saving new user": GoTrue hides
+ *   the database message, so it can't be told apart from other sign-up database failures.
  */
 
 export const GENERIC_ERROR = 'Something went wrong. Please try again.';
 export const OFFLINE_ERROR = 'Can’t reach the server. Check your connection and try again.';
 
+const EMAIL_INVALID = 'Enter a valid email address.';
+const ACCOUNT_EXISTS = 'An account with this email already exists. Sign in instead.';
+const SESSION_ENDED = 'Your session has ended. Start again.';
+const SIGN_UP_DATABASE_ERROR = 'We couldn’t create your account. Check your name and try again.';
+
 const AUTH_CODES: Record<string, string> = {
   invalid_credentials: 'That email and password don’t match an account.',
-  email_not_confirmed: 'Confirm your email address first, then sign in.',
+  email_not_confirmed: 'Confirm your email address first. Enter the code we emailed you.',
+  user_already_exists: ACCOUNT_EXISTS,
+  email_exists: ACCOUNT_EXISTS,
+  // The only field GoTrue validates in these flows is the email's format.
+  validation_failed: EMAIL_INVALID,
+  email_address_invalid: EMAIL_INVALID,
+  otp_expired: 'That code is wrong or has expired. Check it, or ask for a new one.',
+  over_email_send_rate_limit: 'We just sent an email. Wait a minute, then ask for a new code.',
   over_request_rate_limit: 'Too many attempts. Wait a few minutes and try again.',
+  same_password: 'Choose a password you haven’t used for this account before.',
+  signup_disabled: 'New accounts can’t be created right now. Please try again later.',
   user_banned: 'This account can’t sign in. Contact support for help.',
+  email_address_not_authorized:
+    'We can’t send email to this address yet. Contact support for help.',
+  session_not_found: SESSION_ENDED,
+  session_expired: SESSION_ENDED,
 };
+
+const WEAK_PASSWORD = 'Use at least 8 characters with letters and numbers.';
+const PWNED_PASSWORD = 'That password has appeared in a data breach. Choose a different one.';
 
 function field(error: object, name: string): unknown {
   return (error as Record<string, unknown>)[name];
@@ -21,14 +49,32 @@ function field(error: object, name: string): unknown {
 /** True for "couldn't reach the server" failures (no response at all). */
 export function isNetworkError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  if (field(error, 'name') === 'AuthRetryableFetchError') return true;
+  if (field(error, 'name') === 'AuthRetryableFetchError') {
+    const status = field(error, 'status');
+    return status === undefined || status === 0;
+  }
   return error instanceof TypeError && /network|fetch/i.test(error.message);
 }
 
-/** Maps a Supabase Auth error (AuthError's `code`) to text for the person. */
+/** Maps a Supabase Auth error to text for the person. */
 export function authErrorMessage(error: unknown): string {
   if (isNetworkError(error)) return OFFLINE_ERROR;
   if (typeof error !== 'object' || error === null) return GENERIC_ERROR;
+
   const code = field(error, 'code');
-  return (typeof code === 'string' && AUTH_CODES[code]) || GENERIC_ERROR;
+  if (code === 'weak_password') {
+    const reasons = field(error, 'reasons');
+    return Array.isArray(reasons) && reasons.includes('pwned') ? PWNED_PASSWORD : WEAK_PASSWORD;
+  }
+  if (typeof code === 'string' && AUTH_CODES[code]) return AUTH_CODES[code];
+
+  if (
+    field(error, 'name') === 'AuthRetryableFetchError' &&
+    field(error, 'status') === 500 &&
+    error instanceof Error &&
+    error.message === 'Database error saving new user'
+  ) {
+    return SIGN_UP_DATABASE_ERROR;
+  }
+  return GENERIC_ERROR;
 }

@@ -23,9 +23,28 @@ export function fakeSession(email = 'alice@test.local'): Session {
   };
 }
 
+/** An error shaped like supabase-js's AuthApiError (as captured from the local stack). */
+export function fakeAuthError(code: string, status = 400, extra: Record<string, unknown> = {}) {
+  return Object.assign(new Error(`server text for ${code}`), {
+    name: 'AuthApiError',
+    code,
+    status,
+    ...extra,
+  });
+}
+
+/** supabase-js's shape for "no response at all". */
+export function fakeNetworkError() {
+  return Object.assign(new Error('Failed to fetch'), {
+    name: 'AuthRetryableFetchError',
+    status: 0,
+  });
+}
+
 /**
- * Stands in for the Supabase client at the network boundary: auth events are emitted by the
- * test, RPCs and auth calls are jest mocks. `initialSession` undefined means the stored session
+ * Stands in for the Supabase client at the network boundary. Auth calls are jest mocks that
+ * behave like supabase-js on success (including the auth events it emits); tests override them
+ * with `mockResolvedValueOnce` for failures. `initialSession` undefined means the stored session
  * hasn't been read yet (no INITIAL_SESSION event).
  */
 export function createFakeSupabase(initialSession: Session | null | undefined) {
@@ -36,6 +55,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     current = session;
     listeners.forEach((listener) => listener(event, session));
   };
+
+  const ok = <T>(data: T) => ({ data, error: null });
 
   const auth = {
     onAuthStateChange: jest.fn((listener: Listener) => {
@@ -48,10 +69,26 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     }),
     startAutoRefresh: jest.fn(async () => {}),
     stopAutoRefresh: jest.fn(async () => {}),
-    signInWithPassword: jest.fn(async () => ({
-      data: { session: fakeSession(), user: fakeSession().user },
-      error: null,
-    })),
+    signInWithPassword: jest.fn(async ({ email }: { email: string; password: string }) => {
+      const session = fakeSession(email);
+      emit('SIGNED_IN', session);
+      return ok({ session, user: session.user });
+    }),
+    signUp: jest.fn(async ({ email }: { email: string }) =>
+      // Email confirmation is on: a user, but no session until the code is verified.
+      ok({ session: null, user: { ...fakeSession(email).user, identities: [{}] } }),
+    ),
+    verifyOtp: jest.fn(async ({ email, type }: { email: string; token: string; type: string }) => {
+      const session = fakeSession(email);
+      emit(type === 'recovery' ? 'PASSWORD_RECOVERY' : 'SIGNED_IN', session);
+      return ok({ session, user: session.user });
+    }),
+    resend: jest.fn(async () => ok({ user: null, session: null })),
+    resetPasswordForEmail: jest.fn(async () => ok({})),
+    updateUser: jest.fn(async () => {
+      emit('USER_UPDATED', current);
+      return ok({ user: current?.user ?? null });
+    }),
     signOut: jest.fn(async () => {
       emit('SIGNED_OUT', null);
       return { error: null };

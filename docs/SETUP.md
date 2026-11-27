@@ -10,7 +10,14 @@ Everything Claude can't do for you: accounts, installs on your Windows PC, and g
 - [ ] **Expo**: create a free account and an organisation called `grow365`, owned by a ministry email, with you as a member.
 - [ ] **Supabase**: an organisation owned by a ministry email, with you as a member. Create the **dev** project in Sydney (`ap-southeast-2`) on the free plan (D3, changed 2026-11-22). Keep the future **prod** project in a separate organisation that moves to Pro at beta.
 - [ ] **Google (ministry account)**: owns the content Form, response Sheet, Apps Script and the Drive folder for uploaded covers.
-- [ ] **Email sending (custom SMTP)**: pick a provider with a free tier (Resend or Brevo, for example), verify grow365.net by adding the DNS records it gives you wherever the domain's DNS is managed (the site is built on Wix, so probably Wix's Domains page), then enter the SMTP details in Supabase → Authentication → SMTP. Until this is done, sign-up emails only reach people on the Supabase team, at two emails an hour.
+- [x] **Email sending (custom SMTP)** (dev project: Brevo, done 2026-11-28; prod still to do in 6.5): pick a provider with a free tier (Resend or Brevo, for example), verify grow365.net by adding the DNS records it gives you wherever the domain's DNS is managed (the site is built on Wix, so probably Wix's Domains page), then enter the SMTP details in Supabase → Authentication → SMTP. Until this is done, sign-up emails only reach people on the Supabase team, at two emails an hour.
+  - In Brevo, turn **off** the authorised-IP restriction (Security → Authorised IPs). Supabase sends from changing IP addresses, so with it on, Brevo rejects emails at random (`525 5.7.1 Unauthorized IP address`).
+- [ ] **Auth settings on each cloud project** (task 1.3; local already has them in `supabase/config.toml`). In the Supabase dashboard for the dev project (and prod later):
+  1. Authentication → Sign In / Providers → Email: **Confirm email** on; **Email OTP length** 6; **Email OTP expiration** 3600 seconds.
+  2. Authentication → Policies (password security): **Minimum password length** 8; **Password requirements** "Letters and digits".
+  3. Authentication → Email Templates: paste `supabase/templates/confirmation.html` into **Confirm signup** (subject "Your Grow365 code") and `supabase/templates/recovery.html` into **Reset password** (subject "Reset your Grow365 password"). Both show a 6-digit code (`{{ .Token }}`) and no link.
+  4. Leave **Site URL** as is: no email contains a link, so it isn't used.
+  Claude can do 1–3 with `npx supabase config push` instead, but only with your OK, because it changes the cloud project.
 
 ## 2. Windows PC
 - [ ] **Node.js 24 LTS** (Expo SDK 58 needs 22.13+ or 24.3+; odd-numbered versions like 25 aren't supported).

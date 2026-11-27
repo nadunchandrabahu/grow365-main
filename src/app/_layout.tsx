@@ -62,14 +62,15 @@ function SignedInOrOut() {
 }
 
 /**
- * Route guards (task 1.2): signed-out users only reach the (auth) group and signed-in users
+ * Route guards (tasks 1.2, 1.3): signed-out users only reach the (auth) group and signed-in users
  * only the (app) group. A screen whose guard turns false is left at once and its history is
  * dropped, so Back can't return to it.
  */
 function GuardedStack() {
-  const { status } = useAuth();
+  const { status, recovering } = useAuth();
   if (status === 'loading') return null;
-  const signedIn = status === 'signedIn';
+  // A password-recovery session stays in the auth screens until the new password is saved.
+  const signedIn = status === 'signedIn' && !recovering;
 
   return (
     <>

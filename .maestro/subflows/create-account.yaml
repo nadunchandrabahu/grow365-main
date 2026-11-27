@@ -1,0 +1,72 @@
+# Creates a new account through the app: welcome → sign up → read the code from Mailpit →
+# verify → home. Leaves the new address in output.newEmail and the person signed in.
+# Needs the local stack (`npx supabase start`) with email confirmations on (task 1.3).
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+  NEW_PASSWORD: "${typeof NEW_PASSWORD === 'undefined' ? 'grow365abc1' : NEW_PASSWORD}"
+  SCREENSHOT_PREFIX: "${typeof SCREENSHOT_PREFIX === 'undefined' ? '' : SCREENSHOT_PREFIX}"
+---
+- runFlow: sign-out.yaml
+- tapOn:
+    id: welcome-create-account
+- extendedWaitUntil:
+    visible:
+      id: sign-up-screen
+    timeout: 15000
+- runScript: ../scripts/new-email.js
+- tapOn:
+    id: sign-up-name
+- inputText: E2E Person
+- tapOn:
+    id: sign-up-email
+- inputText: ${output.newEmail}
+- tapOn:
+    id: sign-up-password
+- inputText: ${NEW_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: sign-up-terms
+- tapOn:
+    id: sign-up-terms
+- scrollUntilVisible:
+    element:
+      id: sign-up-submit
+- runFlow:
+    when:
+      true: ${SCREENSHOT_PREFIX !== ''}
+    commands:
+      - takeScreenshot: ${'screens/' + SCREENSHOT_PREFIX + 'sign-up-filled'}
+- tapOn:
+    id: sign-up-submit
+- extendedWaitUntil:
+    visible:
+      id: verify-email-screen
+    timeout: 20000
+    label: Wait for the code screen
+- runFlow:
+    when:
+      true: ${SCREENSHOT_PREFIX !== ''}
+    commands:
+      - takeScreenshot: ${'screens/' + SCREENSHOT_PREFIX + 'verify-email'}
+- retry:
+    maxRetries: 5
+    commands:
+      - runScript:
+          file: ../scripts/read-code.js
+          env:
+            EMAIL: ${output.newEmail}
+            SUBJECT: Your Grow365 code
+      - assertTrue: ${output.code.length === 6}
+- tapOn:
+    id: verify-code
+- inputText: ${output.code}
+- hideKeyboard
+- tapOn:
+    id: verify-submit
+- extendedWaitUntil:
+    visible:
+      id: home-placeholder
+    timeout: 30000
+    label: Signed in after verifying the code
