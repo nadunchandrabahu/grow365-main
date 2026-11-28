@@ -15,7 +15,7 @@ Google Forms → Blank form, titled **Grow365 daily study**. Add these questions
 | Study date | Date | Required |
 | Study name | Short answer | Required. Response validation → Length → Maximum character count 120 |
 | Adobe Express link | Short answer | Required. Response validation → Text → Contains `express.adobe.com` |
-| Cover image | File upload | Optional. Allow only specific file types → Image. Maximum 1 file, maximum size 10 MB (the script rejects anything over 3 MB with a clear message) |
+| Cover image | File upload | Optional. Allow only specific file types → Image. Maximum 1 file, maximum size 10 MB (the script rejects anything over 5 MB with a clear message) |
 | Scripture reference | Short answer | Optional |
 | Short summary | Paragraph | Optional. Response validation → Length → Maximum character count 300 |
 
@@ -43,7 +43,7 @@ In the Form: **Responses → Link to Sheets → Create a new spreadsheet**.
 ## 5. Test (task 2.3 proof)
 Submit four answers through the Form, using the sample link `https://new.express.adobe.com/webpage/elcHmRtsp0EJh`:
 1. **Yesterday's** date, any name, no cover image.
-2. **Today's** date, with a cover image (a JPEG or PNG under 3 MB).
+2. **Today's** date, with a cover image (a JPEG or PNG under 5 MB).
 3. **Tomorrow's** date, no cover image.
 4. Any other date with a bad link, for example `https://example.com/study`.
 

@@ -28,7 +28,7 @@ var HEADERS = {
   error: 'Error',
 };
 var ADDED_HEADERS = [HEADERS.status, HEADERS.syncStatus, HEADERS.syncedAt, HEADERS.error];
-var MAX_COVER_BYTES = 3 * 1024 * 1024;
+var MAX_COVER_BYTES = 5 * 1024 * 1024; // same as the server and the study-covers bucket
 var COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 var SYNC_ALL_BUDGET_MS = 5 * 60 * 1000; // stop before Apps Script's 6-minute limit
 var PAUSE_BETWEEN_ROWS_MS = 300;
@@ -227,7 +227,7 @@ function syncRow(sheet, index, rowNumber) {
           index,
           rowNumber,
           false,
-          'The cover image is over 3 MB. Upload a smaller file.',
+          'The cover image is over 5 MB. Upload a smaller file.',
         );
         return false;
       }

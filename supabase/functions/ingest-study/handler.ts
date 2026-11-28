@@ -20,7 +20,7 @@ import {
 } from './payload.ts';
 import { verifySignature } from './signature.ts';
 
-export const MAX_COVER_BYTES = 3 * 1024 * 1024;
+export const MAX_COVER_BYTES = 5 * 1024 * 1024; // raised from 3 MB (2026-11-29)
 const MAX_BODY_BYTES = 64 * 1024;
 
 export type StudyRow = {
@@ -77,7 +77,7 @@ const WARNINGS = {
   COVER_DOWNLOAD_FAILED:
     "The page's preview image couldn't be downloaded. Sync again later, or add a cover image in the form.",
   COVER_TOO_LARGE:
-    "The page's preview image is over 3 MB, so it wasn't copied. Add a smaller cover image in the form.",
+    "The page's preview image is over 5 MB, so it wasn't copied. Add a smaller cover image in the form.",
   COVER_SAVE_FAILED: "The cover image couldn't be saved. Sync again in a few minutes.",
 } as const;
 

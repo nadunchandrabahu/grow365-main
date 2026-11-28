@@ -25,6 +25,7 @@ type CodeGs = {
   ) => Record<string, unknown>;
   describeResult: (response: unknown) => string;
   HEADERS: Record<string, string>;
+  MAX_COVER_BYTES: number;
 };
 
 const root = path.join(__dirname, '..', '..');
@@ -53,7 +54,7 @@ function load(): CodeGs {
   };
   const context = vm.createContext({ Utilities, Date, JSON, Math, String, Number });
   vm.runInContext(
-    `${source}\nthis.__exports = { bytesToHex, signBody, toIsoDate, driveFileId, columnIndex, buildPayload, describeResult, HEADERS };`,
+    `${source}\nthis.__exports = { bytesToHex, signBody, toIsoDate, driveFileId, columnIndex, buildPayload, describeResult, HEADERS, MAX_COVER_BYTES };`,
     context,
   );
   return (context as unknown as { __exports: CodeGs }).__exports;
@@ -232,6 +233,12 @@ describe('Apps Script row handling', () => {
         ],
       }),
     ).toBe('First. Second.');
+  });
+});
+
+describe('Apps Script cover limit', () => {
+  it('accepts cover files up to 5 MB, like the server (raised from 3 MB, 2026-11-29)', () => {
+    expect(gs.MAX_COVER_BYTES).toBe(5 * 1024 * 1024);
   });
 });
 

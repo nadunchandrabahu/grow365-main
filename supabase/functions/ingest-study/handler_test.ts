@@ -288,7 +288,7 @@ Deno.test('an unreachable page or image still saves the study, with a warning', 
         w.images.set(OG_IMAGE, {
           status: 200,
           contentType: 'image/jpeg',
-          bytes: new Uint8Array(3 * 1024 * 1024 + 1),
+          bytes: new Uint8Array(5 * 1024 * 1024 + 1),
         }),
       'COVER_TOO_LARGE',
     ],
@@ -304,6 +304,17 @@ Deno.test('an unreachable page or image still saves the study, with a warning', 
       label,
     );
   }
+});
+
+Deno.test('copies an og:image cover of up to 5 MB', async () => {
+  const w = world();
+  const big = new Uint8Array(5 * 1024 * 1024);
+  w.images.set(OG_IMAGE, { status: 200, contentType: 'image/jpeg', bytes: big });
+  const body = await json(await createIngestHandler(deps(w))(await signedRequest(ROW)));
+
+  assertEquals(body.warnings, []);
+  assertEquals(w.studies.get('2026-12-01')?.cover_path, '2026-12-01.jpg');
+  assertEquals(w.objects.get('2026-12-01.jpg')?.bytes.byteLength, 5 * 1024 * 1024);
 });
 
 // --- Uploaded cover: signed upload, then finalise -------------------------------------------

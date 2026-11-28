@@ -6,8 +6,8 @@ select plan(8);
 select results_eq(
   $$ select id, public, file_size_limit, allowed_mime_types
        from storage.buckets where id = 'study-covers' $$,
-  $$ values ('study-covers'::text, true, 3145728::bigint, array['image/jpeg', 'image/png', 'image/webp']::text[]) $$,
-  'study-covers: public read, 3 MB, JPEG/PNG/WebP only'
+  $$ values ('study-covers'::text, true, 5242880::bigint, array['image/jpeg', 'image/png', 'image/webp']::text[]) $$,
+  'study-covers: public read, 5 MB, JPEG/PNG/WebP only (raised from 3 MB, 2026-11-29)'
 );
 
 -- No client may write covers: no storage.objects policies for this bucket.
