@@ -1,0 +1,66 @@
+// delete-account (SPEC R10, §6; task 1.5). Deletes the signed-in caller's account.
+//
+// The account to delete comes only from the verified session (the JWT), never from the request:
+// there is no body to read, so nobody can delete someone else. Deleting the auth user removes the
+// profile and every other row that references it (foreign keys cascade; the pgTAP test
+// `account_deletion.test.sql` keeps that true for every table).
+//
+// Later tasks extend this before the auth user is deleted:
+// - 4.1: hand group ownership to the longest-standing member, or delete empty groups;
+// - 5.1: remove the caller's files under avatars/{user_id}/;
+// - 6.1: revoke Sign in with Apple tokens.
+//
+// Pure module: the caller and the Auth admin call are injected (index.ts wires the real ones),
+// so the Deno tests need no network or keys. Never log the token, the email or the body.
+
+import { errorResponse, jsonResponse } from '../_shared/http.ts';
+
+export type DeleteAuthUserResult = {
+  error: { status?: number; code?: string; message?: string } | null;
+};
+
+/** The verified caller and an admin action bound to the project's secret key. */
+export type Caller = {
+  userId: string;
+  deleteAuthUser: (userId: string) => Promise<DeleteAuthUserResult>;
+};
+
+export type DeleteAccountDeps = {
+  /** Resolves the caller from the request's session, or null when it isn't a valid user JWT. */
+  authenticate: (request: Request) => Promise<Caller | null>;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function alreadyGone(error: NonNullable<DeleteAuthUserResult['error']>): boolean {
+  return error.status === 404 || error.code === 'user_not_found';
+}
+
+export function createDeleteAccountHandler(deps: DeleteAccountDeps) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== 'POST') {
+      return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
+    }
+
+    let caller: Caller | null;
+    try {
+      caller = await deps.authenticate(request);
+    } catch {
+      caller = null;
+    }
+    if (caller === null || !UUID.test(caller.userId)) {
+      return errorResponse(401, 'NOT_AUTHENTICATED', 'Sign in again, then try again.');
+    }
+
+    let result: DeleteAuthUserResult;
+    try {
+      result = await caller.deleteAuthUser(caller.userId);
+    } catch {
+      return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
+    }
+    if (result.error !== null && !alreadyGone(result.error)) {
+      return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
+    }
+    return jsonResponse({ deleted: true });
+  };
+}

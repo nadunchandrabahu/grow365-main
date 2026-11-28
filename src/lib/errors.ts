@@ -96,3 +96,26 @@ export function changePasswordErrorMessage(error: unknown): string {
   }
   return authErrorMessage(error);
 }
+
+/**
+ * delete-account (task 1.5), called through `functions.invoke`. supabase-js reports a request that
+ * never arrived as FunctionsFetchError and any non-2xx answer as FunctionsHttpError with the
+ * Response in `context`. A 401 comes from the function (NOT_AUTHENTICATED) or from the gateway
+ * (an invalid JWT); either way the session is no longer usable.
+ */
+const DELETE_NOT_DONE = 'Your account wasn’t deleted. Try again in a moment.';
+const DELETE_SESSION_ENDED =
+  'Your session has ended. Sign in again, then delete your account from Profile.';
+
+export function deleteAccountErrorMessage(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return DELETE_NOT_DONE;
+  const name = field(error, 'name');
+  if (name === 'FunctionsFetchError') return OFFLINE_ERROR;
+  if (name === 'FunctionsHttpError') {
+    const context = field(error, 'context');
+    const status =
+      typeof context === 'object' && context !== null ? field(context, 'status') : undefined;
+    if (status === 401) return DELETE_SESSION_ENDED;
+  }
+  return DELETE_NOT_DONE;
+}

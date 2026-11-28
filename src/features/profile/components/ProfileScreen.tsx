@@ -7,7 +7,8 @@ import { useAuth } from '@/features/auth/components/AuthProvider';
 import { useTheme } from '@/theme';
 
 /**
- * Profile, first version (task 1.4): the signed-in email, Change password and Sign out.
+ * Profile, first version (tasks 1.4, 1.5): the signed-in email, Change password, Sign out and
+ * Delete account.
  * The full profile from SPEC §2 (avatar, name, streaks, Appearance, Notifications, legal links,
  * Delete account, app version) is built in tasks 1.5, 1.6 and 5.1–5.3. Everything here comes from
  * the stored session, so there's no loading or offline state to show; sign-out has its own error.
@@ -76,9 +77,7 @@ export function ProfileScreen() {
             { opacity: pressed || signOut.isPending ? 0.7 : 1 },
           ]}
         >
-          <Text style={[typography.label, styles.rowLabel, { color: colors.textDanger }]}>
-            Sign out
-          </Text>
+          <Text style={[typography.label, styles.rowLabel, { color: colors.text }]}>Sign out</Text>
         </Pressable>
         {signOut.isError ? (
           <Text
@@ -89,6 +88,30 @@ export function ProfileScreen() {
             Couldn’t sign out. Check your connection and try again.
           </Text>
         ) : null}
+
+        {/* Separated from the everyday rows: the one destructive action (task 1.5). */}
+        <Pressable
+          testID="profile-delete-account"
+          accessibilityRole="link"
+          accessibilityLabel="Delete account"
+          onPress={() => router.push('/profile/delete-account')}
+          style={({ pressed }) => [
+            styles.row,
+            rowStyle,
+            { marginTop: spacing.xl, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[typography.label, styles.rowLabel, { color: colors.textDanger }]}>
+            Delete account
+          </Text>
+          <Text
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+            style={[typography.label, { color: colors.icon }]}
+          >
+            ›
+          </Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );

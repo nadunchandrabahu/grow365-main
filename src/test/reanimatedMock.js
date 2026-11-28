@@ -1,0 +1,42 @@
+// A small stand-in for react-native-reanimated in Jest (native-module boundary).
+//
+// Reanimated 4.7's own `react-native-reanimated/mock` throws under jest-expo 58 ("setCSSEventHandler
+// is not available in JSReanimated"), so this covers just what the app uses. Animated components
+// render as plain views with their end state; layout animations (FadeIn…) are chainable no-ops.
+// Add to it as the app uses more of the API.
+const { View, Text, ScrollView, Image } = require('react-native');
+
+function layoutAnimation() {
+  const chain = {};
+  for (const method of [
+    'duration',
+    'delay',
+    'springify',
+    'damping',
+    'stiffness',
+    'easing',
+    'reduceMotion',
+    'withCallback',
+  ]) {
+    chain[method] = () => chain;
+  }
+  return chain;
+}
+
+const Animated = {
+  View,
+  Text,
+  ScrollView,
+  Image,
+  createAnimatedComponent: (component) => component,
+};
+
+module.exports = {
+  __esModule: true,
+  default: Animated,
+  ...Animated,
+  FadeIn: layoutAnimation(),
+  FadeOut: layoutAnimation(),
+  LinearTransition: layoutAnimation(),
+  ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
+};

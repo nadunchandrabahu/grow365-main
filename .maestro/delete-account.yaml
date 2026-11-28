@@ -1,0 +1,96 @@
+# Task 1.5 (SPEC R10): Profile → Delete account → type DELETE → Welcome says the account was
+# deleted, and the account can no longer sign in. Uses a fresh account. Needs `npx supabase
+# start`, the Edge Function served locally (`npx supabase functions serve`, or the edge runtime
+# from `supabase start`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Delete account
+tags:
+  - auth
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow:
+    file: subflows/create-account.yaml
+    env:
+      NEW_PASSWORD: deletepass1
+
+# Home → Profile → Delete account.
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- takeScreenshot: screens/profile-with-delete-light
+- tapOn:
+    id: profile-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-screen
+    timeout: 15000
+- takeScreenshot: screens/delete-account-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/delete-account-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# The button stays disabled until DELETE is typed.
+- scrollUntilVisible:
+    element:
+      id: delete-account-submit
+- assertVisible:
+    id: delete-account-submit
+    enabled: false
+- tapOn:
+    id: delete-account-confirm
+- inputText: DELETE
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: delete-account-submit
+- assertVisible:
+    id: delete-account-submit
+    enabled: true
+- takeScreenshot: screens/delete-account-ready-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/delete-account-ready-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: delete-account-submit
+
+# Welcome confirms it.
+- extendedWaitUntil:
+    visible:
+      id: welcome-notice
+    timeout: 30000
+    label: Welcome shows the deletion notice
+- assertVisible: Your account has been deleted.
+- takeScreenshot: screens/welcome-deleted-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/welcome-deleted-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# The deleted account can't sign in any more.
+- tapOn:
+    id: welcome-sign-in
+- tapOn:
+    id: sign-in-email
+- inputText: ${output.newEmail}
+- tapOn:
+    id: sign-in-password
+- inputText: deletepass1
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible: .*match an account.*
+    timeout: 20000
+- takeScreenshot: screens/delete-account-sign-in-refused

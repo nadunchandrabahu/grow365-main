@@ -18,6 +18,61 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-28 · Task 1.5 Delete account · DONE (local stack + Android emulator) · Cloud deploy of `delete-account`: AWAITING human OK
+Plan approved by the human (2026-11-28): add `@supabase/server` and `zustand`; confirm with DELETE only (no password).
+Changed:
+- Edge Function `supabase/functions/delete-account/`:
+  - `handler.ts` (pure; caller and Auth admin call injected);
+  - `index.ts` (wires `npm:@supabase/server@1.9.2` `createSupabaseContext(req, { auth: 'user' })` and `supabaseAdmin.auth.admin.deleteUser`);
+  - POST only, no body read. The account comes only from the verified JWT. "Already deleted" (404 / `user_not_found`) counts as success. Errors are `METHOD_NOT_ALLOWED` 405, `NOT_AUTHENTICATED` 401 and `DELETE_FAILED` 500, with no server text.
+  - `supabase/config.toml` `[functions.delete-account] verify_jwt = true`; SPEC §6 lists the codes.
+- `supabase/tests/account_deletion.test.sql` (11 checks):
+  - every foreign key to `auth.users` in public/private cascades or sets null;
+  - after deleting a user, no row anywhere references them (catalog-driven, so future tables are covered);
+  - signed-in and anon roles can't delete from `auth.users`; other users are untouched.
+- App:
+  - `useDeleteAccount` (`functions.invoke('delete-account', { method: 'POST' })`, then set the Welcome notice, then `signOut({ scope: 'local' })`);
+  - `DeleteAccountScreen` (`/profile/delete-account`): what's deleted (all of R10), immediate and permanent, "Type DELETE to confirm" (trimmed, any case, auto-capitals, no autocorrect), **Delete my account** (danger, disabled until it matches), **Keep my account**;
+  - Profile: a separated red "Delete account" row. **Sign out is now neutral text** so red marks only the destructive action;
+  - Welcome: a one-off notice "Your account has been deleted." (`accessible` alert, polite live region), fading in with Reanimated `FadeIn` 250 ms + `ReduceMotion.System`. It clears when the person taps Create account or Sign in (not on mount: navigation can mount Welcome twice);
+  - `src/features/auth/store/accountNotice.ts` (zustand).
+- Design (with the `frontend-design` and `ui-ux-pro-max` skills): calm copy, specific action names (Delete my account / Keep my account; "has been deleted"), a plain unnumbered list, and red only on the final button. Motion: one moment (the notice).
+- Theme: new `danger` / `onDanger` tokens (light/cream: white on `#A12B2B`; dark: navy on `#FF8A80`) with a contrast rule in `themes.test.ts`; Button `variant="danger"`.
+- `deleteAccountErrorMessage` (`src/lib/errors.ts`): FunctionsFetchError → offline; FunctionsHttpError 401 (from the function or the gateway) → "Your session has ended. Sign in again, then delete your account from Profile."; anything else → "Your account wasn't deleted. Try again in a moment."
+- Jest: `src/test/reanimatedMock.js`.
+  - Reanimated 4.7's own `react-native-reanimated/mock` throws under jest-expo 58 ("setCSSEventHandler is not available in JSReanimated").
+  - `expo-router/testing-library` re-mocks Reanimated with that path and silently falls back to `{}`.
+  - So `jest.setup.js` maps both `react-native-reanimated` and `react-native-reanimated/mock` to the small boundary mock.
+- `test:functions` (package.json and SPEC §9) first type-checks `delete-account/index.ts` with `deno check --no-lock --node-modules-dir=none`, which doesn't rewrite `deno.lock`.
+- PLAN 4.1, 5.1, 6.1: R10 follow-ups (group ownership handover, avatar files, Apple token revoke) written into those tasks.
+- Deps: `zustand` ^5.1.0 (`npx expo install`); `@supabase/server` 1.9.2 (Deno `npm:` import, server only; types read from the unpacked tarball before use).
+Proof:
+- Tests first: pgTAP 11 checks pass as guards (the schema already cascades). Deno failed (module missing), then 13 passed. Jest: 3 suites failed (16 tests), then passed.
+- Live probe on the local stack through supabase-js:
+  - no session → 401 `NOT_AUTHENTICATED`; GET → 405;
+  - POST with a body naming another user → only the caller deleted (the other user and their profile remain);
+  - retry with the same token after deletion → 200;
+  - garbage token → gateway 401 `UNAUTHORIZED_INVALID_JWT_FORMAT`.
+- `npm run verify` → Jest **24 suites / 397 passed**, pgTAP **7 files / 96 passed**, Deno **13 passed** (including the entry type-check), typecheck/lint/format clean.
+- Mutation checks, all caught:
+  - pgTAP: a table with a non-cascading FK → "Failed test 1";
+  - app: user id in the body (1 failed), no sign-out (2), button enabled without DELETE (1), no notice (2), 401 treated as generic (2), notice never cleared (1).
+- `npm run e2e -- --include-tags auth` (emulator-5554, local stack, `supabase functions serve`) → **5/5** (Auth session, Change password, **Delete account 2m 1s**, Password reset, Sign up). Re-run after the Sign out colour change → 5/5 in 17m 11s.
+- Screenshots checked in `artifacts/screens/`:
+  - `profile-with-delete-light`: neutral Sign out, red Delete account apart.
+  - `delete-account-light` and `-dark`: heading, permanent warning, list, group note, field, disabled muted-red button, Keep my account.
+  - `delete-account-ready-light` and `-dark`: solid red with white text, or salmon with navy text.
+  - `welcome-deleted-light` and `-dark`: the notice above the buttons.
+  - `delete-account-sign-in-refused`: "That email and password don't match an account."
+Device check (human, after the human OKs the cloud deploy): Pixel on the cloud dev project: create a throwaway account → Profile → Delete account → type DELETE → Welcome shows the notice → that account can't sign in.   [ ] Android   [ ] iPhone (Apple account)
+Not verified / risks:
+- **Not deployed to the cloud dev project.** Until `supabase functions deploy delete-account` runs (needs the human's OK), deleting on the Pixel against cloud fails with "Your account wasn't deleted…".
+- R10 parts whose data doesn't exist yet (group handover, avatar files, Apple revoke) are follow-ups in 4.1, 5.1 and 6.1. The pgTAP guard can't see user-id columns without a foreign key (e.g. `groups.owner_id`).
+- After deletion, another signed-in device keeps a valid access token until it expires (≤ 1 h); its data is already gone, and its refresh fails.
+- If sign-out fails after a successful deletion (no network at that instant), this phone keeps a dead session until the next token refresh signs it out.
+- Google Play's web deletion-request page is task 6.4.
+Next: the human OKs the cloud deploy (then the Pixel check). Then 1.6 Legal and support pages (`[human]`: the ministry's text).
+
 ### 2026-11-28 · Task 1.4 Change password · DONE (Android emulator; no device check required by the task)
 Update (same day, after the human freed disk space; C: 88 GB free):
 - `npm run e2e` (emulator-5554, local stack, `LOCAL_SUPABASE_KEY=***` in the log) → **8/8 flows passed** in 13m 7s:

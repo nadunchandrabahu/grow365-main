@@ -1,4 +1,15 @@
-import { authErrorMessage, changePasswordErrorMessage, isNetworkError } from '@/lib/errors';
+import {
+  FunctionsFetchError,
+  FunctionsHttpError,
+  FunctionsRelayError,
+} from '@supabase/supabase-js';
+
+import {
+  authErrorMessage,
+  changePasswordErrorMessage,
+  deleteAccountErrorMessage,
+  isNetworkError,
+} from '@/lib/errors';
 
 function authError(name: string, extra: Record<string, unknown> = {}) {
   return Object.assign(new Error('raw server text with alice@test.local'), { name, ...extra });
@@ -139,5 +150,31 @@ describe('changePasswordErrorMessage', () => {
       OFFLINE,
     );
     expect(changePasswordErrorMessage(new Error('anything else'))).toBe(GENERIC);
+  });
+});
+
+describe('deleteAccountErrorMessage', () => {
+  // Shapes captured from the local delete-account function through supabase-js (task 1.5 probe).
+  const http = (status: number) =>
+    new FunctionsHttpError(new Response('{"error":{"code":"X","message":"x"}}', { status }));
+
+  it('says the server can’t be reached when the request never arrives', () => {
+    expect(
+      deleteAccountErrorMessage(new FunctionsFetchError(new TypeError('Network failed'))),
+    ).toBe(OFFLINE);
+  });
+
+  it('asks the person to sign in again when the session is no longer valid', () => {
+    expect(deleteAccountErrorMessage(http(401))).toBe(
+      'Your session has ended. Sign in again, then delete your account from Profile.',
+    );
+  });
+
+  it('says the account was not deleted for any other failure', () => {
+    const notDeleted = 'Your account wasn’t deleted. Try again in a moment.';
+    expect(deleteAccountErrorMessage(http(500))).toBe(notDeleted);
+    expect(deleteAccountErrorMessage(http(405))).toBe(notDeleted);
+    expect(deleteAccountErrorMessage(new FunctionsRelayError({}))).toBe(notDeleted);
+    expect(deleteAccountErrorMessage(new Error('anything'))).toBe(notDeleted);
   });
 });

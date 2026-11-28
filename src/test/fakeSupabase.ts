@@ -98,10 +98,19 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
 
   const rpc = jest.fn(async () => ({ data: 'ok', error: null }));
 
+  // Edge Functions. delete-account answers like the real one on success (task 1.5).
+  const functions = {
+    invoke: jest.fn(async (_name: string, _options?: { method?: string; body?: unknown }) => ({
+      data: { deleted: true } as unknown,
+      error: null as unknown,
+    })),
+  };
+
   return {
-    client: { auth, rpc } as unknown as AppSupabaseClient,
+    client: { auth, rpc, functions } as unknown as AppSupabaseClient,
     auth,
     rpc,
+    functions,
     emit,
     listenerCount: () => listeners.size,
   };

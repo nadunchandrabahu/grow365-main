@@ -108,9 +108,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: unit tests; Maestro flow; pgTAP isn't needed (Supabase Auth owns this).
   - Status (2026-11-28): `DONE`. 381 unit tests; Maestro 8/8 flows on the emulator, including `change-password.yaml`, which also checks that a second session is signed out.
 
-- [ ] **1.5 Delete account** `[plan-first]`
+- [x] **1.5 Delete account** `[plan-first]`
   - Acceptance: Profile → Delete account explains what will be deleted, asks for confirmation (type DELETE), and calls the Edge Function `delete-account`, which runs the effects in R10 and deletes the auth user. The user lands on the welcome screen with a confirmation message.
   - Proof: Deno tests (the caller can only delete themselves; group ownership is handed over; every owned row is gone; Storage objects removed); pgTAP checking no rows remain for a deleted test user; Maestro flow.
+  - Status (2026-11-28): `DONE` locally (Deno 9 new, pgTAP 11, Maestro `delete-account.yaml`). Group handover, avatar files and Apple revoke move to 4.1, 5.1 and 6.1, where that data is created. Cloud deploy of the function waits for the human's OK.
 
 - [ ] **1.6 Legal and support pages** `[human]`
   - Acceptance: Privacy Policy, Terms of Use (including zero tolerance for objectionable content and abusive users) and a support contact, hosted on grow365.net or a simple static site, linked from sign-up and Profile.
@@ -173,6 +174,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **4.1 Group tables, RPCs and moderation** `[plan-first]`
   - Acceptance: `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`; RPCs from SPEC §6; RLS from SPEC §5. Password hashes are bcrypt (`extensions.crypt` with `gen_salt('bf')`) and no client role can read them. Join rate limit per R5. A blocked-terms trigger rejects posts (R6). Realtime enabled on `group_posts`.
   - Proof: pgTAP running every row of SPEC §10.4, including password hash unreadable, wrong password, rate limit, non-member can't read posts, blocked author hidden, owner and moderator delete rights.
+  - Account deletion (R10, from 1.5): `groups.owner_id` has no cascading foreign key, so extend `delete-account` (before the auth user is deleted) to hand each owned group to its longest-standing member, or delete it if empty. Add Deno and pgTAP tests for the handover, and confirm `account_deletion.test.sql` still finds no rows left.
 
 - [ ] **4.2 Discover, join and create**
   - Acceptance: Groups tab with "My groups" and "Discover" segments; search; lock icon on password groups; password sheet; create-group form (name, description, optional password with confirmation); limits from R5.
@@ -195,6 +197,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **5.1 Profile and avatar**
   - Acceptance: avatar from the system photo picker, cropped square, resized to 512 px and compressed (≤ 1 MB), uploaded to `avatars/{user_id}/…`; edit display name; shows email, member since, timezone, current and longest streak.
   - Proof: pgTAP on Storage policies (users write only their own folder; size and type limits); RNTL tests; Maestro flow using a seeded image on the emulator.
+  - Account deletion (R10, from 1.5): extend `delete-account` to remove every object under `avatars/{user_id}/` before deleting the auth user. Deno test with a mocked Storage client; extend the Maestro flow to delete an account that has an avatar.
 
 - [ ] **5.2 Appearance**
   - Acceptance: theme picker (System, Light, Cream, Dark) applied instantly, remembered locally and in `profiles.theme`; the reader keeps the study's own styling.
@@ -217,6 +220,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **6.1 Sign in with Apple and Google** `[plan-first]` `[human]`
   - Acceptance: both ship in the same release (Apple guideline 4.8). Apple through `expo-apple-authentication` and `signInWithIdToken`; Google through the library Expo's Google auth guide recommends at the time (it currently lists `react-native-nitro-google-signin`, which supports Android Credential Manager). Apple tokens must be revoked when an account is deleted, so at first Apple sign-in an Edge Function exchanges Apple's authorization code for a refresh token and stores it server-side, and `delete-account` uses it to revoke.
   - Proof: unit tests; Deno tests for the revoke call (mocked); device check on both phones.
+  - Account deletion (R10, from 1.5): add the Apple revoke step to `delete-account` (its handler already has the slot), and hide or replace Change password for accounts without a password.
 
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.

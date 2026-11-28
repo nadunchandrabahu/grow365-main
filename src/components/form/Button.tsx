@@ -6,8 +6,11 @@ type Props = {
   label: string;
   testID: string;
   onPress: () => void;
-  /** `primary` filled, `secondary` outlined, `link` text only (announced as a link). */
-  variant?: 'primary' | 'secondary' | 'link';
+  /**
+   * `primary` filled, `secondary` outlined, `link` text only (announced as a link), `danger`
+   * filled red for the one irreversible action (Delete my account).
+   */
+  variant?: 'primary' | 'secondary' | 'link' | 'danger';
   busy?: boolean;
   disabled?: boolean;
   /** Read instead of `label`, e.g. to include a countdown. */
@@ -27,7 +30,13 @@ export function Button({
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const inactive = disabled || busy;
   const textColor =
-    variant === 'primary' ? colors.onPrimary : variant === 'link' ? colors.link : colors.text;
+    variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'danger'
+        ? colors.onDanger
+        : variant === 'link'
+          ? colors.link
+          : colors.text;
 
   return (
     <Pressable
@@ -47,6 +56,7 @@ export function Button({
           opacity: pressed ? 0.8 : disabled ? 0.55 : 1,
         },
         variant === 'primary' && { backgroundColor: colors.primary },
+        variant === 'danger' && { backgroundColor: colors.danger },
         variant === 'secondary' && {
           borderWidth: 1,
           borderColor: colors.outline,

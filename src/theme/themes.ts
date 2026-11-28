@@ -29,6 +29,9 @@ export type ThemeColors = {
   /** Brand orange fill: streak, highlights. Put `onAccent` text on it. */
   accent: string;
   onAccent: string;
+  /** Fill for the one destructive button (Delete my account). Put `onDanger` text on it. */
+  danger: string;
+  onDanger: string;
   icon: string;
   /** Meaningful orange-family icons, e.g. the streak leaf. */
   iconAccent: string;
@@ -56,6 +59,8 @@ const lightText = {
   onPrimary: palette.white,
   accent: palette.brandOrange,
   onAccent: palette.ink,
+  danger: palette.dangerLight,
+  onDanger: palette.white,
   icon: palette.brandBlue,
   iconAccent: palette.orangeText,
   outline: palette.outlineLight,
@@ -89,6 +94,8 @@ export const themes: Record<ThemeName, Theme> = {
       onPrimary: palette.navy900,
       accent: palette.brandOrange,
       onAccent: palette.navy900,
+      danger: palette.dangerDark,
+      onDanger: palette.navy900,
       icon: palette.cream,
       iconAccent: palette.brandOrange,
       outline: palette.outlineDark,

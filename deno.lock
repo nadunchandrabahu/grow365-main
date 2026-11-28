@@ -63,7 +63,8 @@
         "npm:react@19.3.0",
         "npm:supabase@^3.2.0",
         "npm:typescript@~6.0.3",
-        "npm:zod@^4.6.7"
+        "npm:zod@^4.6.7",
+        "npm:zustand@^5.1.0"
       ]
     }
   }
