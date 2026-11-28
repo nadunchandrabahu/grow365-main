@@ -18,6 +18,15 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.4 Home screen · Android: DONE · iOS: BLOCKED: Apple Developer account
+Human: ran the 7-step device check on the Pixel against the cloud dev project and reported "all checks pass":
+- greeting and real cover; swipe both ways and the dots;
+- pull to refresh; the offline note in airplane mode;
+- cover → reader placeholder → Back;
+- Remove animations on; the largest font size.
+Ticked 2.4 in PLAN. The iPhone check comes when the Apple account arrives (Android sign-off is enough for the Phase 2 gate, as decided 2026-11-22).
+Next: 2.5 Reader screen.
+
 ### 2026-11-29 · Task 2.4 Home screen · Android: AWAITING DEVICE CHECK (Pixel, cloud dev) · iOS: BLOCKED: Apple Developer account
 Changed:
 - `react-native-pager-view` 9.0.7 (in SPEC's stack). New native dev builds for the Pixel (arm64) and the emulator (x86_64); `expo run:android -d <device>` builds only that device's ABI.

@@ -139,11 +139,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: create the Form and Sheet in the ministry's Google account, paste the script, add the Script Properties, and authorise the trigger.
   - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. Human setup and test **DONE (2026-11-29)**: three studies synced OK, and the bad link showed the plain ERROR. **Dev note (2026-11-29): the Form, Sheet and script are in the developer's own Google account for now. Migrate to the ministry account before release (DECISIONS D14, task 6.5).**
 
-- [ ] **2.4 Home screen**
+- [x] **2.4 Home screen**
   - Acceptance: a streak chip in the header and a three-page horizontal pager (Yesterday, Today, Tomorrow) that opens on Today, one page visible at a time. Each page shows the study name at the top and one large cover image (expo-image with placeholder), plus the day label and date. Tapping opens the reader. Missing-study, loading, offline (cached data) and error states. Pull to refresh. Page dots with accessible labels.
   - Proof: RNTL tests (three pages, initial page is Today, missing study state, labels); Maestro flow swiping both ways with screenshots in light and dark.
   - Human: device check on both phones (swipe feel, image quality, text sizes).
-  - Status (2026-11-29): built and proven on the emulator (464 unit tests, 15/15 mutants, full Maestro suite). Android `AWAITING DEVICE CHECK` on the Pixel (PROGRESS checklist); iOS `BLOCKED: Apple Developer account`. The streak chip arrives with 2.6, which builds `get_my_streak`.
+  - Status (2026-11-29): built and proven on the emulator (464 unit tests, 15/15 mutants, full Maestro suite). Android `DONE`: the human ran the 7-step Pixel check on the cloud dev project and all passed (2026-11-29). iOS `BLOCKED: Apple Developer account`. The streak chip arrives with 2.6, which builds `get_my_streak`.
 
 - [ ] **2.5 Reader screen**
   - Acceptance: built from the mode chosen in spike 0.7. Native header (back, title, bookmark toggle, journal button) and a hardened WebView per `.claude/rules/reader.md`. Loading, error and offline states with retry. Foreground-time tracking with AppState, reported through `record_study_view` (R3).
