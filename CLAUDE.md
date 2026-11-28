@@ -44,6 +44,7 @@ Paths are in backticks so they are not auto-imported. Open them when you need th
    - Database: a pgTAP test for every policy and function, including negative cases (another user, anon, non-member). `npm run test:db` passes.
    - Edge Functions: Deno tests for validation and auth failures.
    - UI: a Maestro flow reaches the screen and saves screenshots to `artifacts/screens/`. Open the PNGs and check them in light and dark themes before saying the UI is right.
+   - Which Maestro flows to run (decided by the human, 2026-11-29): normally only the flows tagged for the feature you changed (`npm run e2e -- --include-tags <tag>`) plus `npm run e2e:smoke` (Launch, Auth session, Health). Run the **full** `npm run e2e` when you change `.maestro/subflows/`, auth or session code, route guards or app-wide navigation, and always at a phase gate. Give every new flow a feature tag.
    - Anything that needs a real phone (iPhone, push, WebView feel, photo picker): write a short numbered device checklist in `docs/PROGRESS.md` and ask the human. The task stays `AWAITING DEVICE CHECK` until they confirm.
 5. Log evidence in `docs/PROGRESS.md`: what changed, commands with pass/fail counts, screenshot paths, device results, follow-ups.
 6. Only when every proof has passed, including any device check, tick the task in `docs/PLAN.md` and make a local commit (`feat(scope): …`). Never push.

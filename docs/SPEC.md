@@ -223,6 +223,7 @@ Design process: UI is designed with the `frontend-design` and `ui-ux-pro-max` sk
   "test:db": "supabase test db",
   "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts supabase/functions/ingest-study/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
   "e2e": "node scripts/e2e.js",
+  "e2e:smoke": "node scripts/e2e.js --include-tags smoke",
   "check:links": "node scripts/check-links.js",
   "verify:fast": "npm run typecheck && npm run lint && npm run test",
   "verify": "npm run verify:fast && npm run test:db && npm run test:functions",

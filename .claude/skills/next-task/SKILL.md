@@ -19,6 +19,7 @@ Run this loop for exactly one task (the one the user named, or the first unticke
 6. **Prove it** with everything listed under the task's Proof, plus the minimums in `CLAUDE.md`:
    - `npm run verify:fast` (and `npm run verify` when the database or functions changed).
    - UI: run the Maestro flow, then open each screenshot in `artifacts/screens/` and check it (right screen, real content, no errors, light and dark).
+   - Run only the feature's tagged flows plus `npm run e2e:smoke`. Run the full `npm run e2e` only when the task changes shared subflows, auth or session code, route guards or app-wide navigation (CLAUDE.md).
    - If a real phone is needed, write a numbered device checklist for the human.
 7. **Log** a new entry at the top of `docs/PROGRESS.md` using the template: changes, commands with pass/fail counts, screenshots checked, device checklist, anything not verified.
 8. **Close**:
