@@ -11,6 +11,11 @@ A task is ticked `[x]` only after its proof is logged. Status words used in PROG
 
 Rule numbers (R1–R12) refer to `docs/SPEC.md`.
 
+UI tasks (2.4, 2.5, 2.6, 3.2, 3.3, 4.2, 4.3, 5.1–5.3, and any screen in other tasks):
+- design with the `frontend-design` and `ui-ux-pro-max` skills, inside the brand rules (SPEC §8);
+- add smooth, subtle motion where it helps (SPEC §8 Motion, `.claude/rules/app-code.md`);
+- put motion feel on the device checklist.
+
 ---
 
 ## Phase 0: Foundations and de-risking

@@ -90,6 +90,7 @@ Ask the human before
 ## Code conventions
 - Feature folders: `src/features/<feature>/{components,hooks,api,__tests__}`. Route files in `src/app/` stay thin.
 - Every interactive element has a `testID` and an accessibility label. Every screen handles loading, empty, error and offline states.
+- Designing or building UI: first load the `frontend-design` and `ui-ux-pro-max` skills (plus `expo:expo-animation` for motion). Use their design thinking, but build with StyleSheet and `src/theme/` tokens; brand colours, Lexend and contrast rules win. Smooth, subtle motion where it helps (SPEC §8 Motion); never overdone; respect Reduce Motion.
 - Server state lives in TanStack Query hooks under `src/features/*/api`, with one query-key factory per feature.
 - Generated database types live in `src/types/database.types.ts`. Regenerate them after every migration.
 

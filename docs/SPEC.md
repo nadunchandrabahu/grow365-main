@@ -194,6 +194,16 @@ Icons and splash:
 - "G365 png.png" (transparent badge with tagline) suits the welcome screen and About.
 - Streak icon idea: a leaf or growing tree in brand orange rather than a flame, to fit "Growing Deep Roots".
 
+Motion (added 2026-11-28 at the human's request): fluid and calm, never showy. Animate where it helps people follow what changed:
+- the Home pager and its page dots;
+- press feedback on cards and buttons;
+- the streak growing (R4, task 2.6);
+- items appearing and leaving in the journal and group feeds;
+- sheets, success states and empty-to-content changes.
+Don't animate the study reader's content, anything that delays input or data, or decorative loops. Short durations (about 150–300 ms) and springs for anything gesture-driven. Respect the system Reduce Motion setting: fall back to an instant change or a simple fade. The how-to is in `.claude/rules/app-code.md`.
+
+Design process: UI is designed with the `frontend-design` and `ui-ux-pro-max` skills (Claude Code plugins installed 2026-11-28) within this brand: these tokens, Lexend and the contrast rules above always win over a skill's suggested palette or font.
+
 ## 9. npm scripts contract
 ```json
 {

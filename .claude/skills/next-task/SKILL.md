@@ -15,6 +15,7 @@ Run this loop for exactly one task (the one the user named, or the first unticke
 3. **Check what the human must do first** (accounts, keys, devices). If something blocks the task, say exactly what's needed and stop.
 4. **Tests first**: write or extend the tests that prove the acceptance criteria and run them to see them fail for the right reason.
 5. **Build** in small steps. Install packages only with `npx expo install`. After a migration, run `npm run gen:types`.
+   - UI work: before designing, load the `frontend-design` and `ui-ux-pro-max` skills; before animating, load `expo:expo-animation`. Follow the design process and motion rules in `.claude/rules/app-code.md` (brand tokens win; subtle motion; Reduce Motion respected).
 6. **Prove it** with everything listed under the task's Proof, plus the minimums in `CLAUDE.md`:
    - `npm run verify:fast` (and `npm run verify` when the database or functions changed).
    - UI: run the Maestro flow, then open each screenshot in `artifacts/screens/` and check it (right screen, real content, no errors, light and dark).
