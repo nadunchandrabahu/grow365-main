@@ -133,11 +133,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: Deno tests with saved HTML fixtures of the sample page (both `name=` and `property=` meta forms), bad signatures, replayed timestamps, bad URLs, duplicate dates and missing images.
   - Status (2026-11-29): `DONE` locally (Deno 45 new, pgTAP storage 8, live probe). The cloud deploy and `INGEST_HMAC_SECRET` need the human's OK; 2.3 needs both.
 
-- [ ] **2.3 Google Form, Sheet and Apps Script** `[human]`
+- [x] **2.3 Google Form, Sheet and Apps Script** `[human]`
   - Acceptance: the Form fields from R11; the response Sheet gains `Status` (Published/Unpublished), `Sync status`, `Synced at` and `Error` columns; `apps-script/Code.gs` has an installable on-form-submit trigger and a "Grow365" menu (Sync selected rows, Sync all rows, Check links); the endpoint and secret live in Script Properties. Code is kept in the repo (optionally pushed with `clasp`).
   - Proof: three sample rows (yesterday, today, tomorrow) synced to the dev project with their status written back; a bad URL row shows a readable error in the Sheet.
   - Human: create the Form and Sheet in the ministry's Google account, paste the script, add the Script Properties, and authorise the trigger.
-  - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. `AWAITING human`: Google setup and the four test answers. **Dev note (2026-11-29): the Form, Sheet and script are in the developer's own Google account for now. Migrate to the ministry account before release (DECISIONS D14, task 6.5).**
+  - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. Human setup and test **DONE (2026-11-29)**: three studies synced OK, and the bad link showed the plain ERROR. **Dev note (2026-11-29): the Form, Sheet and script are in the developer's own Google account for now. Migrate to the ministry account before release (DECISIONS D14, task 6.5).**
 
 - [ ] **2.4 Home screen**
   - Acceptance: a streak chip in the header and a three-page horizontal pager (Yesterday, Today, Tomorrow) that opens on Today, one page visible at a time. Each page shows the study name at the top and one large cover image (expo-image with placeholder), plus the day label and date. Tapping opens the reader. Missing-study, loading, offline (cached data) and error states. Pull to refresh. Page dots with accessible labels.

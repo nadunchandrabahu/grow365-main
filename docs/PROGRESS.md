@@ -18,6 +18,22 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.3 Google Form, Sheet and Apps Script · DONE (developer's Google account, cloud dev project)
+Human:
+- set up the Form, Sheet and script in their own Google account (DECISIONS D14: migrate before release);
+- hit "The Sheet has no "Adobe Express link" column", fixed by `e2d0163` (forgiving title match);
+- pasted the updated `Code.gs`, synced the four test rows, and reported "synced, as expected": OK on yesterday, today and tomorrow, and ERROR with the plain bad-link message on the fourth.
+Checked from the PC without using the secret:
+- `supabase logs --service function-edge`: `ingest-study` POSTs from the Sheet returned 200 (the upserts and the cover upload and finalise calls). 422s came from the bad-link row and earlier attempts before the column fix.
+- Public cover URLs answer 200:
+  - `study-covers/2026-11-28.png` (1,228,052 bytes);
+  - `2026-11-29.png` (2,945,139);
+  - `2026-11-30.png` (2,076,676).
+  - `finalise_cover` only sets a cover for an existing study, so the three studies exist.
+Not verified: reading the study rows themselves (RPC-only, needs a signed-in user). The Home screen (2.4) will show them on the Pixel.
+Note for the content team: these covers are 1.2–2.9 MB PNGs. About 1 MB JPEGs would save readers' mobile data (SPEC R11 recommends under 1 MB).
+Responder link: `apps-script/README.md` and memory.
+
 ### 2026-11-29 · Cover limit raised to 5 MB · DONE (local and cloud dev)
 The human asked for cover images up to 5 MB.
 - New migration `20261128200218_study_covers_5mb.sql` (bucket `file_size_limit` 5242880). The original bucket migration was already applied on cloud, so it wasn't edited.
