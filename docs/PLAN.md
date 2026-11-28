@@ -145,10 +145,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: device check on both phones (swipe feel, image quality, text sizes).
   - Status (2026-11-29): built and proven on the emulator (464 unit tests, 15/15 mutants, full Maestro suite). Android `DONE`: the human ran the 7-step Pixel check on the cloud dev project and all passed (2026-11-29). iOS `BLOCKED: Apple Developer account`. The streak chip arrives with 2.6, which builds `get_my_streak`.
 
-- [ ] **2.5 Reader screen**
+- [x] **2.5 Reader screen**
   - Acceptance: built from the mode chosen in spike 0.7. Native header (back, title, bookmark toggle, journal button) and a hardened WebView per `.claude/rules/reader.md`. Loading, error and offline states with retry. Foreground-time tracking with AppState, reported through `record_study_view` (R3).
   - Proof: unit tests for the navigation allowlist and the message parser; pgTAP for `record_study_view` (inaccessible study rejected, seconds capped, completion threshold); Maestro flow open → wait → back.
   - From 2.1: `record_study_view` and its pgTAP already exist. Add `get_study(p_study_id)` as an allowlisted RPC (rejecting inaccessible studies) for the reader.
+  - Status (2026-11-29): Android `DONE`. The proof passed: 210 pgTAP, 532 unit tests, 21/21 mutants, the Reader, Home and smoke flows, and 82 s recorded as completed. The human's Pixel check passed on the cloud dev project. iOS `BLOCKED: Apple Developer account`.
   - Header buttons (decided 2026-11-29 while building 2.5): the bookmark toggle comes with 3.3 and the journal button with 3.2, when the tables behind them exist. No buttons that do nothing in the meantime.
   - Human: device check on both phones.
 

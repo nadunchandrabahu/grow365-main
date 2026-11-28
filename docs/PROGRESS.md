@@ -18,6 +18,18 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.5 Reader screen · Android: DONE · iOS: BLOCKED: Apple Developer account
+- With memory freed: `npm run e2e -- --include-tags home,smoke` → **4/4 passed** (Auth session, Health, Home, Launch; 3m 44s). The earlier Home failure was start-up under memory pressure.
+- Human: ran the 6-step Pixel check against the cloud dev project and reported "works as intended". The steps were: cover then page; scrolling; external link; offline and Try again; read then Back; Remove animations.
+- Ticked 2.5 in PLAN. The iPhone check comes when the Apple account arrives.
+- Next: 2.6 Streak. The human asked not to start it yet.
+
+### 2026-11-29 · Cloud deploy for 2.5 · DONE (cloud dev)
+Human: "restart and deploy".
+- `db push --linked --dry-run` listed only `20261128220607_get_study.sql`, no seeds. Then `db push --remote --yes` applied it to Grow365-data.
+- Check with the publishable key only: an anonymous `rpc/get_study` → 401 `42501`. The function exists (not `PGRST202`) and anon is refused.
+- Memory: freed about 6.4 GB of commit first (see memory note). Restarted the emulator (`-memory 2560`), local Metro on 8082 and the cloud Metro on 8081 (Pixel via `adb reverse`). The local functions server stays off (not needed for these flows).
+
 ### 2026-11-29 · Task 2.5 Reader screen · IN PROGRESS: Home + smoke flows to rerun, then the Pixel device check
 Changed:
 - Migration `20261128220607_get_study.sql`: `private.get_study(p_user, p_study, p_now)` (allowlisted, `assert_caller`, `STUDY_NOT_ACCESSIBLE` via `can_access_study`) and the `public.get_study(p_study_id)` SECURITY INVOKER wrapper. It returns the study plus `app_config.reader_mode`. Types regenerated. SPEC §6 and §7 updated.
