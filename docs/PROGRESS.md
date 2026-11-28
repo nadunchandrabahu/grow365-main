@@ -18,6 +18,17 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Cover limit raised to 5 MB · DONE (local and cloud dev)
+The human asked for cover images up to 5 MB.
+- New migration `20261128200218_study_covers_5mb.sql` (bucket `file_size_limit` 5242880). The original bucket migration was already applied on cloud, so it wasn't edited.
+- `ingest-study` `MAX_COVER_BYTES` and the "over 5 MB" warning; `apps-script/Code.gs` limit and message; README, SPEC R11 and `.claude/rules/apps-script.md`.
+- Tests first: the storage test (5 MB), the Deno handler (a 5 MB `og:image` is copied; 5 MB + 1 gives `COVER_TOO_LARGE`) and the Apps Script limit all failed before the change and pass after.
+- `npm run verify` → Jest **27 / 420**, pgTAP **194**, Deno **62**, format clean. Commit `ad8ac2f`.
+- Cloud (human: "deploy"): `db push --remote` applied only `20261128200218_study_covers_5mb.sql`; `functions deploy ingest-study` deployed.
+  - A post-deploy smoke test was declined by the session's permission check (it reads `secrets/ingest-study.env`). The deploy output itself reported success; the human's Sheet sync is the real check.
+- Also fixed earlier today, commit `e2d0163`: the Apps Script matches column titles ignoring case and spacing, and its error lists the titles it found. This came from the human's run: "The Sheet has no "Adobe Express link" column".
+- Human: paste the updated `Code.gs`, then Sync selected rows on the four test rows.
+
 ### 2026-11-29 · Cloud deploy for 2.1/2.2 · DONE · Task 2.3 Google Form, Sheet and Apps Script · Script DONE · AWAITING human (Google setup and test rows)
 Human OK (2026-11-29, "deploy both").
 Cloud dev project:
