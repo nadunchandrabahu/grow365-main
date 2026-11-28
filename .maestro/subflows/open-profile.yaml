@@ -1,0 +1,15 @@
+# From Home, opens Profile (task 2.4 moved the theme picker and the developer tools there).
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000

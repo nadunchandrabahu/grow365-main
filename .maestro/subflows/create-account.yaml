@@ -67,6 +67,6 @@ env:
     id: verify-submit
 - extendedWaitUntil:
     visible:
-      id: home-placeholder
+      id: home-screen
     timeout: 30000
     label: Signed in after verifying the code

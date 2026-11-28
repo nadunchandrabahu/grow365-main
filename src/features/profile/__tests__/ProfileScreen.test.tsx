@@ -97,6 +97,29 @@ describe('profile', () => {
     expect(screen.getByTestId('profile-screen')).toBeOnTheScreen();
   });
 
+  // Moved from the placeholder home in task 2.4 (Appearance is refined in 5.2).
+  it('offers the four theme options under Appearance', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    expect(await screen.findByRole('header', { name: 'Appearance' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Theme').props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
+  });
+
+  it('shows the developer tools outside production: server check and reader spike', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    expect(await screen.findByText('Connected to the local server')).toBeOnTheScreen();
+    expect(fake.rpc).toHaveBeenCalledWith('health');
+    expect(screen.getByRole('link', { name: 'Open the reader spike' })).toBeOnTheScreen();
+  });
+
+  it('hides the developer tools in production', async () => {
+    if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue({ ...VALID_ENV.env, appEnv: 'prod' });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    expect(await screen.findByTestId('profile-screen')).toBeOnTheScreen();
+    expect(screen.queryByTestId('profile-spike-reader-link')).toBeNull();
+    expect(screen.queryByTestId('server-status')).toBeNull();
+  });
+
   it('is only for signed-in people', async () => {
     fake = createFakeSupabase(null);
     jest.mocked(getSupabase).mockReturnValue(fake.client);

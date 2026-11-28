@@ -18,7 +18,7 @@ env:
 - assertVisible:
     id: welcome-screen
 - assertNotVisible:
-    id: home-placeholder
+    id: home-screen
 - takeScreenshot: screens/auth-session-welcome
 
 # Empty form: asks for both fields without calling the server.
@@ -62,7 +62,7 @@ env:
 - runFlow: subflows/start-app.yaml
 - extendedWaitUntil:
     visible:
-      id: home-placeholder
+      id: home-screen
     timeout: 30000
     label: Session restored after restart
 - assertNotVisible:
@@ -78,7 +78,7 @@ env:
     timeout: 30000
     label: Still signed out after restart
 - assertNotVisible:
-    id: home-placeholder
+    id: home-screen
 
 # The welcome screen in dark mode.
 - setDarkMode: enabled

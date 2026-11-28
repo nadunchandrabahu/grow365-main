@@ -3,6 +3,7 @@ import HomeScreen from '@/app/(app)/index';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
 import ProfileRoute from '@/app/(app)/profile/index';
+import StudyRoute from '@/app/(app)/study/[id]';
 import AuthLayout from '@/app/(auth)/_layout';
 import ForgotPasswordRoute from '@/app/(auth)/forgot-password';
 import ResetPasswordRoute from '@/app/(auth)/reset-password';
@@ -21,6 +22,7 @@ export const APP_ROUTES = {
   '(app)/profile/index': ProfileRoute,
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
+  '(app)/study/[id]': StudyRoute,
   '(auth)/_layout': AuthLayout,
   '(auth)/welcome': WelcomeRoute,
   '(auth)/sign-in': SignInRoute,

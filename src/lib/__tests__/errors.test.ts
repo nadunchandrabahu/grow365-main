@@ -9,6 +9,7 @@ import {
   changePasswordErrorMessage,
   deleteAccountErrorMessage,
   isNetworkError,
+  isOfflineError,
 } from '@/lib/errors';
 
 function authError(name: string, extra: Record<string, unknown> = {}) {
@@ -176,5 +177,20 @@ describe('deleteAccountErrorMessage', () => {
     expect(deleteAccountErrorMessage(http(405))).toBe(notDeleted);
     expect(deleteAccountErrorMessage(new FunctionsRelayError({}))).toBe(notDeleted);
     expect(deleteAccountErrorMessage(new Error('anything'))).toBe(notDeleted);
+  });
+});
+
+describe('isOfflineError (database calls)', () => {
+  // supabase-js turns a failed fetch into a PostgrestError with the fetch message and no code.
+  it.each([
+    [{ message: 'TypeError: Network request failed', details: '', hint: '', code: '' }, true],
+    [{ message: 'TypeError: Failed to fetch', code: '' }, true],
+    [{ message: 'FetchError: fetch failed', code: '' }, true],
+    [{ message: 'permission denied for table studies', code: '42501' }, false],
+    [{ message: 'Network request failed', code: 'PGRST301' }, false],
+    [new Error('boom'), false],
+    [null, false],
+  ])('%j → %s', (error, expected) => {
+    expect(isOfflineError(error)).toBe(expected);
   });
 });

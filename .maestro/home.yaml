@@ -1,0 +1,72 @@
+# Task 2.4: Home shows Yesterday / Today / Tomorrow, opens on Today, swipes both ways, and a study
+# opens the reader route. Signs in as the local seed user alice (UTC); the local seed has a study
+# for every day from today − 10 to today + 3, without covers (placeholders show).
+appId: ${APP_ID}
+name: Home
+tags:
+  - home
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-card-0
+    timeout: 30000
+    label: Today's study is showing
+- assertVisible:
+    text: 'Good (morning|afternoon|evening), Alice'
+- assertVisible:
+    id: home-dot-0
+    selected: true
+- takeScreenshot: screens/home-today-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/home-today-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Swipe left → Tomorrow.
+- swipe:
+    direction: LEFT
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-1
+    selected: true
+- assertVisible: Tomorrow
+- takeScreenshot: screens/home-tomorrow-light
+
+# Swipe right twice → Yesterday.
+- swipe:
+    direction: RIGHT
+- waitForAnimationToEnd
+- swipe:
+    direction: RIGHT
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot--1
+    selected: true
+- assertVisible: Yesterday
+- takeScreenshot: screens/home-yesterday-light
+
+# Tap the Today dot, then open today's study.
+- tapOn:
+    id: home-dot-0
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-0
+    selected: true
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000

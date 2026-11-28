@@ -5,6 +5,7 @@ appId: ${APP_ID}
 name: Sign up
 tags:
   - auth
+  - sign-up
   - backend
 env:
   APP_ID: net.grow365.app.dev
@@ -46,13 +47,18 @@ env:
     file: subflows/create-account.yaml
     env:
       SCREENSHOT_PREFIX: auth-
-- assertVisible: Connected to the local server
+# Home greets the new person by the name they signed up with (task 2.4).
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+- assertVisible: 'Good (morning|afternoon|evening), E2E Person'
 - takeScreenshot: screens/auth-sign-up-home
 
 # The new account survives a restart.
 - runFlow: subflows/start-app.yaml
 - extendedWaitUntil:
     visible:
-      id: home-placeholder
+      id: home-screen
     timeout: 30000
 - runFlow: subflows/sign-out.yaml

@@ -17,7 +17,8 @@ export function fakeSession(email = 'alice@test.local'): Session {
       aud: 'authenticated',
       email,
       app_metadata: {},
-      user_metadata: {},
+      // Set at sign-up (task 1.3); Home greets with it (task 2.4).
+      user_metadata: { display_name: 'Alice' },
       created_at: '2026-11-01T00:00:00Z',
     },
   };
@@ -96,7 +97,27 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     }),
   };
 
-  const rpc = jest.fn(async () => ({ data: 'ok', error: null }));
+  // RPCs answer by name; tests replace entries in `rpcResults` or use mockResolvedValueOnce.
+  const rpcResults: Record<string, { data: unknown; error: unknown }> = {
+    health: { data: 'ok', error: null },
+    home_studies: { data: [], error: null },
+  };
+  const rpc = jest.fn(
+    async (name: string, _args?: Record<string, unknown>) =>
+      rpcResults[name] ?? {
+        data: null,
+        error: { message: `no fake for rpc ${name}`, code: 'PGRST202' },
+      },
+  );
+
+  // Public Storage URLs, as supabase-js builds them (no network).
+  const storage = {
+    from: (bucket: string) => ({
+      getPublicUrl: (path: string) => ({
+        data: { publicUrl: `https://storage.test/object/public/${bucket}/${path}` },
+      }),
+    }),
+  };
 
   // Edge Functions. delete-account answers like the real one on success (task 1.5).
   const functions = {
@@ -107,9 +128,10 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
   };
 
   return {
-    client: { auth, rpc, functions } as unknown as AppSupabaseClient,
+    client: { auth, rpc, functions, storage } as unknown as AppSupabaseClient,
     auth,
     rpc,
+    rpcResults,
     functions,
     emit,
     listenerCount: () => listeners.size,

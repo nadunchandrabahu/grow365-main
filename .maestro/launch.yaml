@@ -8,6 +8,6 @@ env:
 ---
 - runFlow: subflows/start-app.yaml
 - assertVisible:
-    text: Grow365
+    text: 'Grow365|Good (morning|afternoon|evening).*'
 # Relative to the run's output folder; `npm run e2e` sets it to artifacts/.
 - takeScreenshot: screens/launch

@@ -7,7 +7,7 @@ env:
 - runFlow:
     when:
       visible:
-        id: home-placeholder
+        id: home-screen
     commands:
       - scrollUntilVisible:
           element:

@@ -20,7 +20,8 @@ env:
 - stopApp
 - openLink: ${APP_SCHEME + '://?__expo_url=' + encodeURIComponent(METRO_URL) + '&__expo_disable_onboarding=1&__expo_disable_fab=1'}
 - extendedWaitUntil:
+    # Welcome says "Grow365"; Home (task 2.4) greets the signed-in person instead.
     visible:
-      text: Grow365
+      text: 'Grow365|Good (morning|afternoon|evening).*'
     timeout: ${START_TIMEOUT_MS}
     label: Wait for the root screen

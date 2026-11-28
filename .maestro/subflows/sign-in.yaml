@@ -32,6 +32,6 @@ env:
           id: sign-in-submit
 - extendedWaitUntil:
     visible:
-      id: home-placeholder
+      id: home-screen
     timeout: 30000
     label: Wait for home after sign-in

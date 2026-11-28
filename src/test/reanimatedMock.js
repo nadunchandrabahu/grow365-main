@@ -39,4 +39,8 @@ module.exports = {
   FadeOut: layoutAnimation(),
   LinearTransition: layoutAnimation(),
   ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
+  // CSS-transition helpers (task 2.4): values are irrelevant in tests.
+  cubicBezier: () => 'cubic-bezier',
+  Easing: { bezier: () => (t) => t, linear: (t) => t },
+  useReducedMotion: () => false,
 };

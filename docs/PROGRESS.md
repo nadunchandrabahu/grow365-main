@@ -18,6 +18,47 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.4 Home screen · Android: AWAITING DEVICE CHECK (Pixel, cloud dev) · iOS: BLOCKED: Apple Developer account
+Changed:
+- `react-native-pager-view` 9.0.7 (in SPEC's stack). New native dev builds for the Pixel (arm64) and the emulator (x86_64); `expo run:android -d <device>` builds only that device's ABI.
+- `src/lib/dates.ts`: `now`, `localDate`, `addDays`, `formatStudyDate`, `relativeDayLabel`, `greetingFor`. Tests cover UTC+14, UTC−10 and a DST change.
+- `features/home`:
+  - `homeStudies.ts`: `toHomePages` (always three pages; "today" from the server's rows, else the phone), `useHomePages`, `shouldRetryHome` (no retry while offline);
+  - `HomeScreen` (greeting with the person's name, Profile avatar, pull to refresh, skeleton, error and offline states, a notice when showing earlier data, content fade-in);
+  - `StudyPager` (native pager opening on Today, tappable page dots with accessible labels and a 180 ms CSS transition);
+  - `StudyPage` (day label, date, title, scripture, cover card with expo-image or a branded placeholder, press scale, "missing study" text).
+- `errors.ts` `isOfflineError`. `study/[id]` is a placeholder reader until 2.5.
+- The theme picker and developer tools (server check, spike link) moved from Home to Profile.
+- Streak chip: deferred to 2.6 (that task builds `get_my_streak`).
+- Maestro:
+  - new `home.yaml` (swipes both ways, light and dark);
+  - `subflows/open-profile.yaml`;
+  - every flow uses `home-screen`;
+  - themes, health and spike flows go through Profile;
+  - Sign up now checks Home greets the new person by name, and has its own `sign-up` tag;
+  - the spike's Back returns to Profile.
+Proof:
+- `npm run verify:fast` → 30 suites, **464 passed**, 0 failed (typecheck and lint clean).
+- Mutation check (scratchpad `mut/mutate24.js`, 15 mutants on `homeStudies.ts`, `HomeScreen.tsx`, `StudyPager.tsx` and `dates.ts`): **15/15 killed**.
+  - The first run caught 14/15. The offline-retry rule survived, so it became `shouldRetryHome` with its own tests.
+- Full `npm run e2e` (full suite: the task changed shared subflows and app-wide navigation) → **9/11 passed**.
+  - Sign up and Reader spike failed on stale assertions in the flows: the server check, and returning to Home from the spike.
+  - With the flows fixed, `npm run e2e -- --include-tags sign-up,spike` → **2/2 passed**.
+- Screenshots checked:
+  - `home-today-light` / `-dark`, `home-yesterday-light`, `home-tomorrow-light`: right day, date, title and cover or placeholder; dots show the current page; readable in both themes.
+  - `auth-sign-up-home`: "Good morning, E2E Person" on Today.
+  - `profile-theme-cream` / `-dark`: Appearance and Developer sections, readable in both.
+Device check (human, Pixel against the cloud dev project):
+1. Open the app → Home greets you and opens on Today with the real cover   [ ] Android
+2. Swipe left and right → Yesterday and Tomorrow, smooth, the dots follow; tap a dot → it moves there   [ ] Android
+3. Pull down → refreshes without a jump   [ ] Android
+4. Airplane mode, pull down → "You're offline. Showing the studies loaded earlier." and the studies stay   [ ] Android
+5. Tap the cover → the reader placeholder opens; Back returns to Home   [ ] Android
+6. With Remove animations on (Settings → Accessibility) → no scaling or fading, still works   [ ] Android
+7. Largest font size → nothing cut off on Home   [ ] Android
+Not verified: motion feel and real cover image quality (device only); iPhone (Apple account).
+Next: the human's Pixel check, then tick 2.4. After that, 2.5 Reader screen.
+
 ### 2026-11-29 · Task 2.3 Google Form, Sheet and Apps Script · DONE (developer's Google account, cloud dev project)
 Human:
 - set up the Form, Sheet and script in their own Google account (DECISIONS D14: migrate before release);

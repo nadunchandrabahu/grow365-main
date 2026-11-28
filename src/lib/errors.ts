@@ -119,3 +119,19 @@ export function deleteAccountErrorMessage(error: unknown): string {
   }
   return DELETE_NOT_DONE;
 }
+
+/**
+ * True when a database call (supabase-js .rpc / .from) never reached the server: supabase-js
+ * reports a failed fetch as a PostgrestError whose message is the fetch error and whose code is
+ * empty (task 2.4). Server errors always carry a code.
+ */
+export function isOfflineError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const code = field(error, 'code');
+  const message = field(error, 'message');
+  return (
+    (code === '' || code === undefined) &&
+    typeof message === 'string' &&
+    /network request failed|failed to fetch|fetch failed/i.test(message)
+  );
+}

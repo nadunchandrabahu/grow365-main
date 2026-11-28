@@ -10,8 +10,13 @@ env:
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
 - runFlow: subflows/sign-in.yaml
+# The spike link lives in Profile → Developer since task 2.4.
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-spike-reader-link
 - tapOn:
-    id: home-spike-reader-link
+    id: profile-spike-reader-link
 - assertVisible:
     id: spike-reader
 
@@ -74,7 +79,10 @@ env:
 - takeScreenshot: screens/spike-static-dark
 - setDarkMode: disabled
 
+# Back returns to where the spike was opened (Profile).
 - tapOn:
     id: spike-reader-back
-- assertVisible:
-    id: home-placeholder
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000

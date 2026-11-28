@@ -5,6 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { ServerStatus } from '@/features/home/components/ServerStatus';
+import { ThemePicker } from '@/features/settings/components/ThemePicker';
+import { requireEnv } from '@/lib/env';
 import { LEGAL_URLS } from '@/lib/links';
 import { useTheme } from '@/theme';
 
@@ -18,9 +21,10 @@ import { useTheme } from '@/theme';
  */
 export function ProfileScreen() {
   const { colors, spacing, typography } = useTheme();
-  const { session } = useAuth();
+  const { session, client } = useAuth();
   const signOut = useSignOut();
   const router = useRouter();
+  const { appEnv } = requireEnv();
   const openPage = (url: string) => void WebBrowser.openBrowserAsync(url);
 
   return (
@@ -45,6 +49,14 @@ export function ProfileScreen() {
           kind="screen"
           onPress={() => router.push('/profile/change-password')}
         />
+
+        {/* Moved from the placeholder home in task 2.4; refined in 5.2 (Appearance). */}
+        <View style={{ gap: spacing.sm }}>
+          <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
+            Appearance
+          </Text>
+          <ThemePicker />
+        </View>
 
         <View style={{ gap: spacing.sm }}>
           <ProfileRow
@@ -85,6 +97,26 @@ export function ProfileScreen() {
             </Text>
           ) : null}
         </View>
+
+        {appEnv !== 'prod' ? (
+          // Developer tools (not in production builds): which server this build talks to, and
+          // the reader spike until 2.5 replaces it.
+          <View style={{ gap: spacing.sm }}>
+            <Text
+              accessibilityRole="header"
+              style={[typography.heading, { color: colors.heading }]}
+            >
+              Developer
+            </Text>
+            <ServerStatus client={client} appEnv={appEnv} />
+            <ProfileRow
+              testID="profile-spike-reader-link"
+              label="Open the reader spike"
+              kind="screen"
+              onPress={() => router.push('/spike-reader')}
+            />
+          </View>
+        ) : null}
 
         {/* Kept apart from everything else: the one destructive action (task 1.5). */}
         <ProfileRow

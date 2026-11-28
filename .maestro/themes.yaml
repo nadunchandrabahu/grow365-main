@@ -1,5 +1,5 @@
-# Screenshots of the placeholder home in every theme (R12), for checking contrast
-# and brand colours by eye. The contrast maths is unit-tested in src/theme.
+# Screenshots of Profile (with the theme picker since task 2.4) in every theme (R12), for
+# checking contrast and brand colours by eye. The contrast maths is unit-tested in src/theme.
 appId: ${APP_ID}
 name: Themes
 tags:
@@ -10,27 +10,31 @@ env:
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
 - runFlow: subflows/sign-in.yaml
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: theme-option-light
 
 - tapOn:
     id: theme-option-light
 - assertVisible:
     id: theme-option-light
     checked: true
-- takeScreenshot: screens/home-light
+- takeScreenshot: screens/profile-theme-light
 
 - tapOn:
     id: theme-option-cream
 - assertVisible:
     id: theme-option-cream
     checked: true
-- takeScreenshot: screens/home-cream
+- takeScreenshot: screens/profile-theme-cream
 
 - tapOn:
     id: theme-option-dark
 - assertVisible:
     id: theme-option-dark
     checked: true
-- takeScreenshot: screens/home-dark
+- takeScreenshot: screens/profile-theme-dark
 
 # System follows the phone: light now, then dark.
 - tapOn:
@@ -38,10 +42,11 @@ env:
 - assertVisible:
     id: theme-option-system
     checked: true
-- takeScreenshot: screens/home-system-light
+- takeScreenshot: screens/profile-theme-system-light
 - setDarkMode: enabled
-- assertVisible: Grow365
-- takeScreenshot: screens/home-system-dark
+- assertVisible:
+    id: profile-screen
+- takeScreenshot: screens/profile-theme-system-dark
 
 # Leave the emulator in light mode for other flows.
 - setDarkMode: disabled

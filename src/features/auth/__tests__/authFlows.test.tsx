@@ -200,7 +200,7 @@ describe('verify email', () => {
         type: 'email',
       }),
     );
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/');
   });
 
@@ -224,7 +224,7 @@ describe('verify email', () => {
     expect(
       await screen.findByText('That code is wrong or has expired. Check it, or ask for a new one.'),
     ).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
   });
 
   it('sends a new code, then waits 60 seconds before allowing another', async () => {
@@ -284,7 +284,7 @@ describe('sign in', () => {
         password: 'grow365-local-1',
       }),
     );
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
   });
 
   it('asks for both fields before calling the server', async () => {
@@ -414,7 +414,7 @@ describe('forgot and reset password', () => {
       token: '654321',
       type: 'recovery',
     });
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
   });
 
   it('stays on the reset screen while signed in by the code, until the password is set', async () => {
@@ -428,11 +428,11 @@ describe('forgot and reset password', () => {
 
     await waitFor(() => expect(fake.auth.updateUser).toHaveBeenCalled());
     // The recovery code created a session, but the guard keeps the person here.
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
     expect(screen.getByRole('header', { name: 'Enter your code' })).toBeOnTheScreen();
 
     await act(async () => finishUpdate({ data: { user: fakeSession().user }, error: null }));
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
   });
 
   it('keeps the verified code when only the new password is refused, and retries without it', async () => {
@@ -447,13 +447,13 @@ describe('forgot and reset password', () => {
     expect(
       await screen.findByText('Choose a password you haven’t used for this account before.'),
     ).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
 
     await type('New password', 'another77');
     await type('Confirm new password', 'another77');
     await press('Set new password');
 
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     expect(fake.auth.verifyOtp).toHaveBeenCalledTimes(1);
     expect(fake.auth.updateUser).toHaveBeenLastCalledWith({ password: 'another77' });
   });
@@ -496,6 +496,6 @@ describe('forgot and reset password', () => {
 
     await waitFor(() => expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' }));
     expect(await screen.findByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
   });
 });

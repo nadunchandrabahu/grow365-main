@@ -50,44 +50,17 @@ describe('root layout: signed in', () => {
   it('renders the home route inside the root layout', async () => {
     await renderRouter(ROUTES, { initialUrl: '/' });
 
-    expect(await screen.findByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/');
-    expect(screen.getByTestId('home-placeholder')).toBeOnTheScreen();
   });
 
-  it('shows the primary tagline and the theme options on the placeholder home', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    expect(await screen.findByText('Following Jesus Every Day')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Theme').props.accessibilityRole).toBe('radiogroup');
-    expect(screen.getAllByRole('radio')).toHaveLength(4);
-  });
-
-  it('checks the server with health() on the placeholder home', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
-
-    expect(await screen.findByText('Connected to the local server')).toBeOnTheScreen();
-    expect(fake.rpc).toHaveBeenCalledWith('health');
-  });
-
-  it('links to the reader spike outside production only', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
-    expect(await screen.findByRole('link', { name: 'Open the reader spike' })).toBeOnTheScreen();
-  });
-
-  it('hides the reader spike link in production', async () => {
-    if (VALID_ENV.ok) {
-      jest.mocked(requireEnv).mockReturnValue({ ...VALID_ENV.env, appEnv: 'prod' });
-    }
-    await renderRouter(ROUTES, { initialUrl: '/' });
-    expect(await screen.findByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-spike-reader-link')).toBeNull();
-  });
+  // The placeholder home's theme options, health check and reader-spike link moved to Profile in
+  // task 2.4; their tests moved to src/features/profile/__tests__/ProfileScreen.test.tsx.
 
   it('sends a signed-in user away from the welcome screen to home', async () => {
     await renderRouter(ROUTES, { initialUrl: '/welcome' });
 
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/');
     expect(screen.queryByTestId('welcome-screen')).toBeNull();
   });
@@ -120,12 +93,12 @@ describe('root layout: signed in', () => {
 
   it('leaves the app when the session ends elsewhere (e.g. refresh token revoked)', async () => {
     await renderRouter(ROUTES, { initialUrl: '/' });
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
 
     await act(async () => fake.emit('SIGNED_OUT', null));
 
     expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
   });
 
   it('clears cached server data on sign-out, so the next person never sees it', async () => {
@@ -148,7 +121,7 @@ describe('root layout: signed in', () => {
     }
 
     await renderRouter({ ...ROUTES, '(app)/index': HomeWithProbe }, { initialUrl: '/' });
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     await waitFor(() => expect(client?.getQueryData(['private', 'thing'])).toBe('alice data'));
 
     await act(async () => fake.emit('SIGNED_OUT', null));
@@ -168,14 +141,14 @@ describe('root layout: signed out', () => {
     expect(screen).toHavePathname('/welcome');
     expect(screen.getByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
     expect(screen.getByText('Following Jesus Every Day')).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
     expect(fake.rpc).not.toHaveBeenCalled();
   });
 
   it('sends a signed-in user away from the other auth screens too', async () => {
     useFake(fakeSession());
     await renderRouter(ROUTES, { initialUrl: '/sign-up' });
-    expect(await screen.findByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
     expect(screen).toHavePathname('/');
   });
 
@@ -197,7 +170,7 @@ describe('root layout: before the stored session is read', () => {
 
     // Give effects a chance to run; nothing may render until the session is known.
     await act(async () => {});
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
     expect(screen.queryByTestId('welcome-screen')).toBeNull();
     expect(fake.rpc).not.toHaveBeenCalled();
   });
@@ -223,7 +196,7 @@ describe('root layout: invalid settings', () => {
     ).toBeOnTheScreen();
     expect(screen.getByText(/EXPO_PUBLIC_SUPABASE_URL/)).toBeOnTheScreen();
     expect(screen.getByText(/EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/)).toBeOnTheScreen();
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
     expect(screen.queryByTestId('welcome-screen')).toBeNull();
     expect(getSupabase).not.toHaveBeenCalled();
   });

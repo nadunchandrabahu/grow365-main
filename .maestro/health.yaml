@@ -11,6 +11,11 @@ env:
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
 - runFlow: subflows/sign-in.yaml
+# The server check lives in Profile → Developer since task 2.4.
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: server-status
 - extendedWaitUntil:
     visible: Connected to the local server
     timeout: 30000
@@ -18,11 +23,22 @@ env:
     id: server-status
 - takeScreenshot: screens/health-local-light
 
+- scrollUntilVisible:
+    element:
+      id: theme-option-dark
+    direction: UP
 - tapOn:
     id: theme-option-dark
+- scrollUntilVisible:
+    element:
+      id: server-status
 - assertVisible: Connected to the local server
 - takeScreenshot: screens/health-local-dark
 
 # Back to following the phone, for other flows.
+- scrollUntilVisible:
+    element:
+      id: theme-option-system
+    direction: UP
 - tapOn:
     id: theme-option-system

@@ -1,0 +1,200 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/form/Button';
+import { useAuth } from '@/features/auth/components/AuthProvider';
+import { useHomePages } from '@/features/home/api/homeStudies';
+import { StudyPager } from '@/features/home/components/StudyPager';
+import { PROFILE_HREF } from '@/features/profile/routes';
+import { deviceTimeZone, greetingFor, now } from '@/lib/dates';
+import { isOfflineError } from '@/lib/errors';
+import { useTheme } from '@/theme';
+
+// Skeleton → content: one 200 ms fade, so the swap isn't a jump (instant with Reduce Motion).
+const CONTENT_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
+
+/**
+ * Home (task 2.4, SPEC §2): a greeting, then Yesterday / Today / Tomorrow. Handles loading,
+ * a missing study, errors, and offline (keeping studies already loaded). Pull down to refresh.
+ * The streak chip joins the header in task 2.6.
+ */
+export function HomeScreen() {
+  const { colors, spacing } = useTheme();
+  const home = useHomePages();
+  const [refreshing, setRefreshing] = useState(false);
+  const offline = home.isError && isOfflineError(home.error);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await home.refetch();
+    setRefreshing(false);
+  };
+
+  return (
+    <SafeAreaView
+      testID="home-screen"
+      edges={['top', 'left', 'right']}
+      style={[styles.fill, { backgroundColor: colors.background }]}
+    >
+      <ScrollView
+        testID="home-scroll"
+        contentContainerStyle={styles.grow}
+        refreshControl={
+          <RefreshControl
+            testID="home-refresh"
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+      >
+        <HomeHeader />
+        {home.data ? (
+          <>
+            {home.isError ? (
+              <Notice
+                text={
+                  offline
+                    ? 'You’re offline. Showing the studies loaded earlier.'
+                    : 'We couldn’t refresh. Showing the studies loaded earlier.'
+                }
+              />
+            ) : null}
+            <Animated.View entering={CONTENT_ENTERING} style={styles.fill}>
+              <StudyPager pages={home.data} />
+            </Animated.View>
+          </>
+        ) : home.isPending ? (
+          <HomeSkeleton />
+        ) : (
+          <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}>
+            <Message
+              text={
+                offline
+                  ? 'You’re offline. Connect to the internet to see today’s study.'
+                  : 'We couldn’t load today’s study.'
+              }
+            />
+            <Button
+              testID="home-retry"
+              variant="secondary"
+              label="Try again"
+              onPress={() => void home.refetch()}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function HomeHeader() {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const { session } = useAuth();
+  const router = useRouter();
+  const metadata = session?.user.user_metadata as { display_name?: unknown } | undefined;
+  const name = typeof metadata?.display_name === 'string' ? metadata.display_name.trim() : '';
+  const greeting = greetingFor(now(), deviceTimeZone());
+
+  return (
+    <View
+      style={[
+        styles.header,
+        { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
+      ]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[typography.title, styles.fill, { color: colors.heading }]}
+      >
+        {name ? `${greeting}, ${name}` : greeting}
+      </Text>
+      <Pressable
+        testID="home-profile-link"
+        accessibilityRole="link"
+        accessibilityLabel="Profile"
+        onPress={() => router.push(PROFILE_HREF)}
+        style={({ pressed }) => [
+          styles.avatar,
+          {
+            width: minTouchTarget,
+            height: minTouchTarget,
+            borderRadius: minTouchTarget / 2,
+            borderColor: colors.outline,
+            backgroundColor: colors.surface,
+            opacity: pressed ? 0.7 : 1,
+          },
+        ]}
+      >
+        <Text style={[typography.label, { color: colors.heading }]}>
+          {(name[0] ?? 'G').toUpperCase()}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function HomeSkeleton() {
+  const { colors, spacing, radii } = useTheme();
+  const block = { backgroundColor: colors.surface, borderRadius: radii.sm };
+  return (
+    <View
+      accessible
+      accessibilityLabel="Loading today’s study"
+      style={[styles.fill, { padding: spacing.xl, paddingTop: spacing.md, gap: spacing.sm }]}
+    >
+      <View style={[block, { width: 64, height: 16 }]} />
+      <View style={[block, { width: 180, height: 18 }]} />
+      <View style={[block, { width: '80%', height: 30, marginTop: spacing.sm }]} />
+      <View style={[block, styles.fill, { borderRadius: radii.lg, marginTop: spacing.md }]} />
+    </View>
+  );
+}
+
+function Notice({ text }: { text: string }) {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{
+        marginHorizontal: spacing.xl,
+        marginTop: spacing.md,
+        padding: spacing.md,
+        borderRadius: radii.md,
+        backgroundColor: colors.surface,
+        borderColor: colors.border,
+        borderWidth: StyleSheet.hairlineWidth,
+      }}
+    >
+      <Text style={[typography.caption, { color: colors.text }]}>{text}</Text>
+    </View>
+  );
+}
+
+function Message({ text }: { text: string }) {
+  const { colors, typography } = useTheme();
+  return (
+    <Text
+      accessibilityRole="alert"
+      style={[typography.body, styles.centeredText, { color: colors.text }]}
+    >
+      {text}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  grow: { flexGrow: 1 },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  centeredText: { textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+});
