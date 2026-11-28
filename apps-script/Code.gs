@@ -72,13 +72,43 @@ function driveFileId(cell) {
   return match ? match[1] : '';
 }
 
-/** Column positions (0-based) by header text; throws if a required one is missing. */
+/** A header title for matching: lower case, single spaces, no trailing "*" or ":". */
+function normaliseTitle(title) {
+  return String(title == null ? '' : title)
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[\s*:]+$/, '')
+    .trim();
+}
+
+var FORM_QUESTION_KEYS = ['date', 'title', 'link', 'cover', 'scripture', 'summary'];
+var OPTIONAL_KEYS = ['cover', 'scripture', 'summary'];
+
+/**
+ * Column positions (0-based) by header title, ignoring case, extra spaces and a trailing * or :.
+ * Throws a message naming the missing title and the titles it found.
+ */
 function columnIndex(headerRow) {
+  var titles = headerRow.map(normaliseTitle);
   var index = {};
   for (var key in HEADERS) {
-    var position = headerRow.indexOf(HEADERS[key]);
-    if (position === -1 && key !== 'cover' && key !== 'scripture' && key !== 'summary') {
-      throw new Error('The Sheet has no "' + HEADERS[key] + '" column. Run Grow365 → Set up.');
+    var position = titles.indexOf(normaliseTitle(HEADERS[key]));
+    if (position === -1 && OPTIONAL_KEYS.indexOf(key) === -1) {
+      var fix =
+        FORM_QUESTION_KEYS.indexOf(key) >= 0
+          ? 'Rename the Form question to exactly "' + HEADERS[key] + '".'
+          : 'Run Grow365 → Set up.';
+      var found = headerRow
+        .map(function (h) {
+          return String(h).trim();
+        })
+        .filter(function (h) {
+          return h !== '';
+        })
+        .join(', ');
+      throw new Error(
+        'The Sheet has no "' + HEADERS[key] + '" column. ' + fix + ' Columns found: ' + found + '.',
+      );
     }
     index[key] = position;
   }
@@ -278,12 +308,12 @@ function setUp() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
   var header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
   ADDED_HEADERS.forEach(function (name) {
-    if (header.indexOf(name) === -1) {
+    if (header.map(normaliseTitle).indexOf(normaliseTitle(name)) === -1) {
       sheet.getRange(1, sheet.getLastColumn() + 1).setValue(name);
       header.push(name);
     }
   });
-  var statusColumn = header.indexOf(HEADERS.status) + 1;
+  var statusColumn = header.map(normaliseTitle).indexOf(normaliseTitle(HEADERS.status)) + 1;
   var rule = SpreadsheetApp.newDataValidation()
     .requireValueInList(['Published', 'Unpublished'], true)
     .build();

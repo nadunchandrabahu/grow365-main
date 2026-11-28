@@ -108,6 +108,46 @@ describe('Apps Script row handling', () => {
     expect(shuffled.title).toBe(header.length - 1 - 2);
   });
 
+  it('ignores capital letters, extra spaces and a trailing * or : in titles (2.3 fix)', () => {
+    const typed = [
+      'Timestamp',
+      ' Study Date ',
+      'Study  name:',
+      'Adobe Express Link *',
+      'cover image',
+      'Scripture Reference',
+      'SHORT SUMMARY',
+      'status',
+      'Sync Status',
+      'synced at',
+      'error',
+    ];
+    expect(gs.columnIndex(typed)).toMatchObject({
+      date: 1,
+      title: 2,
+      link: 3,
+      cover: 4,
+      summary: 6,
+      error: 10,
+    });
+  });
+
+  it('names the titles it found when a required column is missing', () => {
+    const header = [
+      'Timestamp',
+      'Study date',
+      'Study name',
+      'Link to the study',
+      'Status',
+      'Sync status',
+      'Synced at',
+      'Error',
+    ];
+    expect(() => gs.columnIndex(header)).toThrow(
+      'The Sheet has no "Adobe Express link" column. Rename the Form question to exactly "Adobe Express link". Columns found: Timestamp, Study date, Study name, Link to the study, Status, Sync status, Synced at, Error.',
+    );
+  });
+
   it('allows the optional form questions to be missing, but not the required ones', () => {
     const minimal = [
       'Study date',
