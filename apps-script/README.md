@@ -2,6 +2,11 @@
 
 The content team adds each day's study by filling in a Google Form. The answers land in a Google Sheet. This script sends each row to the Grow365 server (`ingest-study`) and writes the result back into the row. Do this once, in the **ministry's Google account**.
 
+## Current Form (development)
+- **Responder link:** https://docs.google.com/forms/d/e/1FAIpQLSemJblswjD6vZReUGE2HbyLrzLHjjtlRa3lzZkIaS2KJ9J8kQ/viewform?usp=dialog
+- It's in the **developer's own Google account** and sends to the **cloud dev project** (added 2026-11-29). Before release it moves to the ministry's account, with a new Form and link (DECISIONS D14, PLAN 6.5).
+- Anyone with this link can submit a study that goes into the app. Share it only with the content team.
+
 ## 1. Create the Form
 Google Forms → Blank form, titled **Grow365 daily study**. Add these questions, **with exactly these titles**, because the script finds the columns by title:
 
