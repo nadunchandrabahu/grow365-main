@@ -447,3 +447,9 @@ enabled = true
 [functions.delete-account]
 enabled = true
 verify_jwt = true
+
+# ingest-study (task 2.2): called by Apps Script, not by users. It checks its own HMAC signature
+# (X-Grow365-Timestamp, X-Grow365-Signature) with INGEST_HMAC_SECRET from the function secrets.
+[functions.ingest-study]
+enabled = true
+verify_jwt = false

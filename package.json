@@ -12,7 +12,7 @@
     "format:check": "prettier --check .",
     "test": "jest --ci",
     "test:db": "supabase test db",
-    "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
+    "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts supabase/functions/ingest-study/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
     "e2e": "node scripts/e2e.js",
     "check:links": "node scripts/check-links.js",
     "verify:fast": "npm run typecheck && npm run lint && npm run test",

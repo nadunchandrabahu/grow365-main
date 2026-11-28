@@ -128,9 +128,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: pgTAP running every row of SPEC §10.1 (access window) and §10.2 (interactions and paywall), including flipping `paywall_enabled` to true to prove the future rule works today.
   - Status (2026-11-29): `DONE`. Decisions: RPC-only reads of `studies`, and a private-schema allowlist with caller checks. §10.2 is proven through `private.access_decision` (all 16 combinations). The rows that need real bookmarks, journal entries, group posts or entitlements move to 3.1, 4.1 and 7.3.
 
-- [ ] **2.2 Edge Function `ingest-study`**
+- [x] **2.2 Edge Function `ingest-study`**
   - Acceptance: implements R11: HMAC-SHA256 signature and 5-minute timestamp check; validation; URL normalisation and host allowlist; idempotent upsert on `study_date`; cover image from the uploaded file if present, otherwise from the page's `og:image`, saved to the `study-covers` bucket; a structured result `{status, study_id, warnings[]}`.
   - Proof: Deno tests with saved HTML fixtures of the sample page (both `name=` and `property=` meta forms), bad signatures, replayed timestamps, bad URLs, duplicate dates and missing images.
+  - Status (2026-11-29): `DONE` locally (Deno 45 new, pgTAP storage 8, live probe). The cloud deploy and `INGEST_HMAC_SECRET` need the human's OK; 2.3 needs both.
 
 - [ ] **2.3 Google Form, Sheet and Apps Script** `[human]`
   - Acceptance: the Form fields from R11; the response Sheet gains `Status` (Published/Unpublished), `Sync status`, `Synced at` and `Error` columns; `apps-script/Code.gs` has an installable on-form-submit trigger and a "Grow365" menu (Sync selected rows, Sync all rows, Check links); the endpoint and secret live in Script Properties. Code is kept in the repo (optionally pushed with `clasp`).

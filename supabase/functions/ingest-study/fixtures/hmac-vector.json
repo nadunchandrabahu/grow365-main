@@ -1,0 +1,7 @@
+{
+  "note": "Shared HMAC test vector for ingest-study (task 2.2) and apps-script/Code.gs (task 2.3). Signature = hex HMAC-SHA256(secret, timestamp + \".\" + body). Test-only secret.",
+  "secret": "grow365-test-vector-secret-not-for-production",
+  "timestamp": "1795800000",
+  "body": "{\"action\":\"upsert\",\"study_date\":\"2026-12-01\",\"title\":\"Test vector\",\"express_url\":\"https://new.express.adobe.com/webpage/elcHmRtsp0EJh\",\"cover\":\"none\"}",
+  "signature": "687bcd8943aa36c64ec911ed79deacc2c0c361e8c99abc62e403305b9bcfe5ce"
+}

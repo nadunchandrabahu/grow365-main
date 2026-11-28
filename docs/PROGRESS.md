@@ -18,6 +18,52 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.2 Edge Function `ingest-study` · DONE (local) · Cloud deploy + secret: AWAITING human OK
+Changed:
+- `supabase/functions/ingest-study/`, pure modules with injected I/O:
+  - `signature.ts`: HMAC-SHA256 over `timestamp.body`, WebCrypto verify (constant time), ±300 s, checked after the signature;
+  - `payload.ts`: zod (`npm:zod@4.6.7`); plain messages for the Sheet; link normalisation (https, hosts express/new.express/spark.adobe.com, `/page|webpage/<id>`, no query, fragment, credentials or port);
+  - `og.ts`: `og:image` with property= or name=, any attribute order or quotes, `&amp;`, relative URLs; twitter:image fallback; https only, no IP-literal or localhost hosts;
+  - `handler.ts`: upsert by date with a change log, `created`/`updated`/`unchanged`; cover from `og:image` only when missing or the link changed; uploaded-cover flow (signed upload URL, then `finalise_cover`); warnings instead of failures for cover problems; 64 KB body limit; `SAVE_FAILED` without internal text;
+  - `index.ts`: `@supabase/server` admin client (`auth: 'none'`; HMAC is the auth); page fetch with a 10 s timeout and 2 MB cap; image fetch with no redirects and a 3 MB cap.
+- Fixtures:
+  - `sample-page.property.html` (the real page's `<head>`, saved 2026-11-29);
+  - `sample-page.name.html` (same, `name=` form with content first);
+  - `hmac-vector.json` (computed with Node crypto; shared with Apps Script in 2.3).
+- Migration `20261128185055_study_covers_bucket.sql`: public `study-covers`, 3 MB, JPEG/PNG/WebP, no client policies. `supabase/tests/storage.test.sql` (8).
+- `supabase/config.toml` `[functions.ingest-study] verify_jwt = false`. Local secret in `supabase/functions/.env` (gitignored, random, never printed).
+- `test:functions` also type-checks `ingest-study/index.ts` (package.json, SPEC §9). SPEC §6 has the contract.
+Proof:
+- Tests first: the Deno suite failed (modules missing), then passed. Three test-side fixes:
+  - an empty-secret test tried to *sign* with an empty key, so it now signs with a real one while the server has none;
+  - Storage forbids direct deletes, so the test asserts 42501;
+  - one storage assertion is scoped to its own file.
+- `npm run verify` → Jest **26 / 407**, pgTAP **11 files / 194**, Deno **58 passed** (13 existing + 45 new: signature 10, payload 10, og 8, handler 17); both entry points type-check; lint and format clean.
+- Mutation checks, all caught:
+  - no timestamp check → 3 failed;
+  - signature ignored → 5;
+  - any https host → 1;
+  - query string kept → 7;
+  - cover refetched on every sync → 1;
+  - internal image hosts allowed → 1;
+  - no 3 MB limit → 1.
+- Live probe on the local stack, signed like Apps Script (the real Adobe sample page fetched):
+  - create → `created`; row has the normalised link; cover `2027-01-15.jpg` (image/jpeg, 79,271 bytes); public URL 200;
+  - resend → `unchanged`; title edit → `updated`;
+  - wrong secret → 401 `BAD_SIGNATURE`; 400 s old → 401 `STALE_TIMESTAMP`; other host → 422 with the plain message;
+  - upload flow: `awaiting_cover` + signed URL → early finalise 422 `COVER_NOT_UPLOADED` → PUT 200 → finalise `cover_saved`, `cover_path` set.
+  - Probe rows deleted and probe files removed through the Storage API.
+- Local quirk: inside Docker the function sees Supabase at `http://kong:8000`, so locally issued signed upload URLs use that host (the probe rewrote it to 127.0.0.1:54321). On cloud, the function's URL is the public project URL.
+- Ops note: the local edge-runtime container had disappeared (memory clean-up). `supabase functions serve` recreated it on the second try.
+Human (before 2.3):
+1. OK to deploy `ingest-study` to the cloud dev project and set its secret: `npx supabase functions deploy ingest-study` and `npx supabase secrets set INGEST_HMAC_SECRET=<new random value>`. The same value goes into Apps Script's Script Properties in 2.3; Claude will generate it without printing it to logs.
+2. OK to `db push` the 2.1 and 2.2 migrations (studies, study views, study-covers bucket) to the cloud dev project.
+Not verified / risks:
+- Not on the cloud yet (above). No Apps Script yet (2.3).
+- If a cover changes type (for example .jpg to .png), the old file stays in the bucket. It's harmless (unused); a cleanup can come later.
+- Adobe could change its page markup. The parser has fallbacks, and a missing image only produces a warning.
+Next: 2.3 Google Form, Sheet and Apps Script (`[human]`).
+
 ### 2026-11-29 · Task 2.1 Studies, access rules and views · DONE (local)
 Plan approved by the human ("go", 2026-11-29), with two decisions made along the way (DECISIONS D15):
 - RPC-only reads of `studies`;

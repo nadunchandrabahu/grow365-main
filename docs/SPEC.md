@@ -136,6 +136,11 @@ Public RPCs:
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
 - Profile rules (task 1.1, raised by triggers on `profiles` and on sign-up): `INVALID_DISPLAY_NAME` (not 1–40 characters after trimming, or contains control characters), `TERMS_NOT_ACCEPTED` (sign-up metadata lacks `terms_accepted: true`). Sign-up metadata: `display_name`, `terms_accepted`, `timezone` (optional; invalid → `UTC`).
 - `delete-account` (task 1.5), JSON `{ error: { code, message } }`: `METHOD_NOT_ALLOWED` (405, anything but POST), `NOT_AUTHENTICATED` (401, no valid user session), `DELETE_FAILED` (500). Success is `200 { deleted: true }`, also when the account was already gone, so retries are safe. The account comes only from the verified JWT; the function reads no body.
+- `ingest-study` (task 2.2), POST, signed (R11). Body `{action: "upsert", study_date, title, express_url, scripture_ref?, summary?, is_published?, source_row?, cover?: "none"|"upload", cover_type?: "image/jpeg"|"image/png"|"image/webp"}` or `{action: "finalise_cover", study_date, cover_type}`.
+  - Success: `200 {status, study_id, warnings[]}`. `status` is `created`, `updated`, `unchanged`, `awaiting_cover` (also returns `upload: {path, signed_url}`) or `cover_saved`.
+  - Warnings are `{code, message}`: `PAGE_UNREACHABLE`, `COVER_NOT_FOUND`, `COVER_DOWNLOAD_FAILED`, `COVER_TOO_LARGE`, `COVER_SAVE_FAILED`. The study is still saved.
+  - Errors (`{error: {code, message}}`, messages written for the Sheet): `BAD_SIGNATURE` / `STALE_TIMESTAMP` (401), `INVALID_INPUT` (422), `COVER_NOT_UPLOADED` (422), `STUDY_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `TOO_LARGE` (413), `SAVE_FAILED` (500).
+  - The `og:image` cover is copied only when the study has no cover yet or its link changed. Image hosts must be public (no IP literals or localhost), and image redirects are refused.
 - `create_group(p_name, p_description, p_password default null) → uuid`: `GROUP_LIMIT`, `INVALID_INPUT`
 - `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes), `delete_group(p_group_id)`: `NOT_OWNER`
 - `join_group(p_group_id, p_password default null)`: `WRONG_PASSWORD`, `RATE_LIMITED`, `ALREADY_MEMBER`, `GROUP_FULL`, `NOT_FOUND`
@@ -216,7 +221,7 @@ Design process: UI is designed with the `frontend-design` and `ui-ux-pro-max` sk
   "format:check": "prettier --check .",
   "test": "jest --ci",
   "test:db": "supabase test db",
-  "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
+  "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts supabase/functions/ingest-study/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
   "e2e": "node scripts/e2e.js",
   "check:links": "node scripts/check-links.js",
   "verify:fast": "npm run typecheck && npm run lint && npm run test",
