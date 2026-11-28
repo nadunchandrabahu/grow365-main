@@ -215,6 +215,7 @@ Design process: UI is designed with the `frontend-design` and `ui-ux-pro-max` sk
   "test:db": "supabase test db",
   "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
   "e2e": "node scripts/e2e.js",
+  "check:links": "node scripts/check-links.js",
   "verify:fast": "npm run typecheck && npm run lint && npm run test",
   "verify": "npm run verify:fast && npm run test:db && npm run test:functions",
   "doctor": "npx expo-doctor && npx expo install --check",
@@ -310,10 +311,10 @@ Defaults are in place so building can continue; confirm before the listed phase.
 1. Is the streak definition in R4 right, including catching up on yesterday's study? (Phase 2)
 2. Should tomorrow's study unlock at the user's local midnight (default) or at a fixed ministry time? (Phase 2)
 3. Should group members see who has read today's study, or only a count? (Phase 4)
-4. Minimum age: 13+ suggested, not aimed at children. (Phase 1)
+4. Minimum age: **answered 2026-11-28: 13+**, not aimed at children (Terms of Use, store age ratings).
 5. Should group notifications show the message text on the lock screen? (Phase 5)
 6. What will a subscription unlock and at what price? Default: past studies you've saved, journaled or asked about. (Phase 7)
-7. Who are the moderators, and what's the support email? (Phase 4)
+7. Who are the moderators? (Phase 4) Support email **answered 2026-11-28: support@grow365.net** (`app_config.support_email`, `src/lib/links.ts`).
 8. Are studies ever edited after publishing? (Edits on Adobe's side appear live in the app.)
 9. May the reader hide parts of Adobe's page (footer links, cookie banner)? Needs a check of Adobe's terms. (Phase 2)
 10. English only for now? (affects copy and dates)

@@ -16,8 +16,8 @@ select results_eq(
   $$ values ('min_view_seconds', '20'::jsonb),
             ('paywall_enabled', 'false'::jsonb),
             ('reader_mode', '"page"'::jsonb),
-            ('support_email', 'null'::jsonb) $$,
-  'seeded with the SPEC §4 keys and defaults (paywall off)'
+            ('support_email', '"support@grow365.net"'::jsonb) $$,
+  'seeded with the SPEC §4 keys and defaults (paywall off; support email confirmed 2026-11-28)'
 );
 
 select tests.create_grow365_user('reader');

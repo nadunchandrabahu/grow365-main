@@ -1,32 +1,27 @@
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { LEGAL_URLS } from '@/lib/links';
 import { useTheme } from '@/theme';
 
 /**
- * Profile, first version (tasks 1.4, 1.5): the signed-in email, Change password, Sign out and
- * Delete account.
- * The full profile from SPEC §2 (avatar, name, streaks, Appearance, Notifications, legal links,
- * Delete account, app version) is built in tasks 1.5, 1.6 and 5.1–5.3. Everything here comes from
- * the stored session, so there's no loading or offline state to show; sign-out has its own error.
+ * Profile, first version (tasks 1.4–1.6): the signed-in email, then groups of rows separated by
+ * space alone: account (Change password), information (Privacy Policy, Terms of Use, Help and
+ * contact, opened in the browser), Sign out, and Delete account kept apart as the one destructive
+ * action. The full profile from SPEC §2 (avatar, name, streaks, Appearance, Notifications, app
+ * version) comes in 5.1–5.3. Everything here comes from the stored session, so there's no loading
+ * or offline state; sign-out has its own error, and the browser shows its own offline page.
  */
 export function ProfileScreen() {
-  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const { session } = useAuth();
   const signOut = useSignOut();
   const router = useRouter();
-
-  const rowStyle = {
-    minHeight: minTouchTarget,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  };
+  const openPage = (url: string) => void WebBrowser.openBrowserAsync(url);
 
   return (
     <SafeAreaView
@@ -34,7 +29,7 @@ export function ProfileScreen() {
       edges={['bottom', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg }}>
+      <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xl }}>
         <View style={{ gap: spacing.xs }}>
           <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
             Profile
@@ -44,76 +39,124 @@ export function ProfileScreen() {
           ) : null}
         </View>
 
-        {/* A plain Pressable, not <Link asChild>: Link drops Pressable's style function. */}
-        <Pressable
+        <ProfileRow
           testID="profile-change-password"
-          accessibilityRole="link"
-          accessibilityLabel="Change password"
+          label="Change password"
+          kind="screen"
           onPress={() => router.push('/profile/change-password')}
-          style={({ pressed }) => [styles.row, rowStyle, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={[typography.label, styles.rowLabel, { color: colors.text }]}>
-            Change password
-          </Text>
-          <Text
-            importantForAccessibility="no"
-            accessibilityElementsHidden
-            style={[typography.label, { color: colors.icon }]}
-          >
-            ›
-          </Text>
-        </Pressable>
+        />
 
-        <Pressable
-          testID="profile-sign-out"
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-          accessibilityState={{ disabled: signOut.isPending, busy: signOut.isPending }}
-          disabled={signOut.isPending}
-          onPress={() => signOut.mutate()}
-          style={({ pressed }) => [
-            styles.row,
-            rowStyle,
-            { opacity: pressed || signOut.isPending ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={[typography.label, styles.rowLabel, { color: colors.text }]}>Sign out</Text>
-        </Pressable>
-        {signOut.isError ? (
-          <Text
-            testID="profile-sign-out-error"
-            accessibilityRole="alert"
-            style={[typography.caption, { color: colors.textDanger }]}
-          >
-            Couldn’t sign out. Check your connection and try again.
-          </Text>
-        ) : null}
+        <View style={{ gap: spacing.sm }}>
+          <ProfileRow
+            testID="profile-privacy"
+            label="Privacy Policy"
+            kind="web"
+            onPress={() => openPage(LEGAL_URLS.privacy)}
+          />
+          <ProfileRow
+            testID="profile-terms"
+            label="Terms of Use"
+            kind="web"
+            onPress={() => openPage(LEGAL_URLS.terms)}
+          />
+          <ProfileRow
+            testID="profile-help"
+            label="Help and contact"
+            kind="web"
+            onPress={() => openPage(LEGAL_URLS.support)}
+          />
+        </View>
 
-        {/* Separated from the everyday rows: the one destructive action (task 1.5). */}
-        <Pressable
+        <View style={{ gap: spacing.sm }}>
+          <ProfileRow
+            testID="profile-sign-out"
+            label="Sign out"
+            kind="action"
+            busy={signOut.isPending}
+            onPress={() => signOut.mutate()}
+          />
+          {signOut.isError ? (
+            <Text
+              testID="profile-sign-out-error"
+              accessibilityRole="alert"
+              style={[typography.caption, { color: colors.textDanger }]}
+            >
+              Couldn’t sign out. Check your connection and try again.
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Kept apart from everything else: the one destructive action (task 1.5). */}
+        <ProfileRow
           testID="profile-delete-account"
-          accessibilityRole="link"
-          accessibilityLabel="Delete account"
+          label="Delete account"
+          kind="screen"
+          danger
           onPress={() => router.push('/profile/delete-account')}
-          style={({ pressed }) => [
-            styles.row,
-            rowStyle,
-            { marginTop: spacing.xl, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={[typography.label, styles.rowLabel, { color: colors.textDanger }]}>
-            Delete account
-          </Text>
-          <Text
-            importantForAccessibility="no"
-            accessibilityElementsHidden
-            style={[typography.label, { color: colors.icon }]}
-          >
-            ›
-          </Text>
-        </Pressable>
+        />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+type RowProps = {
+  testID: string;
+  label: string;
+  /** `screen` opens an app screen (›), `web` opens a page in the browser (↗), `action` acts here. */
+  kind: 'screen' | 'web' | 'action';
+  onPress: () => void;
+  danger?: boolean;
+  busy?: boolean;
+};
+
+/**
+ * One tappable row. A plain Pressable rather than <Link asChild>, which drops Pressable's style
+ * function (task 1.4). The trailing mark is decorative; the hint tells screen readers the same.
+ */
+function ProfileRow({ testID, label, kind, onPress, danger = false, busy = false }: RowProps) {
+  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const mark = kind === 'screen' ? '›' : kind === 'web' ? '↗' : null;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={kind === 'action' ? 'button' : 'link'}
+      accessibilityLabel={label}
+      accessibilityHint={kind === 'web' ? 'Opens in your browser' : undefined}
+      accessibilityState={kind === 'action' ? { disabled: busy, busy } : undefined}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          minHeight: minTouchTarget,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.md,
+          borderRadius: radii.md,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          opacity: pressed || busy ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          typography.label,
+          styles.rowLabel,
+          { color: danger ? colors.textDanger : colors.text },
+        ]}
+      >
+        {label}
+      </Text>
+      {mark !== null ? (
+        <Text
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+          style={[typography.label, { color: colors.icon }]}
+        >
+          {mark}
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 

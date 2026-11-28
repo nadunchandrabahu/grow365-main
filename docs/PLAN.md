@@ -117,6 +117,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: Privacy Policy, Terms of Use (including zero tolerance for objectionable content and abusive users) and a support contact, hosted on grow365.net or a simple static site, linked from sign-up and Profile.
   - Proof: links open and return HTTP 200 (logged); screenshots.
   - Human: the ministry approves the text.
+  - Status (2026-11-28): app side `DONE` (Profile and sign-up links, `npm run check:links`, support email). Drafts are in `docs/legal/` for the Wix site. `BLOCKED: ministry approval, the support@grow365.net mailbox, and publishing the five pages`; `check:links` is 5/5 404 until then.
 
 ---
 

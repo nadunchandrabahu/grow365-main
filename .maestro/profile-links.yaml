@@ -1,0 +1,47 @@
+# Task 1.6: Profile lists Privacy Policy, Terms of Use and Help and contact, and each opens the
+# ministry's page in the browser (the pages themselves are checked by `npm run check:links`).
+# Signs in as a local seed user; needs `npx supabase start` and Metro with the local .env.
+appId: ${APP_ID}
+name: Profile links
+tags:
+  - profile
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- assertVisible:
+    id: profile-privacy
+- assertVisible:
+    id: profile-terms
+- assertVisible:
+    id: profile-help
+- takeScreenshot: screens/profile-links-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-links-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Privacy Policy opens in the browser (an in-app browser tab), then Back returns to Profile.
+- tapOn:
+    id: profile-privacy
+- extendedWaitUntil:
+    notVisible:
+      id: profile-screen
+    timeout: 15000
+    label: The browser opened over the app
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-privacy-browser
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000

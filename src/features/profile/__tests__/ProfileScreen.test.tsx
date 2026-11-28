@@ -1,6 +1,8 @@
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import * as WebBrowser from 'expo-web-browser';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { LEGAL_URLS } from '@/lib/links';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { createFakeSupabase, fakeNetworkError, fakeSession } from '@/test/fakeSupabase';
@@ -15,6 +17,7 @@ jest.mock('@/lib/supabase', () => ({
   ...jest.requireActual('@/lib/supabase'),
   getSupabase: jest.fn(),
 }));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 
 const VALID_ENV: EnvResult = {
   ok: true,
@@ -60,6 +63,18 @@ describe('profile', () => {
     expect(await screen.findByTestId('profile-change-password')).toHaveStyle({
       flexDirection: 'row',
     });
+  });
+
+  it.each([
+    ['Privacy Policy', LEGAL_URLS.privacy],
+    ['Terms of Use', LEGAL_URLS.terms],
+    ['Help and contact', LEGAL_URLS.support],
+  ])('opens %s in the browser (task 1.6)', async (name, url) => {
+    jest.mocked(WebBrowser.openBrowserAsync).mockClear();
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    await fireEvent.press(await screen.findByRole('link', { name }));
+
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(url);
   });
 
   it('signs out on this device only and lands on the welcome screen', async () => {

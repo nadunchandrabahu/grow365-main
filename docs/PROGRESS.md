@@ -18,6 +18,44 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-28 · Task 1.6 Legal and support pages · App side DONE · BLOCKED: ministry approval and publishing on Wix
+Human decisions (2026-11-28):
+- host on the ministry's Wix site;
+- draft all five pages for ministry review;
+- support email **support@grow365.net**;
+- minimum age **13+**.
+SPEC §12 Q4 and Q7 are updated.
+Changed:
+- Drafts in `docs/legal/`: `privacy.md`, `terms.md` (zero tolerance for objectionable content and abusive users), `support.md`, `delete-account.md` (Google Play: deletion without the app), `child-safety.md` (Play: CSAE standards and a designated contact).
+  - `README.md` has the exact Wix slugs, publishing steps, and the `[[…]]` placeholders only the ministry can fill (legal name, address, governing law, dates, server region).
+  - Written from SPEC §3–§6: what's collected (account, photo, journal, bookmarks, reading activity, groups, reports/blocks, push tokens), service providers (Supabase, Brevo, Expo/Apple/Google push, Adobe for the study pages), retention and deletion as built in 1.5.
+  - Marked as drafts, not legal advice.
+- `src/lib/links.ts`:
+  - `LEGAL_URLS` now on the canonical `https://www.grow365.net/…` (grow365.net 301s there): privacy, terms, support, deleteAccount, childSafety;
+  - `SUPPORT_EMAIL`.
+- Migration `20261128122526_support_email.sql`: `app_config.support_email = "support@grow365.net"` (test changed first, failed, then passed).
+- Profile, regrouped with a `ProfileRow` component: Change password › | Privacy Policy ↗, Terms of Use ↗, Help and contact ↗ (system browser, hint "Opens in your browser") | Sign out | Delete account › apart, in red.
+- `scripts/check-links.js` + `npm run check:links` (package.json, SPEC §9): GETs every public page; it passes only on 200 at the same host. Its URL list is kept equal to `LEGAL_URLS` by a test.
+- Maestro `profile-links.yaml` (tag `profile`).
+Proof:
+- Tests first: links, Profile rows and the checker failed (module missing, 5 tests), then passed.
+- `npm run verify` → Jest **26 suites / 407 passed**, pgTAP **7 files / 96 passed**, Deno **13 passed**; typecheck, lint and format clean.
+- `npm run e2e -- --include-tags profile` → **1/1 passed** (Profile links, 1m 33s).
+  - `profile-links-light` and `-dark` checked: six rows grouped by space, ↗ on the web rows, red only on Delete account.
+  - `profile-privacy-browser`: tapping Privacy Policy opened Chrome over the app (the emulator's Chrome shows its first-run screen).
+- `npm run check:links` → **5 of 5 FAIL (404)**: the pages aren't published yet. This is the blocker.
+Human (to unblock):
+1. The ministry reviews, edits and approves the five drafts in `docs/legal/` and fills every `[[…]]`.
+2. Create the mailbox support@grow365.net and make sure someone reads it (reports within 24 h).
+3. Publish the pages on Wix at the slugs in `docs/legal/README.md`.
+4. Tell Claude. `npm run check:links` must print "All pages load.", then 1.6 is ticked.
+Also waiting for an OK: apply the support-email migration to the cloud dev project (`supabase db push`), together with deploying `delete-account` (1.5).
+Not verified / risks:
+- The ↗ glyph renders smaller and thinner than › in Lexend. It's fine for now; revisit with real icons in the design pass.
+- The drafts describe groups, photos and moderation that arrive in Phases 4–5. They must stay true at release (README "Keeping them true").
+- Wix may add its own cookie banner to these pages.
+Next: 2.1 (Phase 2) can start while 1.6 waits on the ministry. Phase 1 can't close (`/phase-gate`) until 1.6 is done.
+
 ### 2026-11-28 · Task 1.5 Delete account · DONE (local stack + Android emulator) · Cloud deploy of `delete-account`: AWAITING human OK
 Plan approved by the human (2026-11-28): add `@supabase/server` and `zustand`; confirm with DELETE only (no password).
 Changed:
