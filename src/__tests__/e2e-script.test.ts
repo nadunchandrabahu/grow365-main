@@ -12,6 +12,8 @@ import {
   MAESTRO_OUTPUT_DIR,
   buildMaestroArgs,
   copyScreenshots,
+  localSupabaseEnvArgs,
+  maskArgs,
   parseAdbDevices,
   pickE2eDevice,
 } from '../../scripts/e2e';
@@ -106,6 +108,84 @@ describe('buildMaestroArgs', () => {
       MAESTRO_OUTPUT_DIR,
       '--include-tags',
       'smoke',
+      '.maestro',
+    ]);
+  });
+
+  it('puts Maestro env values after `test`, before extra arguments', () => {
+    expect(
+      buildMaestroArgs('emulator-5554', ['--include-tags', 'auth'], ['-e', 'LOCAL_SUPABASE_KEY=k']),
+    ).toEqual([
+      '--device',
+      'emulator-5554',
+      'test',
+      '--test-output-dir',
+      MAESTRO_OUTPUT_DIR,
+      '-e',
+      'LOCAL_SUPABASE_KEY=k',
+      '--include-tags',
+      'auth',
+      '.maestro',
+    ]);
+  });
+});
+
+describe('localSupabaseEnvArgs', () => {
+  // Task 1.4: a flow script opens a second session against the local stack, so it needs the
+  // local publishable key. It's read from the gitignored .env at run time, never committed.
+  const KEY = 'sb_publishable_localkey123';
+
+  /** .env text from lines, with Windows line endings like the real file can have. */
+  const envFile = (...entries: string[]) => entries.join('\r\n') + '\r\n';
+
+  it('passes the publishable key when .env points at the local stack', () => {
+    const dotenv = envFile(
+      '# Local Supabase stack',
+      'EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321',
+      `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${KEY}`,
+      'EXPO_PUBLIC_APP_ENV=local',
+    );
+    expect(localSupabaseEnvArgs(dotenv)).toEqual(['-e', `LOCAL_SUPABASE_KEY=${KEY}`]);
+  });
+
+  it('accepts quoted values, Unix line endings and 127.0.0.1', () => {
+    const dotenv = [
+      'EXPO_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321"',
+      `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY='${KEY}'`,
+    ].join('\n');
+    expect(localSupabaseEnvArgs(dotenv)).toEqual(['-e', `LOCAL_SUPABASE_KEY=${KEY}`]);
+  });
+
+  it('passes nothing when .env points at a cloud project', () => {
+    const dotenv = envFile(
+      'EXPO_PUBLIC_SUPABASE_URL=https://abc.supabase.co',
+      `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${KEY}`,
+    );
+    expect(localSupabaseEnvArgs(dotenv)).toEqual([]);
+  });
+
+  it('never passes anything that isn’t a publishable key', () => {
+    const dotenv = envFile(
+      'EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321',
+      'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_secret_oops',
+    );
+    expect(localSupabaseEnvArgs(dotenv)).toEqual([]);
+  });
+
+  it('passes nothing when there is no .env content or no key', () => {
+    expect(localSupabaseEnvArgs('')).toEqual([]);
+    expect(localSupabaseEnvArgs(envFile('EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321'))).toEqual(
+      [],
+    );
+  });
+});
+
+describe('maskArgs', () => {
+  it('hides values passed with -e so they never reach the console log', () => {
+    expect(maskArgs(['test', '-e', 'LOCAL_SUPABASE_KEY=secretish', '.maestro'])).toEqual([
+      'test',
+      '-e',
+      'LOCAL_SUPABASE_KEY=***',
       '.maestro',
     ]);
   });

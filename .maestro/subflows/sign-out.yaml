@@ -1,4 +1,5 @@
-# Signs out if the app is on the placeholder home, then waits for the welcome screen.
+# Signs out if the app is signed in (placeholder home or Profile), then waits for the welcome
+# screen. Sign out lives on Profile since task 1.4: Home → Profile → Sign out.
 appId: ${APP_ID}
 env:
   APP_ID: net.grow365.app.dev
@@ -10,9 +11,20 @@ env:
     commands:
       - scrollUntilVisible:
           element:
-            id: home-sign-out
+            id: home-profile-link
       - tapOn:
-          id: home-sign-out
+          id: home-profile-link
+      - extendedWaitUntil:
+          visible:
+            id: profile-screen
+          timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: profile-screen
+    commands:
+      - tapOn:
+          id: profile-sign-out
 - extendedWaitUntil:
     visible:
       id: welcome-screen

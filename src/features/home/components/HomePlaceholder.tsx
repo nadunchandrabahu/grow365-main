@@ -1,9 +1,9 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useSignOut } from '@/features/auth/api/useSignOut';
 import { ServerStatus } from '@/features/home/components/ServerStatus';
+import { PROFILE_HREF } from '@/features/profile/routes';
 import { ThemePicker } from '@/features/settings/components/ThemePicker';
 import { requireEnv } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -17,7 +17,7 @@ import { useTheme } from '@/theme';
 export function HomePlaceholder() {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const { appEnv } = requireEnv();
-  const signOut = useSignOut();
+  const router = useRouter();
 
   return (
     <SafeAreaView
@@ -57,16 +57,15 @@ export function HomePlaceholder() {
           </Pressable>
         </Link>
       ) : null}
-      {/* Sign out lives in Profile (SPEC §2) once that exists; here until then. */}
+      {/* Profile holds Change password and Sign out (task 1.4) until the tab bar exists. */}
+      {/* A plain Pressable, not <Link asChild>: Link drops Pressable's style function. */}
       <Pressable
-        testID="home-sign-out"
-        accessibilityRole="button"
-        accessibilityLabel="Sign out"
-        accessibilityState={{ disabled: signOut.isPending, busy: signOut.isPending }}
-        disabled={signOut.isPending}
-        onPress={() => signOut.mutate()}
+        testID="home-profile-link"
+        accessibilityRole="link"
+        accessibilityLabel="Profile"
+        onPress={() => router.push(PROFILE_HREF)}
         style={({ pressed }) => [
-          styles.signOut,
+          styles.profileLink,
           {
             marginTop: spacing.lg,
             minHeight: minTouchTarget,
@@ -74,25 +73,12 @@ export function HomePlaceholder() {
             borderRadius: radii.pill,
             borderColor: colors.outline,
             backgroundColor: colors.surface,
-            opacity: pressed || signOut.isPending ? 0.7 : 1,
+            opacity: pressed ? 0.7 : 1,
           },
         ]}
       >
-        <Text style={[typography.label, { color: colors.text }]}>Sign out</Text>
+        <Text style={[typography.label, { color: colors.text }]}>Profile</Text>
       </Pressable>
-      {signOut.isError ? (
-        <Text
-          testID="home-sign-out-error"
-          accessibilityRole="alert"
-          style={[
-            typography.caption,
-            styles.centered,
-            { color: colors.textDanger, marginTop: spacing.sm },
-          ]}
-        >
-          Couldn’t sign out. Check your connection and try again.
-        </Text>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -109,7 +95,7 @@ const styles = StyleSheet.create({
   centered: {
     textAlign: 'center',
   },
-  signOut: {
+  profileLink: {
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

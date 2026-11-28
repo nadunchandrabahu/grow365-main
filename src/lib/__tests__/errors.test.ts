@@ -1,4 +1,4 @@
-import { authErrorMessage, isNetworkError } from '@/lib/errors';
+import { authErrorMessage, changePasswordErrorMessage, isNetworkError } from '@/lib/errors';
 
 function authError(name: string, extra: Record<string, unknown> = {}) {
   return Object.assign(new Error('raw server text with alice@test.local'), { name, ...extra });
@@ -92,5 +92,52 @@ describe('authErrorMessage', () => {
     const message = authErrorMessage(authError('AuthApiError', { code: 'unknown', status: 400 }));
     expect(message).not.toContain('alice@test.local');
     expect(message).not.toContain('raw server text');
+  });
+});
+
+describe('changePasswordErrorMessage', () => {
+  // Shapes captured from the local stack through supabase-js (task 1.4 probe).
+  it('says the current password is wrong when re-authenticating fails', () => {
+    expect(
+      changePasswordErrorMessage(
+        authError('AuthApiError', { code: 'invalid_credentials', status: 400 }),
+      ),
+    ).toBe('Your current password isn’t right. Check it and try again.');
+  });
+
+  it('explains same_password as “same as the current one”', () => {
+    expect(
+      changePasswordErrorMessage(authError('AuthApiError', { code: 'same_password', status: 422 })),
+    ).toBe('Choose a new password that’s different from your current one.');
+  });
+
+  it('falls back to the shared auth messages for everything else', () => {
+    expect(
+      changePasswordErrorMessage(
+        authError('AuthWeakPasswordError', {
+          code: 'weak_password',
+          status: 422,
+          reasons: ['characters'],
+        }),
+      ),
+    ).toBe('Use at least 8 characters with letters and numbers.');
+    expect(
+      changePasswordErrorMessage(
+        authError('AuthWeakPasswordError', {
+          code: 'weak_password',
+          status: 422,
+          reasons: ['pwned'],
+        }),
+      ),
+    ).toBe('That password has appeared in a data breach. Choose a different one.');
+    expect(
+      changePasswordErrorMessage(
+        authError('AuthApiError', { code: 'over_request_rate_limit', status: 429 }),
+      ),
+    ).toBe('Too many attempts. Wait a few minutes and try again.');
+    expect(changePasswordErrorMessage(authError('AuthRetryableFetchError', { status: 0 }))).toBe(
+      OFFLINE,
+    );
+    expect(changePasswordErrorMessage(new Error('anything else'))).toBe(GENERIC);
   });
 });

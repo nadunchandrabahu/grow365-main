@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { useHeaderOptions } from '@/components/useHeaderOptions';
 import { useTheme } from '@/theme';
 
 /**
@@ -9,17 +10,10 @@ import { useTheme } from '@/theme';
  */
 export default function AuthLayout() {
   const { colors } = useTheme();
+  const headerOptions = useHeaderOptions();
   return (
     <Stack
-      screenOptions={{
-        headerShown: true,
-        headerTitle: '',
-        headerBackTitle: 'Back',
-        headerShadowVisible: false,
-        headerTintColor: colors.link,
-        headerStyle: { backgroundColor: colors.background },
-        contentStyle: { backgroundColor: colors.background },
-      }}
+      screenOptions={{ ...headerOptions, contentStyle: { backgroundColor: colors.background } }}
     >
       <Stack.Screen name="welcome" options={{ headerShown: false }} />
     </Stack>

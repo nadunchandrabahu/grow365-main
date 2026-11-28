@@ -66,18 +66,53 @@ function pickE2eDevice(devices, requested) {
 /**
  * @param {string} serial
  * @param {string[]} extraArgs
+ * @param {string[]} [envArgs] `-e NAME=value` pairs for the flows
  * @returns {string[]}
  */
-function buildMaestroArgs(serial, extraArgs) {
+function buildMaestroArgs(serial, extraArgs, envArgs = []) {
   return [
     '--device',
     serial,
     'test',
     '--test-output-dir',
     MAESTRO_OUTPUT_DIR,
+    ...envArgs,
     ...extraArgs,
     '.maestro',
   ];
+}
+
+/**
+ * Some flow scripts call the local Supabase stack from the PC (task 1.4: a second sign-in that
+ * must be signed out by Change password), so they need its publishable key. It's read from the
+ * gitignored .env at run time and passed as LOCAL_SUPABASE_KEY, only when .env points at the
+ * local stack and the value is a publishable key. Nothing is ever written to the repo.
+ *
+ * @param {string} dotenvText contents of .env ('' if missing)
+ * @returns {string[]}
+ */
+function localSupabaseEnvArgs(dotenvText) {
+  /** @type {Record<string, string>} */
+  const values = {};
+  for (const line of dotenvText.split(/\r?\n/)) {
+    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match) continue;
+    values[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+  const url = values.EXPO_PUBLIC_SUPABASE_URL ?? '';
+  const key = values.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+  const isLocal = /^http:\/\/(10\.0\.2\.2|127\.0\.0\.1|localhost):\d+\/?$/.test(url);
+  if (!isLocal || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return [];
+  return ['-e', `LOCAL_SUPABASE_KEY=${key}`];
+}
+
+/**
+ * For the console log: hides the value of every `-e NAME=value`.
+ * @param {string[]} args
+ * @returns {string[]}
+ */
+function maskArgs(args) {
+  return args.map((arg, i) => (args[i - 1] === '-e' ? arg.replace(/=.*$/, '=***') : arg));
 }
 
 /**
@@ -133,8 +168,9 @@ function main() {
     console.error(`e2e: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
-  const args = buildMaestroArgs(serial, process.argv.slice(2));
-  console.log(`e2e: maestro ${args.join(' ')}`);
+  const dotenv = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
+  const args = buildMaestroArgs(serial, process.argv.slice(2), localSupabaseEnvArgs(dotenv));
+  console.log(`e2e: maestro ${maskArgs(args).join(' ')}`);
   const runsBefore = new Set(listRunDirs());
   // maestro is a .bat on Windows, which Node only starts through cmd.exe.
   const [command, commandArgs] =
@@ -159,6 +195,8 @@ module.exports = {
   parseAdbDevices,
   pickE2eDevice,
   buildMaestroArgs,
+  localSupabaseEnvArgs,
+  maskArgs,
   copyScreenshots,
 };
 

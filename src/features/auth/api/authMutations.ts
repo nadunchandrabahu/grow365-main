@@ -86,3 +86,34 @@ export function useResetPassword() {
     onSuccess: finishRecovery,
   });
 }
+
+export type ChangePasswordInput = { currentPassword: string; newPassword: string };
+
+/**
+ * Change password (task 1.4): re-authenticate with the current password, save the new one, then
+ * sign out every other session. A wrong current password stops it before anything changes.
+ *
+ * Probed on the local stack: re-authenticating replaces this device's session (SIGNED_IN) and a
+ * failed attempt leaves it untouched; saving a new password already revokes the other sessions'
+ * refresh tokens; `scope: 'others'` revokes them again and keeps this one. So a failure of that
+ * last call doesn't undo anything and isn't reported. Other devices keep their current access
+ * token until it expires (at most the JWT lifetime, 1 hour), then they're signed out.
+ */
+export function useChangePassword() {
+  const { client, session } = useAuth();
+  return useMutation({
+    mutationFn: async ({ currentPassword, newPassword }: ChangePasswordInput) => {
+      const email = session?.user.email;
+      // Every account has an email until Apple and Google sign-in arrive (task 6.1).
+      if (!email) throw new Error('This account has no email to re-authenticate with');
+
+      const reauth = await client.auth.signInWithPassword({ email, password: currentPassword });
+      if (reauth.error) throw reauth.error;
+
+      const { error } = await client.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+
+      await client.auth.signOut({ scope: 'others' });
+    },
+  });
+}

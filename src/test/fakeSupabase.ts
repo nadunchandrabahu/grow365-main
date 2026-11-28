@@ -89,8 +89,9 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       emit('USER_UPDATED', current);
       return ok({ user: current?.user ?? null });
     }),
-    signOut: jest.fn(async () => {
-      emit('SIGNED_OUT', null);
+    // Like supabase-js: scope `others` revokes the other sessions and keeps this one (no event).
+    signOut: jest.fn(async (options?: { scope?: 'global' | 'local' | 'others' }) => {
+      if (options?.scope !== 'others') emit('SIGNED_OUT', null);
       return { error: null };
     }),
   };

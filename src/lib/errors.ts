@@ -78,3 +78,21 @@ export function authErrorMessage(error: unknown): string {
   }
   return GENERIC_ERROR;
 }
+
+/**
+ * Change password (task 1.4) re-authenticates with the current password first, so
+ * `invalid_credentials` can only mean that password is wrong; and GoTrue's `same_password` there
+ * means the new password equals the current one. Everything else reads as elsewhere.
+ */
+const CHANGE_PASSWORD_CODES: Record<string, string> = {
+  invalid_credentials: 'Your current password isn’t right. Check it and try again.',
+  same_password: 'Choose a new password that’s different from your current one.',
+};
+
+export function changePasswordErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null && !isNetworkError(error)) {
+    const code = field(error, 'code');
+    if (typeof code === 'string' && CHANGE_PASSWORD_CODES[code]) return CHANGE_PASSWORD_CODES[code];
+  }
+  return authErrorMessage(error);
+}

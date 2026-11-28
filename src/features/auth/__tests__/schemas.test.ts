@@ -1,4 +1,5 @@
 import {
+  changePasswordSchema,
   codeSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -116,5 +117,56 @@ describe('reset-password schema', () => {
         resetPasswordSchema.safeParse({ ...VALID, password: 'short1', confirmPassword: 'short1' }),
       ),
     ).toBe('Use at least 8 characters.');
+  });
+});
+
+describe('change-password schema', () => {
+  const VALID = {
+    currentPassword: 'oldpass11',
+    newPassword: 'newpass22',
+    confirmPassword: 'newpass22',
+  };
+
+  it('accepts the current password and two matching strong new passwords', () => {
+    expect(changePasswordSchema.safeParse(VALID).success).toBe(true);
+  });
+
+  it('needs the current password but doesn’t apply the new-password rules to it', () => {
+    expect(firstError(changePasswordSchema.safeParse({ ...VALID, currentPassword: '' }))).toBe(
+      'Enter your current password.',
+    );
+    // Accounts may predate today's rules (or an admin set the password), so any current one goes.
+    expect(changePasswordSchema.safeParse({ ...VALID, currentPassword: 'short' }).success).toBe(
+      true,
+    );
+  });
+
+  it('applies the sign-up password rules to the new password', () => {
+    const short = { ...VALID, newPassword: 'short1', confirmPassword: 'short1' };
+    expect(firstError(changePasswordSchema.safeParse(short))).toBe('Use at least 8 characters.');
+    const noDigits = { ...VALID, newPassword: 'onlyletters', confirmPassword: 'onlyletters' };
+    expect(firstError(changePasswordSchema.safeParse(noDigits))).toBe('Use letters and numbers.');
+  });
+
+  it('rejects mismatched new passwords on the confirm field', () => {
+    const result = changePasswordSchema.safeParse({ ...VALID, confirmPassword: 'newpass23' });
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['confirmPassword'], message: 'The passwords don’t match.' }),
+    ]);
+  });
+
+  it('rejects a new password that is the same as the current one, on the new field', () => {
+    const same = {
+      currentPassword: 'samepass1',
+      newPassword: 'samepass1',
+      confirmPassword: 'samepass1',
+    };
+    const result = changePasswordSchema.safeParse(same);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['newPassword'],
+        message: 'Choose a new password that’s different from your current one.',
+      }),
+    ]);
   });
 });

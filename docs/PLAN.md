@@ -98,9 +98,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: set up custom SMTP on the dev project (SETUP §1). Supabase's built-in email only reaches project team members, two emails an hour. Then do one real sign-up on each phone.
   - Status (2026-11-28): Android `DONE`. Local stack: unit tests and Maestro flows. Cloud dev project: the human did a real sign-up, sign-in and forgot-password with a code on the Pixel, confirmed in the cloud auth logs. iOS `BLOCKED: Apple Developer account` (around 2026-12-05): repeat the real sign-up on the iPhone, then tick this task. Android sign-off is accepted for now, as with 0.3 and 0.7.
 
-- [ ] **1.4 Change password**
+- [x] **1.4 Change password**
   - Acceptance: Profile → Change password asks for the current password (re-authenticates with it), then the new one twice; on success other sessions are signed out.
   - Proof: unit tests; Maestro flow; pgTAP isn't needed (Supabase Auth owns this).
+  - Status (2026-11-28): `DONE`. 381 unit tests; Maestro 8/8 flows on the emulator, including `change-password.yaml`, which also checks that a second session is signed out.
 
 - [ ] **1.5 Delete account** `[plan-first]`
   - Acceptance: Profile → Delete account explains what will be deleted, asks for confirmation (type DELETE), and calls the Edge Function `delete-account`, which runs the effects in R10 and deletes the auth user. The user lands on the welcome screen with a confirmation message.

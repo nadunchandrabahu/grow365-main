@@ -92,29 +92,30 @@ describe('root layout: signed in', () => {
     expect(screen.queryByTestId('welcome-screen')).toBeNull();
   });
 
-  it('signs out from home (this device only) and lands on the welcome screen', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/' });
+  it('signs out from Profile (this device only) and lands on the welcome screen', async () => {
+    // Sign out moved from the placeholder home to Profile in task 1.4 (SPEC §2).
+    await renderRouter(ROUTES, { initialUrl: '/profile' });
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
 
     expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
     expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(screen).toHavePathname('/welcome');
-    expect(screen.queryByTestId('home-placeholder')).toBeNull();
+    expect(screen.queryByTestId('profile-screen')).toBeNull();
   });
 
-  it('shows an error and stays on home when signing out fails', async () => {
+  it('shows an error and stays on Profile when signing out fails', async () => {
     fake.auth.signOut.mockResolvedValueOnce({
       error: Object.assign(new Error('Failed to fetch'), { name: 'AuthRetryableFetchError' }),
     } as never);
-    await renderRouter(ROUTES, { initialUrl: '/' });
+    await renderRouter(ROUTES, { initialUrl: '/profile' });
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
 
     expect(
       await screen.findByText('Couldn’t sign out. Check your connection and try again.'),
     ).toBeOnTheScreen();
-    expect(screen.getByTestId('home-placeholder')).toBeOnTheScreen();
+    expect(screen.getByTestId('profile-screen')).toBeOnTheScreen();
   });
 
   it('leaves the app when the session ends elsewhere (e.g. refresh token revoked)', async () => {
@@ -178,12 +179,15 @@ describe('root layout: signed out', () => {
     expect(screen).toHavePathname('/');
   });
 
-  it('keeps signed-out users out of other app screens too', async () => {
-    await renderRouter(ROUTES, { initialUrl: '/spike-reader' });
+  it.each(['/spike-reader', '/profile', '/profile/change-password'])(
+    'keeps signed-out users out of other app screens too (%s)',
+    async (url) => {
+      await renderRouter(ROUTES, { initialUrl: url });
 
-    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
-    expect(screen).toHavePathname('/welcome');
-  });
+      expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
+      expect(screen).toHavePathname('/welcome');
+    },
+  );
 });
 
 describe('root layout: before the stored session is read', () => {

@@ -1,5 +1,7 @@
 import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/index';
+import ChangePasswordRoute from '@/app/(app)/profile/change-password';
+import ProfileRoute from '@/app/(app)/profile/index';
 import AuthLayout from '@/app/(auth)/_layout';
 import ForgotPasswordRoute from '@/app/(auth)/forgot-password';
 import ResetPasswordRoute from '@/app/(auth)/reset-password';
@@ -15,6 +17,8 @@ export const APP_ROUTES = {
   '(app)/_layout': AppLayout,
   '(app)/index': HomeScreen,
   '(app)/spike-reader': () => null,
+  '(app)/profile/index': ProfileRoute,
+  '(app)/profile/change-password': ChangePasswordRoute,
   '(auth)/_layout': AuthLayout,
   '(auth)/welcome': WelcomeRoute,
   '(auth)/sign-in': SignInRoute,

@@ -18,6 +18,87 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-28 · Task 1.4 Change password · DONE (Android emulator; no device check required by the task)
+Update (same day, after the human freed disk space; C: 88 GB free):
+- `npm run e2e` (emulator-5554, local stack, `LOCAL_SUPABASE_KEY=***` in the log) → **8/8 flows passed** in 13m 7s:
+  - Auth session 2m 23s, **Change password 3m 10s**, Health 39s, Launch 11s, Password reset 2m 58s, Sign up 1m 32s, Reader spike 1m 44s, Themes 30s.
+  - Change password includes the second-session check: refresh 200 before the change, 400 after.
+- Screenshots then showed a bug: on Profile, "Change password" had no frame and its `›` wrapped to a second line; Home's Profile link had lost its pill.
+  - Cause: `<Link asChild>` drops a Pressable `style` given as a function.
+  - Fix: plain `Pressable` + `router.push` for both.
+  - Regression test first, failing (1 failed), then passing (`ProfileScreen.test.tsx`: the Home link has a border and the Change password row lays out as a row).
+- After the fix:
+  - `npm run verify:fast` → Jest **23 suites / 381 passed**, typecheck and lint clean, format clean.
+  - `npm run e2e -- --include-tags auth` → **4/4 passed** in 9m 29s (Auth session, Change password, Password reset, Sign up).
+- Screenshots checked in `artifacts/screens/`:
+  - `profile-light` and `-dark`: heading, email, a framed Change password row with `›`, Sign out in red/salmon.
+  - `change-password-wrong-light` and `-dark`: three masked fields, the hint, and "Your current password isn't right…" readable in both.
+  - `change-password-done-light` and `-dark`: "Password changed", the message, Done.
+  - `auth-signed-in`: Home with the Profile pill.
+- The two "Not run: Maestro" items below are resolved by this update.
+
+Original entry (before the disk space was freed):
+Changed:
+- `useChangePassword` (`src/features/auth/api/authMutations.ts`):
+  - re-authenticates with `signInWithPassword` (the session's email + current password);
+  - then `updateUser({ password })`, then `signOut({ scope: 'others' })`;
+  - a wrong current password stops it before anything changes.
+- `changePasswordSchema` (`src/features/auth/schemas.ts`):
+  - current password is required, without today's rules (older accounts);
+  - new password follows the sign-up rules, the confirmation must match, and new ≠ current.
+- `changePasswordErrorMessage` (`src/lib/errors.ts`): `invalid_credentials` → "Your current password isn't right…"; `same_password` → "Choose a new password that's different from your current one." Everything else uses the shared auth messages.
+- Screens:
+  - `ChangePasswordScreen` (form, then a "Password changed" state with Done);
+  - first `ProfileScreen` (`src/features/profile/`): email, Change password, Sign out. The full profile comes in 1.5, 1.6 and 5.1–5.3.
+  - Routes `src/app/(app)/profile/index.tsx` and `profile/change-password.tsx`, with a native Back header.
+  - The shared `useHeaderOptions` hook is used by the auth stack too.
+- Home placeholder: Sign out moved to Profile (SPEC §2); Home has a Profile link until tabs exist.
+- `src/features/profile/routes.ts` `PROFILE_HREF`: works around a Windows-only bug in Expo's typed-route generator (`@expo/router-server` `typed-routes/generate.js` removes `/index` before turning `\` into `/`, so the type says `/profile/index`). The router resolves `/profile` (tests assert it).
+- Tests:
+  - `fakeSupabase` `signOut` no longer emits SIGNED_OUT for `scope: 'others'`, like supabase-js.
+  - root-layout sign-out tests now start on Profile; the guard test also covers `/profile` and `/profile/change-password`.
+- Maestro:
+  - `change-password.yaml` (new);
+  - `subflows/sign-out.yaml` goes Home → Profile → Sign out;
+  - `scripts/other-session.js` signs in a second "device" through the local Auth API and checks its refresh token.
+  - `scripts/e2e.js` passes the local publishable key from the gitignored `.env` as `-e LOCAL_SUPABASE_KEY` (only for a local URL and an `sb_publishable_` value) and masks it in the log.
+Proof:
+- Probe against the local stack (supabase-js 2.119.2, throwaway user, deleted afterwards):
+  - wrong current password → `invalid_credentials` 400, and the session is unchanged;
+  - `same_password` 422; `weak_password` 422 with reasons `length` / `characters`;
+  - after `updateUser` another session's refresh → `refresh_token_not_found`, so GoTrue already revokes other sessions;
+  - `signOut({scope:'others'})` revoked a newer session and kept this one;
+  - old password refused, new one works;
+  - 40 wrong sign-ins in a row hit no local rate limit.
+- Tests first: 6 suites failed (missing modules, routes and functions), then passed.
+- `npm run verify:fast` → typecheck and lint clean, Jest **23 suites / 380 passed**, 0 failed. `npm run format:check` clean.
+- New tests:
+  - `changePassword.test.tsx` (12);
+  - `ProfileScreen.test.tsx` (5);
+  - `schemas.test.ts` (+5);
+  - `errors.test.ts` (+3);
+  - `e2e-script.test.ts` (+7);
+  - `root-layout.test.tsx` (2 moved to Profile, guard test now 3 cases).
+- Mutation check, 5 deliberate breaks, all caught:
+  - skip re-auth → 4 failed;
+  - `global` scope → 2 failed;
+  - no sign-out of others → 1 failed;
+  - allow new = current → 2 failed;
+  - generic wrong-password message → 2 failed.
+- **Not run: Maestro.**
+  - The `Pixel_10_Pro` emulator wouldn't start. First not enough commit memory: 4,058 MB free, 4,096 needed. That cleared after stopping the leftover cloud Metro (PID 31784).
+  - Then "Your device does not have enough disk space to run avd": C: has 1.5 GB free.
+  - Measured (read-only): Temp 5.0 GB, npm cache 4.6 GB, Gradle caches 5.5 GB, Docker WSL disk 13.5 GB, `android/app/build` 1.45 GB.
+- No screenshots yet.
+Device check (human): Pixel against the local stack after the Maestro run: Profile → Change password with a wrong, then the right current password; a second phone or browser session signed out.   [ ] Android   [ ] iPhone (Apple account)
+Not verified / risks:
+- The Maestro flow (including `other-session.js`, which uses Maestro's `http.post`) hasn't run yet. It may need fixes.
+- Other devices keep a valid access token until it expires (JWT lifetime, 1 hour); only their refresh is refused. That's standard Supabase behaviour.
+- Each re-authentication creates a new session; this device's earlier one is revoked by the final `scope: 'others'` call. If someone abandons after a refused new password, an unused session stays on the server until it expires.
+- Hardening for 6.2: GoTrue's `require_current_password` would also enforce the current password on the server (it would need a config change on cloud; it doesn't apply to sessions from email codes).
+- Apple/Google accounts (6.1) have no password; Change password must be hidden or replaced for them then.
+Next: the human frees disk space (or OKs `npm cache clean --force`, about 4.6 GB), then run `npm run e2e -- --include-tags auth`, check the screenshots, and commit 1.4.
+
 ### 2026-11-28 · Task 1.3 Sign up, verify, sign in, forgot password · Android + cloud dev: DONE · iOS: BLOCKED: Apple Developer account
 Changed:
 - Cloud dev project: the human set the auth settings (SETUP §1) and Brevo custom SMTP. With the human's OK, I pushed only the two email templates; details and diagnosis are in the 2026-11-22 entry's 2026-11-28 update.

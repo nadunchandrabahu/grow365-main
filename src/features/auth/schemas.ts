@@ -69,5 +69,26 @@ export const resetPasswordSchema = z
   });
 export type ResetPasswordValues = z.input<typeof resetPasswordSchema>;
 
+/**
+ * Change password (task 1.4). The current password only has to be present: the account may
+ * predate today's rules. The new one follows the sign-up rules and must differ from the current
+ * one (the server refuses that too, as `same_password`).
+ */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, { error: 'Enter your current password.' }),
+    newPassword,
+    confirmPassword: z.string(),
+  })
+  .refine((values) => values.newPassword === values.confirmPassword, {
+    path: ['confirmPassword'],
+    error: 'The passwords don’t match.',
+  })
+  .refine((values) => values.newPassword !== values.currentPassword, {
+    path: ['newPassword'],
+    error: 'Choose a new password that’s different from your current one.',
+  });
+export type ChangePasswordValues = z.input<typeof changePasswordSchema>;
+
 /** Route params that carry an email (verify-email, reset-password, forgot-password). */
 export const emailParamSchema = email;
