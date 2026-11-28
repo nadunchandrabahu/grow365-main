@@ -137,7 +137,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: the Form fields from R11; the response Sheet gains `Status` (Published/Unpublished), `Sync status`, `Synced at` and `Error` columns; `apps-script/Code.gs` has an installable on-form-submit trigger and a "Grow365" menu (Sync selected rows, Sync all rows, Check links); the endpoint and secret live in Script Properties. Code is kept in the repo (optionally pushed with `clasp`).
   - Proof: three sample rows (yesterday, today, tomorrow) synced to the dev project with their status written back; a bad URL row shows a readable error in the Sheet.
   - Human: create the Form and Sheet in the ministry's Google account, paste the script, add the Script Properties, and authorise the trigger.
-  - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. `AWAITING human`: Google setup and the four test answers.
+  - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. `AWAITING human`: Google setup and the four test answers. **Dev note (2026-11-29): the Form, Sheet and script are in the developer's own Google account for now. Migrate to the ministry account before release (DECISIONS D14, task 6.5).**
 
 - [ ] **2.4 Home screen**
   - Acceptance: a streak chip in the header and a three-page horizontal pager (Yesterday, Today, Tomorrow) that opens on Today, one page visible at a time. Each page shows the study name at the top and one large cover image (expo-image with placeholder), plus the day label and date. Tapping opens the reader. Missing-study, loading, offline (cached data) and error states. Pull to refresh. Page dots with accessible labels.
@@ -243,6 +243,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 - [ ] **6.5 Production and beta testing** `[human]`
   - Acceptance: prod Supabase project on the Pro plan in US East, migrations applied, secrets set, custom SMTP; EAS production builds; TestFlight and Google Play testing tracks live; a feedback channel for testers.
+  - Account migrations (deferred by the human while developing): move the content pipeline (Form, Sheet, Apps Script) from the developer's Google account to the ministry's, with a new prod `INGEST_HMAC_SECRET`; move the Expo project to a ministry organisation (DECISIONS D14).
   - Proof: build IDs, migration list, smoke test against prod logged.
 
 **Phase 6 gate:** `/phase-gate` plus a full regression on both phones.

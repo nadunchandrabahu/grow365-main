@@ -95,6 +95,10 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 **Why:** the app is published under the ministry's name; new personal Google Play accounts must run a closed test with 12 testers for 14 days before going to production, while organisation accounts don't; moving an app between accounts later is extra work, especially with Sign in with Apple.
 **Money:** Apple $99 a year (US nonprofits that publish only free apps can request a fee waiver; it ends once in-app purchases ship); Google $25 once.
 **Change (2026-11-21, approved by the human):** the Expo project starts on the developer's personal Expo account, `@nadunchandrabahu/grow365` (EAS project ID `91ca160d-caab-4c9d-a607-6210ff87e3ac`), instead of a ministry-owned `grow365` organisation. Apple, Google and Supabase ownership is unchanged by this. To move later: create the ministry organisation, transfer the project in the Expo dashboard (project settings → transfer), update `owner` in `app.config.ts`, and re-create EAS environment variables and credentials there. Do this before the first store submission (task 6.4) so store credentials are never tied to the personal account.
+**Change (2026-11-29, the human's choice):** while developing, the content pipeline (Google Form, response Sheet and Apps Script, task 2.3) runs in the **developer's own Google account**, not the ministry's. Migrate it before release (task 6.5):
+1. Create the Form and Sheet again in the ministry account (`apps-script/README.md` steps 1–4), with a **new** `INGEST_HMAC_SECRET` for the production project.
+2. Copy over any real study rows and run Sync all.
+3. Delete the developer-account Form, Sheet and script, or remove its Script Properties.
 
 ## D15. Data access: RPC-only study reads and a private-schema allowlist
 Decided 2026-11-29 (task 2.1, approved by the human).
