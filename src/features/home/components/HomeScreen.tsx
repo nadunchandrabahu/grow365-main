@@ -9,6 +9,8 @@ import { useAuth } from '@/features/auth/components/AuthProvider';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { StudyPager } from '@/features/home/components/StudyPager';
 import { PROFILE_HREF } from '@/features/profile/routes';
+import { useStreak } from '@/features/streak/api/streak';
+import { StreakChip } from '@/features/streak/components/StreakChip';
 import { deviceTimeZone, greetingFor, now } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -19,17 +21,18 @@ const CONTENT_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 /**
  * Home (task 2.4, SPEC §2): a greeting, then Yesterday / Today / Tomorrow. Handles loading,
  * a missing study, errors, and offline (keeping studies already loaded). Pull down to refresh.
- * The streak chip joins the header in task 2.6.
+ * The header's streak chip (task 2.6) refreshes with the page.
  */
 export function HomeScreen() {
   const { colors, spacing } = useTheme();
   const home = useHomePages();
+  const streak = useStreak();
   const [refreshing, setRefreshing] = useState(false);
   const offline = home.isError && isOfflineError(home.error);
 
   const refresh = async () => {
     setRefreshing(true);
-    await home.refetch();
+    await Promise.all([home.refetch(), streak.refetch()]);
     setRefreshing(false);
   };
 
@@ -114,6 +117,7 @@ function HomeHeader() {
       >
         {name ? `${greeting}, ${name}` : greeting}
       </Text>
+      <StreakChip />
       <Pressable
         testID="home-profile-link"
         accessibilityRole="link"

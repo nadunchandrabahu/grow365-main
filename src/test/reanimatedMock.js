@@ -43,4 +43,25 @@ module.exports = {
   cubicBezier: () => 'cubic-bezier',
   Easing: { bezier: () => (t) => t, linear: (t) => t },
   useReducedMotion: () => false,
+  // Shared values (task 2.6): animations jump to their end value; styles are computed once.
+  useSharedValue: (initial) => {
+    const { useRef } = require('react');
+    const ref = useRef(null);
+    if (ref.current === null) {
+      let value = initial;
+      ref.current = {
+        get: () => value,
+        set: (next) => {
+          value = next;
+        },
+        value,
+      };
+    }
+    return ref.current;
+  },
+  useAnimatedStyle: (factory) => factory(),
+  withTiming: (toValue) => toValue,
+  withSpring: (toValue) => toValue,
+  withDelay: (_delay, animation) => animation,
+  withSequence: (...animations) => animations[animations.length - 1],
 };

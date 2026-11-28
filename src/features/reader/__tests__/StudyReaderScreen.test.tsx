@@ -48,7 +48,10 @@ beforeEach(() => {
   if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
   fake = createFakeSupabase(fakeSession('alice@test.local'));
   fake.rpcResults.get_study = { data: [ROW], error: null };
-  fake.rpcResults.record_study_view = { data: [{ completed: false }], error: null };
+  fake.rpcResults.record_study_view = {
+    data: [{ completed: false, current_streak: 0 }],
+    error: null,
+  };
   jest.mocked(getSupabase).mockReturnValue(fake.client);
 });
 

@@ -91,7 +91,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "get_study":
+            "get_my_streak":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "current": number,"longest": number,"today_completed": boolean
+            }[]
+                           },
+"get_study":
 { Args: { "p_study_id": string }; Returns: {
               "cover_path": string,"express_url": string,"id": string,"reader_mode": string,"scripture_ref": string,"study_date": string,"title": string
             }[]
@@ -106,7 +111,7 @@ isOneToOne: false
                            },
 "record_study_view":
 { Args: { "p_seconds": number,"p_study_id": string }; Returns: {
-              "completed": boolean
+              "completed": boolean,"current_streak": number
             }[]
                            },
 "set_my_timezone":

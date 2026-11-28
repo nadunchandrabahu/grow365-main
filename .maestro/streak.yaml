@@ -1,0 +1,60 @@
+# Task 2.6: the Home streak chip. Sign in → the chip shows → read today's study past R3's 20 s →
+# back on Home the chip says today's study is read (and the streak grew if it wasn't before).
+# Signs in as the local seed user alice (UTC). Needs internet on the emulator (Adobe's page).
+# Earlier runs may already have read today's study, so the first check accepts any chip state.
+appId: ${APP_ID}
+name: Streak
+tags:
+  - streak
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: streak-chip
+    timeout: 30000
+    label: The streak chip shows
+- assertVisible:
+    id: streak-chip
+    text: '(No streak yet\. Read today’s study to start one\.|\d+-day streak\. .*)'
+- takeScreenshot: screens/streak-before-light
+
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: study-reader-loading
+    timeout: 60000
+    label: The study page appears
+# Read for 25 s, more than R3's 20 s (Maestro has no sleep: wait for something that never shows).
+- extendedWaitUntil:
+    visible:
+      id: never-shown
+    timeout: 25000
+    optional: true
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+- extendedWaitUntil:
+    visible:
+      id: streak-chip
+      text: '\d+-day streak\. You’ve read today’s study\.'
+    timeout: 15000
+    label: The chip says today's study is read
+- waitForAnimationToEnd
+- takeScreenshot: screens/streak-after-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/streak-after-dark
+- setDarkMode: disabled

@@ -15,6 +15,7 @@ import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/a
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
 import { parseReaderMessage } from '@/features/reader/lib/messages';
 import { decideNavigation } from '@/features/reader/lib/navigation';
+import { streakKeys } from '@/features/streak/api/streak';
 import { FIRST_CONTENT_SCRIPT } from '@/features/reader/lib/pageScripts';
 import {
   classifyLoadError,
@@ -86,12 +87,21 @@ function StudyPage({ study }: { study: ReaderStudy }) {
   const injectedEarly = useRef(false);
   const webView = useRef<ComponentRef<typeof WebView>>(null);
 
+  const queryClient = useQueryClient();
+  const streakRefreshed = useRef(false);
   const report = useCallback(
     (seconds: number) => {
-      // A lost report only delays completion; the next one counts again.
-      recordStudyView(client, study.id, seconds).catch(() => undefined);
+      recordStudyView(client, study.id, seconds)
+        .then(({ completed }) => {
+          // R4: the first completed report may grow the streak; Home's chip refetches it.
+          if (!completed || streakRefreshed.current) return;
+          streakRefreshed.current = true;
+          void queryClient.invalidateQueries({ queryKey: streakKeys.all });
+        })
+        // A lost report only delays completion; the next one counts again.
+        .catch(() => undefined);
     },
-    [client, study.id],
+    [client, queryClient, study.id],
   );
   useViewTracking({ active: status.kind === 'ready' && focused, onReport: report });
 

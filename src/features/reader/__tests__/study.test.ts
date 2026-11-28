@@ -1,4 +1,5 @@
-import { shouldRetryStudy, toReaderStudy } from '@/features/reader/api/study';
+import { recordStudyView, shouldRetryStudy, toReaderStudy } from '@/features/reader/api/study';
+import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // Task 2.5: get_study rows (SPEC §6) → what the reader needs. Validated, because the reader
 // loads the URL it is given.
@@ -65,5 +66,32 @@ describe('shouldRetryStudy', () => {
   it('retries any other failure once', () => {
     expect(shouldRetryStudy(0, { message: 'boom', code: 'XX000' })).toBe(true);
     expect(shouldRetryStudy(1, { message: 'boom', code: 'XX000' })).toBe(false);
+  });
+});
+
+describe('recordStudyView', () => {
+  it('sends the seconds and returns completion and the current streak (task 2.6)', async () => {
+    const fake = createFakeSupabase(fakeSession('alice@test.local'));
+    fake.rpcResults.record_study_view = {
+      data: [{ completed: true, current_streak: 4 }],
+      error: null,
+    };
+    await expect(recordStudyView(fake.client, ROW.id, 15)).resolves.toEqual({
+      completed: true,
+      currentStreak: 4,
+    });
+    expect(fake.rpc).toHaveBeenCalledWith('record_study_view', {
+      p_study_id: ROW.id,
+      p_seconds: 15,
+    });
+  });
+
+  it('passes server errors on and rejects a malformed answer', async () => {
+    const fake = createFakeSupabase(fakeSession('alice@test.local'));
+    const error = { message: 'STUDY_NOT_ACCESSIBLE', code: 'P0001' };
+    fake.rpcResults.record_study_view = { data: null, error };
+    await expect(recordStudyView(fake.client, ROW.id, 15)).rejects.toBe(error);
+    fake.rpcResults.record_study_view = { data: [{ completed: true }], error: null };
+    await expect(recordStudyView(fake.client, ROW.id, 15)).rejects.toThrow();
   });
 });

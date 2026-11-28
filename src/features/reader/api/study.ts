@@ -89,17 +89,25 @@ export function useStudy(studyId: string) {
   });
 }
 
-/** R3: adds foreground seconds to the caller's view. Returns whether the view is completed. */
+/** What the server says after a report: is the view completed, and the streak (R3, R4). */
+export type ViewReport = { completed: boolean; currentStreak: number };
+
+const viewReportRows = z
+  .array(z.object({ completed: z.boolean(), current_streak: z.number().int().min(0) }))
+  .length(1);
+
+/** R3: adds foreground seconds to the caller's view. Returns completion and the current streak. */
 export async function recordStudyView(
   client: AppSupabaseClient,
   studyId: string,
   seconds: number,
-): Promise<boolean> {
+): Promise<ViewReport> {
   const { data, error } = await client.rpc('record_study_view', {
     p_study_id: studyId,
     p_seconds: seconds,
   });
   if (error) throw error;
-  const [row] = z.array(z.object({ completed: z.boolean() })).parse(data);
-  return row?.completed ?? false;
+  const [row] = viewReportRows.parse(data);
+  if (!row) throw new Error('record_study_view returned no row');
+  return { completed: row.completed, currentStreak: row.current_streak };
 }

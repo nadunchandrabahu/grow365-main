@@ -153,9 +153,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Header buttons (decided 2026-11-29 while building 2.5): the bookmark toggle comes with 3.3 and the journal button with 3.2, when the tables behind them exist. No buttons that do nothing in the meantime.
   - Human: device check on both phones.
 
-- [ ] **2.6 Streak**
+- [x] **2.6 Streak**
   - Acceptance: `get_my_streak()` returns `{current, longest, today_completed}` per R4; the Home chip updates after a completed view, with a small celebration and haptic when it grows.
   - Proof: pgTAP running every row of SPEC §10.3; RNTL test for the chip states.
+  - Status (2026-11-29): Android `DONE`. Proof: 247 pgTAP (`streak.test.sql` runs every §10.3 row plus timezone, DST and edge cases), 552 unit tests, 18/18 app and 9/9 SQL mutants, and the Streak, Home, Reader and smoke flows. Deployed to cloud dev, and the human's 5-step Pixel check passed. `expo-haptics` added with the human's approval. iOS `BLOCKED: Apple Developer account`.
 
 **Phase 2 gate:** `/phase-gate`, plus a content-team trial: someone at the ministry adds a study through the Form and sees it appear in the app.
 

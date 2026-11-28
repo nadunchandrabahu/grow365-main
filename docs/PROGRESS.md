@@ -18,6 +18,61 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.6 Streak · Android: DONE · iOS: BLOCKED: Apple Developer account
+- Human: ran the 5-step Pixel check against the cloud dev project and reported "all checks pass". The steps covered: the chip states, growth after reading (swell, leaf and buzz), no repeat celebration, Remove animations, and pull to refresh and layout.
+- Ticked 2.6 in PLAN. The iPhone check comes when the Apple account arrives.
+- Next: every Phase 2 task is ticked, so the Phase 2 gate (`/phase-gate`) is next, plus the content-team trial (someone at the ministry adds a study through the Form and sees it in the app).
+
+### 2026-11-29 · Task 2.6 Streak · AWAITING DEVICE CHECK (Pixel)
+Changed:
+- Migration `20261128225936_streak.sql`:
+  - `private.streak(p_user, p_now)` (server-only helper): R4 over every published study dated up to the caller's `local_today`. It counts back from today if today's study is completed, otherwise from yesterday. Dates without a published study are skipped. Tomorrow read early counts once its date arrives. `longest` comes from a gaps-and-islands query.
+  - `private.get_my_streak` (allowlisted, `assert_caller`) and the `public.get_my_streak()` SECURITY INVOKER wrapper.
+  - `record_study_view` now returns `(completed, current_streak)`. Both functions were dropped and recreated (the return type changed) with the same rules and grants.
+  - Types regenerated. SPEC §6 updated.
+- `features/streak`:
+  - `api/streak.ts`: `streakKeys`, `toStreak` (zod, exactly one row), `useStreak` (no retry offline).
+  - `lib/streakGrowth.ts`: `nextGrowth` decides when to celebrate. Never on the first value; once per growth; held while Home is hidden behind the reader; a fall becomes the new baseline. Also the accessibility label and announcement text.
+  - `components/StreakChip.tsx`: a leaf and the number in Home's header. Outlined while today is still to read; filled orange (dark text, 7.8:1) once it's read. A placeholder while loading; hidden if it can't load and nothing is cached.
+  - The chip's growth moment: a 160 ms swell and 240 ms settle, the leaf unfurling (320 ms), a 200 ms fade only with Reduce Motion, one success haptic, and one screen-reader announcement.
+- Reader: `recordStudyView` returns `{completed, currentStreak}`. The first completed report on a page refreshes the streak query once.
+- Home: the chip sits between the greeting and the avatar. Pull to refresh also refreshes the streak.
+- `expo-haptics` added (`npx expo install`, human approved 2026-11-29); rebuilt the dev build for the emulator and the Pixel. A Jest stand-in is in `jest.setup.js`, and the Reanimated test stand-in now has shared values.
+- Maestro `streak.yaml` (tags `streak`, `backend`): the chip shows → read today's study for 25 s → back → the chip says today's study is read → light and dark screenshots.
+Proof:
+- Tests first. `streak.test.sql` failed before the migration (function missing); the unit and screen suites failed before the code.
+- `npm run test:db` → **13 files, 247 passed**. `streak.test.sql` has 37 assertions:
+  - every row of SPEC §10.3, by name (Kiritimati included);
+  - tomorrow counting the next day;
+  - an unpublished date and a date with no study at all are both skipped;
+  - Honolulu (UTC−10) and Chicago across the DST change;
+  - an incomplete view doesn't count; another user's views don't count;
+  - `record_study_view` returns the streak before and after completion, and after reading tomorrow early;
+  - the public wrapper at the real time, NOT_ALLOWED, anon 42501, a null user, no studies at all, and the result shapes.
+  - The `security.test.sql` allowlist now includes `get_my_streak`.
+- `npm run verify:fast` → **39 suites, 552 passed**; typecheck, lint and format clean.
+- Mutation checks:
+  - App side (scratchpad `mut/mutate26.js`) → **18/18 killed**. The first run missed one, "refetch the streak after a report that didn't complete", now covered.
+  - SQL (scratchpad `mut/mutate26sql.js`, a reset and full pgTAP run per mutant) → **9/9 killed**: anchor, future dates, unpublished dates, incomplete views, longest, missed days, timezone, `assert_caller`, and `record_study_view`'s streak.
+- Maestro `--include-tags streak,home,reader,smoke` with `METRO_URL=http://10.0.2.2:8082` → **6/6 passed** (9m 18s). After the leaf fix, Streak passed again (1m 28s).
+  - Before that: one run failed at start-up because I forgot the 8082 URL, and one failed because the driver was left behind when I stopped that run. Both were my mistakes in the run, not the app.
+- Screenshots checked:
+  - `streak-before-light.png` and `streak-after-light.png`: chip "1", filled, leaf readable, header not crowded.
+  - `streak-after-dark.png`: orange chip on navy, dark text.
+  - The first shots showed the leaf turned 45° looking like an eye, so the leaf is now unrotated and points up-right; re-shot and checked.
+  - The outlined "not read yet" state isn't in the screenshots, because alice had already read today's study in the Reader flow. It's covered by the RNTL tests and the device check.
+- Cloud dev (human: "After the e2e run", 2026-11-29):
+  - `db push --linked --dry-run` listed only `20261128225936_streak.sql`, no seeds. Then `db push --remote --yes` applied it.
+  - Check with the publishable key only: anon `rpc/get_my_streak` → 401 `42501`, while a missing function → 404 `PGRST202`.
+Device check (human, Pixel on the cloud dev project):
+1. Open Home → the leaf chip sits between the greeting and your avatar. If you haven't read today's study, it's outlined with your streak number; with TalkBack it reads "N-day streak. Read today's study to keep it going." (or "No streak yet…").   [ ] Android
+2. Open today's study and read for at least 25 s, then go back → the chip turns orange and the number goes up by one (if today wasn't read already). It swells once, the leaf unfurls, and you feel one short success buzz.   [ ] Android
+3. Go into the study and back again → no second celebration or buzz.   [ ] Android
+4. Settings → Accessibility → Remove animations on, and repeat on a day/account where the streak grows (or note it for tomorrow) → just a short fade, still one buzz.   [ ] Android
+5. Pull down on Home → the chip refreshes and stays the same. Motion feels smooth with nothing janky, and the chip doesn't crowd a long greeting at your text size.   [ ] Android
+Not verified / risks: iPhone (Apple account). The growth moment's feel and the haptic can only be judged on a phone. The streak doesn't refresh by itself at local midnight; pull to refresh or reopening Home updates it (same as Home's studies).
+Next: the human's Pixel check, then tick 2.6 and run the Phase 2 gate.
+
 ### 2026-11-29 · Task 2.5 Reader screen · Android: DONE · iOS: BLOCKED: Apple Developer account
 - With memory freed: `npm run e2e -- --include-tags home,smoke` → **4/4 passed** (Auth session, Health, Home, Launch; 3m 44s). The earlier Home failure was start-up under memory pressure.
 - Human: ran the 6-step Pixel check against the cloud dev project and reported "works as intended". The steps were: cover then page; scrolling; external link; offline and Try again; read then Back; Remove animations.

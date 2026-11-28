@@ -41,3 +41,13 @@ jest.mock('react-native-webview', () => {
   });
   return { __esModule: true, WebView, default: WebView };
 });
+
+// expo-haptics is a native module (task 2.6). Tests read the calls from this stand-in.
+jest.mock('expo-haptics', () => ({
+  __esModule: true,
+  notificationAsync: jest.fn(async () => undefined),
+  impactAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+}));

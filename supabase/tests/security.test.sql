@@ -101,7 +101,7 @@ select results_eq(
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       order by 1 $$,
-  $$ values ('get_study'::text), ('home_studies'), ('record_study_view') $$,
+  $$ values ('get_my_streak'::text), ('get_study'), ('home_studies'), ('record_study_view') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
 select is_empty(

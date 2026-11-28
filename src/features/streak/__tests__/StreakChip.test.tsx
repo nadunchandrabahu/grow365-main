@@ -1,0 +1,190 @@
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { AccessibilityInfo } from 'react-native';
+
+import * as dates from '@/lib/dates';
+import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
+import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
+
+// Task 2.6: the Home streak chip. Env, the Supabase client, the clock, the WebView and haptics are
+// the boundaries; Home, the reader, the query hooks and the growth rule are real.
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getEnv: jest.fn(),
+  requireEnv: jest.fn(),
+}));
+jest.mock('@/lib/supabase', () => ({
+  ...jest.requireActual('@/lib/supabase'),
+  getSupabase: jest.fn(),
+}));
+
+const VALID_ENV: EnvResult = {
+  ok: true,
+  env: {
+    supabaseUrl: 'http://10.0.2.2:54321',
+    supabasePublishableKey: 'sb_publishable_test',
+    appEnv: 'local',
+  },
+};
+
+const TODAY_ID = '00000000-0000-4000-8000-000000000002';
+const STUDY_URL = 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh';
+const TODAY = {
+  id: TODAY_ID,
+  study_date: '2026-11-29',
+  relative_day: 0,
+  title: 'Walking in the Light',
+  cover_path: null,
+  express_url: STUDY_URL,
+  scripture_ref: '1 John 1:5-10',
+};
+
+let fake: ReturnType<typeof createFakeSupabase>;
+
+function streakIs(current: number, longest: number, todayCompleted: boolean) {
+  fake.rpcResults.get_my_streak = {
+    data: [{ current, longest, today_completed: todayCompleted }],
+    error: null,
+  };
+}
+
+beforeEach(() => {
+  jest.mocked(getEnv).mockReturnValue(VALID_ENV);
+  if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
+  jest.spyOn(dates, 'deviceTimeZone').mockReturnValue('UTC');
+  jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-11-29T08:00:00Z'));
+  fake = createFakeSupabase(fakeSession('alice@test.local'));
+  fake.rpcResults.home_studies = { data: [TODAY], error: null };
+  fake.rpcResults.get_study = {
+    data: [{ ...TODAY, relative_day: undefined, reader_mode: 'page' }],
+    error: null,
+  };
+  fake.rpcResults.record_study_view = {
+    data: [{ completed: false, current_streak: 2 }],
+    error: null,
+  };
+  streakIs(2, 5, false);
+  jest.mocked(getSupabase).mockReturnValue(fake.client);
+  jest.mocked(Haptics.notificationAsync).mockClear();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+async function openHome() {
+  await renderRouter(APP_ROUTES, { initialUrl: '/' });
+  return await screen.findByTestId('home-screen');
+}
+
+describe('streak chip', () => {
+  it('shows the streak while today is still to read', async () => {
+    await openHome();
+    const chip = await screen.findByLabelText('2-day streak. Read today’s study to keep it going.');
+    expect(chip).toHaveTextContent('2');
+    expect(screen.getByTestId('streak-leaf')).toBeOnTheScreen();
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled(); // opening the app isn't growth
+  });
+
+  it('fills in once today’s study is read', async () => {
+    streakIs(3, 5, true);
+    await openHome();
+    expect(
+      await screen.findByLabelText('3-day streak. You’ve read today’s study.'),
+    ).toHaveTextContent('3');
+    expect(screen.getByTestId('streak-leaf-filled')).toBeOnTheScreen();
+  });
+
+  it('invites a first read when there is no streak', async () => {
+    streakIs(0, 0, false);
+    await openHome();
+    expect(
+      await screen.findByLabelText('No streak yet. Read today’s study to start one.'),
+    ).toHaveTextContent('0');
+  });
+
+  it('shows a placeholder while loading', async () => {
+    fake.rpc.mockImplementation(async (name: string) =>
+      name === 'get_my_streak'
+        ? new Promise<never>(() => undefined)
+        : (fake.rpcResults[name] ?? { data: null, error: null }),
+    );
+    await openHome();
+    expect(await screen.findByLabelText('Loading your streak')).toBeOnTheScreen();
+  });
+
+  it('stays out of the way when the streak can’t load', async () => {
+    fake.rpcResults.get_my_streak = { data: null, error: { message: 'boom', code: 'XX000' } };
+    await openHome();
+    expect(await screen.findByText('Walking in the Light')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByLabelText('Loading your streak')).toBeNull());
+    expect(screen.queryByTestId('streak-chip')).toBeNull();
+  });
+
+  it('refreshes with a pull, and celebrates growth once (haptic + announcement)', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await openHome();
+    await screen.findByLabelText('2-day streak. Read today’s study to keep it going.');
+    streakIs(3, 5, true);
+    const control = screen.getByTestId('home-scroll').props.refreshControl as {
+      props: { onRefresh: () => void };
+    };
+    await act(async () => control.props.onRefresh());
+    expect(
+      await screen.findByLabelText('3-day streak. You’ve read today’s study.'),
+    ).toHaveTextContent('3');
+    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(
+      Haptics.NotificationFeedbackType.Success,
+    );
+    expect(announce).toHaveBeenCalledWith('Streak grew to 3 days.');
+    await act(async () => control.props.onRefresh());
+    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates after a completed view in the reader, celebrating back on Home', async () => {
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.mocked(dates.now).mockImplementation(() => new Date(Date.now()));
+    await openHome();
+    await screen.findByLabelText('2-day streak. Read today’s study to keep it going.');
+    const streakCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'get_my_streak');
+    const before = streakCalls().length;
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Open today’s study: Walking in the Light' }),
+    );
+    const webView = await screen.findByTestId('study-reader-webview');
+    await act(async () =>
+      webView.props.onMessage({ nativeEvent: { data: '{"type":"content"}', url: STUDY_URL } }),
+    );
+    // The first report (15 s) doesn't complete the view: the streak is left alone.
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('record_study_view', expect.anything()),
+    );
+    await act(async () => undefined);
+    expect(streakCalls().length).toBe(before);
+
+    fake.rpcResults.record_study_view = {
+      data: [{ completed: true, current_streak: 3 }],
+      error: null,
+    };
+    streakIs(3, 5, true);
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() => expect(streakCalls().length).toBeGreaterThan(before));
+    // Two more reports, still completed: the streak is refetched only once.
+    await act(async () => jest.advanceTimersByTime(30_000));
+    expect(streakCalls().length).toBe(before + 1);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled(); // Home is hidden behind the reader
+
+    await act(async () => router.back());
+    expect(
+      await screen.findByLabelText('3-day streak. You’ve read today’s study.'),
+    ).toHaveTextContent('3');
+    await waitFor(() => expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1));
+  });
+});
