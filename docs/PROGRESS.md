@@ -18,6 +18,46 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Cloud deploy for 2.1/2.2 · DONE · Task 2.3 Google Form, Sheet and Apps Script · Script DONE · AWAITING human (Google setup and test rows)
+Human OK (2026-11-29, "deploy both").
+Cloud dev project:
+- `db push --remote --dry-run` listed exactly `20261128182841_studies.sql` and `20261128185055_study_covers_bucket.sql`, no seeds. Then `--yes` applied both.
+- `functions deploy ingest-study` (1.7 MB).
+- `INGEST_HMAC_SECRET`: a random 32-byte value generated into `secrets/ingest-study.env` (gitignored, never printed), set with `secrets set --env-file … --yes`. `secrets list` shows it (digest only).
+- Smoke test without writing data:
+  - wrong secret → 401 `BAD_SIGNATURE`;
+  - right secret with a bad link → 422 `INVALID_INPUT` and the plain message. This proves the cloud secret matches the file.
+Reminder: the human asked (2026-11-29) to finish 1.6 (legal pages) before publishing. It's in memory and PLAN 1.6, and comes up whenever they ask what's left.
+2.3, changed:
+- `apps-script/Code.gs`:
+  - pure helpers (`bytesToHex`, `signBody` with UTF-8, `toIsoDate` in the Sheet's zone, `driveFileId`, `columnIndex` by header title, `buildPayload`, `describeResult`);
+  - `callIngest` (signed POST, Script Properties only);
+  - `syncRow`: cover file from Drive (JPEG/PNG/WebP, ≤ 3 MB checked before upload) → `awaiting_cover` → PUT to the signed URL → `finalise_cover`;
+  - writes Sync status, Synced at and Error;
+  - installable `onFormSubmit` (defaults Status to Published);
+  - menu: Sync selected rows, Sync all rows (5-minute budget, 300 ms pause, resumes from a saved row), Check links, Set up (columns, Status dropdown, trigger).
+- `apps-script/appsscript.json`: V8, Sydney zone, narrow scopes (`spreadsheets.currentonly`, `script.external_request`, `script.scriptapp`, `script.container.ui`, `drive.readonly`).
+- `apps-script/README.md`: step-by-step setup for the ministry account. It has no real URL or secret, only where to copy them from.
+- `.claude/rules/apps-script.md`: Check links uses GET (`UrlFetchApp` has no HEAD method).
+Proof (so far):
+- `src/__tests__/apps-script.test.ts` (10): loads `Code.gs` in a sandbox with Apps Script-like stand-ins (signed HMAC bytes):
+  - shared HMAC vector matches; UTF-8 titles match Node's HMAC; signed-byte hex;
+  - columns found by title in any order (required ones enforced); Form dates read in the Sheet zone (a Sydney midnight gives the right day);
+  - Drive id parsing; payload building (Unpublished → `is_published: false`); Error text;
+  - no real project URL, key or 64-hex secret in the code.
+- `supabase/functions/ingest-study/apps_script_contract_test.ts` (3): `Code.gs`'s `buildPayload` output passes `ingest-study`'s own `parseRequest` (published, unpublished with cover, missing date gives the plain message).
+- `npm run verify` → Jest **27 / 417**, pgTAP **194**, Deno **61**; lint, typecheck and format clean.
+Human (to finish 2.3), steps in `apps-script/README.md`:
+1. Create the Form (six questions, exact titles) in the ministry account and link a new Sheet.
+2. Paste `Code.gs` and `appsscript.json` into Extensions → Apps Script; add Script Properties `INGEST_URL` (cloud URL + `/functions/v1/ingest-study`) and `INGEST_HMAC_SECRET` (from `secrets/ingest-study.env`).
+3. Grow365 → Set up (authorise).
+4. Submit four test answers: yesterday, today with a cover file, tomorrow, and a bad link. Expect OK on three and a plain ERROR on the fourth.
+5. Tell Claude. Claude then checks the covers' public URLs and that the studies exist on the cloud, and ticks 2.3.
+Not verified / risks:
+- The script hasn't run inside Google yet: triggers, Drive access, `UrlFetchApp` PUT to the signed URL and the 6-minute behaviour all need the real run.
+- Forms can only cap uploads at 1, 10 or 100 MB, so the 3 MB limit is enforced by the script with a clear message.
+Next: the human does the Google setup. Meanwhile 2.4 Home screen can start (it reads `home_studies`).
+
 ### 2026-11-29 · Task 2.2 Edge Function `ingest-study` · DONE (local) · Cloud deploy + secret: AWAITING human OK
 Changed:
 - `supabase/functions/ingest-study/`, pure modules with injected I/O:

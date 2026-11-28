@@ -117,7 +117,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: Privacy Policy, Terms of Use (including zero tolerance for objectionable content and abusive users) and a support contact, hosted on grow365.net or a simple static site, linked from sign-up and Profile.
   - Proof: links open and return HTTP 200 (logged); screenshots.
   - Human: the ministry approves the text.
-  - Status (2026-11-28): app side `DONE` (Profile and sign-up links, `npm run check:links`, support email). Drafts are in `docs/legal/` for the Wix site. `BLOCKED: ministry approval, the support@grow365.net mailbox, and publishing the five pages`; `check:links` is 5/5 404 until then.
+  - Status (2026-11-28): app side `DONE` (Profile and sign-up links, `npm run check:links`, support email). Drafts are in `docs/legal/` for the Wix site. `BLOCKED: ministry approval, the support@grow365.net mailbox, and publishing the five pages`; `check:links` is 5/5 404 until then. **Deferred by the human (2026-11-29): finish before publishing the app (by task 6.4 store readiness).**
 
 ---
 
@@ -137,6 +137,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: the Form fields from R11; the response Sheet gains `Status` (Published/Unpublished), `Sync status`, `Synced at` and `Error` columns; `apps-script/Code.gs` has an installable on-form-submit trigger and a "Grow365" menu (Sync selected rows, Sync all rows, Check links); the endpoint and secret live in Script Properties. Code is kept in the repo (optionally pushed with `clasp`).
   - Proof: three sample rows (yesterday, today, tomorrow) synced to the dev project with their status written back; a bad URL row shows a readable error in the Sheet.
   - Human: create the Form and Sheet in the ministry's Google account, paste the script, add the Script Properties, and authorise the trigger.
+  - Status (2026-11-29): script, tests and setup guide (`apps-script/README.md`) `DONE`. `ingest-study` is deployed with its secret on the cloud dev project. `AWAITING human`: Google setup and the four test answers.
 
 - [ ] **2.4 Home screen**
   - Acceptance: a streak chip in the header and a three-page horizontal pager (Yesterday, Today, Tomorrow) that opens on Today, one page visible at a time. Each page shows the study name at the top and one large cover image (expo-image with placeholder), plus the day label and date. Tapping opens the reader. Missing-study, loading, offline (cached data) and error states. Pull to refresh. Page dots with accessible labels.
