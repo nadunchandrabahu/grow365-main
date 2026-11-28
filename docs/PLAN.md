@@ -123,9 +123,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 ## Phase 2: Content pipeline, home and reader
 
-- [ ] **2.1 Studies, access rules and views** `[plan-first]`
+- [x] **2.1 Studies, access rules and views** `[plan-first]`
   - Acceptance: `studies` and `study_views` tables; `private.local_date`, `private.can_access_study`, `private.has_interaction`, `private.has_active_entitlement` (returns false until Phase 7); public RPCs `home_studies()`, `record_study_view()`; RLS on `studies` calls `private.can_access_study` (R1, R2, R3).
   - Proof: pgTAP running every row of SPEC §10.1 (access window) and §10.2 (interactions and paywall), including flipping `paywall_enabled` to true to prove the future rule works today.
+  - Status (2026-11-29): `DONE`. Decisions: RPC-only reads of `studies`, and a private-schema allowlist with caller checks. §10.2 is proven through `private.access_decision` (all 16 combinations). The rows that need real bookmarks, journal entries, group posts or entitlements move to 3.1, 4.1 and 7.3.
 
 - [ ] **2.2 Edge Function `ingest-study`**
   - Acceptance: implements R11: HMAC-SHA256 signature and 5-minute timestamp check; validation; URL normalisation and host allowlist; idempotent upsert on `study_date`; cover image from the uploaded file if present, otherwise from the page's `og:image`, saved to the `study-covers` bucket; a structured result `{status, study_id, warnings[]}`.
@@ -144,6 +145,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **2.5 Reader screen**
   - Acceptance: built from the mode chosen in spike 0.7. Native header (back, title, bookmark toggle, journal button) and a hardened WebView per `.claude/rules/reader.md`. Loading, error and offline states with retry. Foreground-time tracking with AppState, reported through `record_study_view` (R3).
   - Proof: unit tests for the navigation allowlist and the message parser; pgTAP for `record_study_view` (inaccessible study rejected, seconds capped, completion threshold); Maestro flow open → wait → back.
+  - From 2.1: `record_study_view` and its pgTAP already exist. Add `get_study(p_study_id)` as an allowlisted RPC (rejecting inaccessible studies) for the reader.
   - Human: device check on both phones.
 
 - [ ] **2.6 Streak**
@@ -159,6 +161,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **3.1 Tables and rules** `[plan-first]`
   - Acceptance: `journal_entries` and `bookmarks` with owner-only RLS; a study link can only be created for a study the user can currently access (R2, R7).
   - Proof: pgTAP: owner-only access, other users get zero rows, linking to an inaccessible study fails.
+  - From 2.1: replace `private.has_interaction` so bookmarks and linked journal entries count. Add the §10.2 rows "U bookmarked S, paywall off", "journal entry linked to S", "another user bookmarked S", "bookmark S without access → rejected" and "delete the only bookmark → not accessible again" to `access.test.sql`, with real tables.
 
 - [ ] **3.2 Journal**
   - Acceptance: Journal tab with entries newest first; create, edit and delete; optional link to an accessible study (picker); local draft autosave; 10,000-character limit with a counter; empty state.
@@ -175,6 +178,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **4.1 Group tables, RPCs and moderation** `[plan-first]`
   - Acceptance: `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`; RPCs from SPEC §6; RLS from SPEC §5. Password hashes are bcrypt (`extensions.crypt` with `gen_salt('bf')`) and no client role can read them. Join rate limit per R5. A blocked-terms trigger rejects posts (R6). Realtime enabled on `group_posts`.
   - Proof: pgTAP running every row of SPEC §10.4, including password hash unreadable, wrong password, rate limit, non-member can't read posts, blocked author hidden, owner and moderator delete rights.
+  - From 2.1: extend `private.has_interaction` with group messages and questions the user authored and linked to the study. Add the §10.2 row "U authored a group question linked to S, paywall off → accessible" with real tables.
   - Account deletion (R10, from 1.5): `groups.owner_id` has no cascading foreign key, so extend `delete-account` (before the auth user is deleted) to hand each owned group to its longest-standing member, or delete it if empty. Add Deno and pgTAP tests for the handover, and confirm `account_deletion.test.sql` still finds no rows left.
 
 - [ ] **4.2 Discover, join and create**
@@ -248,5 +252,5 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 Only start when the ministry asks.
 - [ ] **7.1 Offer** `[human]`: what the subscription unlocks (default: access to past studies you've saved, journaled or asked about), price, monthly/annual, trial.
 - [ ] **7.2 Store products and RevenueCat**: products in App Store Connect and Play Console; RevenueCat entitlement `library`; `react-native-purchases`; paywall with the required disclosures; restore purchases; manage-subscription link.
-- [ ] **7.3 Server entitlements**: `entitlements` table; `revenuecat-webhook` Edge Function (checks the Authorization header) writes it; `private.has_active_entitlement` reads it; flip `paywall_enabled` on the dev project and run the full test matrix, then prod with approval.
+- [ ] **7.3 Server entitlements**: `entitlements` table; `revenuecat-webhook` Edge Function (checks the Authorization header) writes it; `private.has_active_entitlement` reads it; flip `paywall_enabled` on the dev project and run the full test matrix, then prod with approval. From 2.1: add the §10.2 rows "paywall on, active entitlement → accessible" and "expired entitlement → not accessible" with real `entitlements` rows.
 - [ ] **7.4 Compliance**: Apple 3.1.1/3.1.2 and Google Play subscription rules from STORE_COMPLIANCE; account deletion warns about active subscriptions. If the ministry used Apple's nonprofit fee waiver, it ends once in-app purchases ship.

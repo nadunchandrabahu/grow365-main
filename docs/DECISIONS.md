@@ -96,6 +96,12 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 **Money:** Apple $99 a year (US nonprofits that publish only free apps can request a fee waiver; it ends once in-app purchases ship); Google $25 once.
 **Change (2026-11-21, approved by the human):** the Expo project starts on the developer's personal Expo account, `@nadunchandrabahu/grow365` (EAS project ID `91ca160d-caab-4c9d-a607-6210ff87e3ac`), instead of a ministry-owned `grow365` organisation. Apple, Google and Supabase ownership is unchanged by this. To move later: create the ministry organisation, transfer the project in the Expo dashboard (project settings → transfer), update `owner` in `app.config.ts`, and re-create EAS environment variables and credentials there. Do this before the first store submission (task 6.4) so store credentials are never tied to the personal account.
 
+## D15. Data access: RPC-only study reads and a private-schema allowlist
+Decided 2026-11-29 (task 2.1, approved by the human).
+- **Studies are read only through RPCs** (`home_studies`, later `get_study` and `my_library`). The `studies` table has RLS on, no policies and no client grants. The access rule (R1, R2) lives in one place, `private.can_access_study`, tested with fixed clocks. This replaces the SPEC §5 policy that would have called the private function.
+- **Private schema:** public RPCs are SECURITY INVOKER wrappers (CLAUDE.md), and Postgres needs the caller to hold USAGE on `private` and EXECUTE on what the wrapper calls. So signed-in users get USAGE plus EXECUTE on an explicit allowlist of RPC bodies, and nothing else in `private`. Each body starts with `private.assert_caller(p_user)` (`NOT_ALLOWED` unless `p_user = auth.uid()`). The API never exposes `private` (checked: PGRST106 "Invalid schema"). `security.test.sql` enforces the allowlist.
+- Rejected: SECURITY DEFINER wrappers in `public` (would break the hard rule that definer functions live only in `private`).
+
 ## Cost summary while building and testing
 | Service | Testing | At launch |
 |---|---|---|

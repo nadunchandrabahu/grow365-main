@@ -61,7 +61,7 @@ Never:
 Security
 - The app only holds the Supabase publishable key (`sb_publishable_…`). Secret keys (`sb_secret_…`), Apple and Google keys, and RevenueCat secrets live only in Supabase function secrets or EAS secrets; the Apps Script HMAC secret also lives in Apps Script's Script Properties. Never in code, `app.config.ts` or `EXPO_PUBLIC_*` variables.
 - Every table has RLS enabled, explicit policies and pgTAP tests. Access decisions (study window, paywall, group membership) are made in Postgres, never only in the client.
-- SECURITY DEFINER functions live in the `private` schema (not exposed by the API), with `set search_path = ''` and schema-qualified names. Public RPCs are thin wrappers that pass `auth.uid()` and `now()`.
+- SECURITY DEFINER functions live in the `private` schema (not exposed by the API), with `set search_path = ''` and schema-qualified names. Public RPCs are thin SECURITY INVOKER wrappers that pass `auth.uid()` and `now()`. Signed-in users may execute only allowlisted private RPC bodies, each starting with `private.assert_caller(p_user)` (SPEC §4; `security.test.sql` holds the allowlist).
 - The auth session is encrypted at rest with a key kept in SecureStore. Never log tokens, passwords, emails or journal text.
 - The study reader is a sandboxed WebView. Follow `.claude/rules/reader.md` and never pass tokens or app data into it.
 

@@ -2,7 +2,8 @@
 -- Never pushed to a cloud project: `supabase db push` doesn't run seeds unless asked to with
 -- --include-seed, which must never be used here. Passwords below are local-only.
 --
--- Task 1.2: the three test people. Later tasks add studies, groups, posts and journal entries.
+-- Task 1.2: the three test people. Task 2.1: studies. Later tasks add groups, posts and journal
+-- entries.
 -- Sign in with <name>@test.local and the password 'grow365-local-1'.
 
 do $$
@@ -47,3 +48,13 @@ begin
   end loop;
 end
 $$;
+
+-- Task 2.1: one published study a day from 10 days ago to 3 days ahead, computed at seed time, so
+-- every timezone always has a yesterday, today and tomorrow (SPEC §11). All use the sample study
+-- page; covers arrive with ingest-study (task 2.2).
+insert into public.studies (study_date, title, express_url, scripture_ref)
+select d::date,
+       'Sample study for ' || to_char(d, 'FMDay FMDD FMMonth'),
+       'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
+       'Psalm 1'
+  from generate_series(current_date - 10, current_date + 3, interval '1 day') as d;

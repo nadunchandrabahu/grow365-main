@@ -18,6 +18,63 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.1 Studies, access rules and views · DONE (local)
+Plan approved by the human ("go", 2026-11-29), with two decisions made along the way (DECISIONS D15):
+- RPC-only reads of `studies`;
+- a private-schema allowlist with caller checks. The CLAUDE.md wrapper pattern needs signed-in users to execute what public wrappers call, which conflicted with the old "no access to private" guard.
+
+Changed:
+- Migration `20261128182841_studies.sql`:
+  - `studies` (RLS on, no policies, no client grants; https-only links, length checks);
+  - `study_views` (read own; writes only via RPC; total 0–7200; `completed` ⇔ `completed_at`);
+  - private `local_date`, `access_decision` (pure, immutable), `has_interaction` (false until 3.1/4.1), `has_active_entitlement` (false until 7.3), `paywall_enabled`, `can_access_study`, `assert_caller`;
+  - allowlisted bodies `private.home_studies` and `private.record_study_view` (60 s per report, 7,200 total, permanent completion at `min_view_seconds`);
+  - public invoker wrappers `home_studies()` and `record_study_view(p_study_id, p_seconds)`.
+- `supabase/seed.sql`: one sample study a day from today − 10 to today + 3 (local only).
+- `src/types/database.types.ts` regenerated.
+- `security.test.sql`: the private-schema check is now an allowlist:
+  - anon has no USAGE; client roles have no table or sequence privileges in `private`;
+  - `authenticated` can execute exactly `home_studies` and `record_study_view`;
+  - anon can execute nothing there.
+- Docs: SPEC §4 (private access), §5 (studies via RPC only), §6 (`cover_path`, error codes, `completed` only until 2.6); CLAUDE.md hard rule; `.claude/rules/supabase.md`; DECISIONS D15. PLAN: the deferred §10.2 rows go to 3.1, 4.1 and 7.3; `get_study` to 2.5.
+Proof:
+- Tests first: new files failed (functions missing), then passed.
+- Three test fixes, all in the tests:
+  - one read the table in the same statement as the RPC (snapshot), so I split it into two statements;
+  - one expected "0 rows" where the stricter "permission denied" applies, so it now asserts 42501;
+  - `tests.clear_authentication()` leaves the anon role, so `reset role` comes before server-side setup.
+  - After seeding, each file clears `studies` inside its rolled-back transaction (it owns its fixture).
+- `npm run verify` → Jest **26 / 407 passed**, pgTAP **10 files / 186 passed**, Deno **13 passed**; typecheck, lint and format clean.
+- New pgTAP:
+  - `studies.test.sql` (33): §10.1 every row at T = 2026-11-18 14:00 UTC, both DST checks, no-profile UTC fallback, unpublished hidden, Sydney not 21 Nov, anon sees nothing, `home_studies` relative days, NOT_ALLOWED for another user, no direct reads or writes;
+  - `access.test.sql` (24): all 16 combinations of `access_decision`, the named §10.2 rows, the paywall flipped on (in-window still accessible, old not), stubs false, helpers not callable by users;
+  - `study_views.test.sql` (30): STUDY_NOT_ACCESSIBLE (old, unpublished, missing), INVALID_INPUT (0, −5, null), 10 s not completed, 25 s completed and stamped, 500 s counts 60, 7,200 cap, completion permanent after the threshold rises, read-own RLS, no direct writes, NOT_ALLOWED, anon refused.
+- Mutation checks (throwaway test files that redefine one function inside the rolled-back transaction), all caught:
+  - paywall ignored → 2 failed;
+  - everything accessible → 6 failed;
+  - local date always UTC → 6 failed;
+  - no caller check → 3 failed;
+  - no 60 s cap → 1 failed.
+  - Two first attempts errored before running (different parameter names), so I redid them; the results above are the real runs.
+- API probe as seed alice (local): `home_studies` → −1/0/+1 for 27/28/29 Nov (UTC); `record_study_view(25)` → completed; 0 s → INVALID_INPUT; `from('studies')` → 42501; own `study_views` readable; `schema('private').rpc(...)` → **PGRST106 Invalid schema: private**; anon → 42501.
+Not verified / risks:
+- Not on the cloud dev project yet: `db push` needs the human's OK. The app doesn't call these RPCs until 2.4 and 2.5, so nothing breaks meanwhile.
+- No UI in this task, so no Maestro or device check.
+- `has_interaction` and `has_active_entitlement` are stubs until 3.1, 4.1 and 7.3. Their §10.2 real-table rows are listed in PLAN.
+Next: 2.2 Edge Function `ingest-study`.
+
+### 2026-11-29 · Cloud dev project: delete-account deployed, support-email migration applied · DONE
+The human OK'd it on 2026-11-29 ("deploy").
+- `npx supabase db push --remote --dry-run` listed only `20261128122526_support_email.sql`. Then `db push --remote --yes` → applied.
+  - In CLI 3.2, plain `db push` targets the local stack.
+- `npx supabase functions deploy delete-account --yes` → deployed (script 983 kB).
+- Smoke test against the cloud with the publishable key only, no session:
+  - POST → **401 `NOT_AUTHENTICATED`** (our function's own check);
+  - GET → **405 `METHOD_NOT_ALLOWED`**.
+- Finding: with the new API keys, the platform's `verify_jwt = true` let a request without `Authorization` reach the function. The function's own JWT check (`@supabase/server`, `auth: 'user'`) is what protects it. Every future user-facing function must check auth in code too (`.claude/rules/supabase.md` already says to).
+- Pushed to GitHub: `bf033aa..5e0461e` (design notes, 1.5, 1.6).
+Device check (human): on the Pixel (cloud), create a throwaway account → Profile → Delete account → type DELETE → Welcome shows "Your account has been deleted." → that account can't sign in.   [ ] Android
+
 ### 2026-11-28 · Task 1.6 Legal and support pages · App side DONE · BLOCKED: ministry approval and publishing on Wix
 Human decisions (2026-11-28):
 - host on the ministry's Wix site;

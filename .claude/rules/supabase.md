@@ -13,7 +13,8 @@ Migrations
 Security
 - `alter table … enable row level security` in the same migration that creates the table, with explicit policies per operation and role (`to authenticated`). No `using (true)` on anything user-specific.
 - Wrap `auth.uid()` as `(select auth.uid())` in policies (it's evaluated once per statement, not per row).
-- SECURITY DEFINER functions: `private` schema only, `set search_path = ''`, schema-qualified names, `revoke execute … from public, anon`, then grant only what's needed. They must check the caller (`p_user`) themselves.
+- SECURITY DEFINER functions: `private` schema only, `set search_path = ''`, schema-qualified names, `revoke execute … from public, anon, authenticated`. An RPC body that a public wrapper calls is granted to `authenticated`, starts with `perform private.assert_caller(p_user);`, and is added to the allowlist in `security.test.sql`. Helpers stay server-only.
+- Tables clients never read directly (e.g. `studies`): RLS on, no policies, no grants; read through RPCs.
 - Time logic takes `p_now timestamptz` (and `p_user uuid`) so tests can pin the clock. Public wrappers pass `now()` and `(select auth.uid())`.
 - Raise errors with a code as the message (`raise exception 'WRONG_PASSWORD'`) from the list in SPEC §6; add new codes there first.
 - Never store secrets in tables (including `app_config`).
@@ -29,3 +30,4 @@ Edge Functions (`supabase/functions/<name>/index.ts`)
 - Use the secret key only from the function environment; never log it, request bodies with personal data, or tokens.
 - Functions called by Apps Script or database webhooks set `verify_jwt = false` in `supabase/config.toml` and check their own HMAC or shared-secret header with a constant-time comparison.
 - Keep pure logic (parsing, validation, recipient selection) in separate modules with Deno tests next to them (`*_test.ts`).
+- User-called functions verify the caller in code (`@supabase/server` `createSupabaseContext(req, { auth: 'user' })`). Don't rely on `verify_jwt`: with the new API keys the platform let a request without `Authorization` through (seen on the dev project, 2026-11-29).

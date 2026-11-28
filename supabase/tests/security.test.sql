@@ -5,7 +5,7 @@
 -- Objects that belong to extensions are left out (pg_depend deptype 'e'): they are not ours,
 -- and the CLI installs pgTAP into public while the tests run.
 begin;
-select plan(10);
+select plan(13);
 
 -- RLS on every table in public. Views can't have RLS and are left out; they must be
 -- security_invoker so the underlying tables' RLS applies (checked when the first view lands).
@@ -78,11 +78,38 @@ select is_empty(
   'authenticated has no TRUNCATE, REFERENCES or TRIGGER on any table in public'
 );
 
--- The private schema is invisible to client roles.
-select ok(
-  not has_schema_privilege('anon', 'private', 'USAGE')
-    and not has_schema_privilege('authenticated', 'private', 'USAGE'),
-  'anon and authenticated have no access to the private schema'
+-- The private schema (decided 2026-11-29, task 2.1). It is never exposed by the API. Public RPCs
+-- are SECURITY INVOKER wrappers, so signed-in users need USAGE on private and EXECUTE on the
+-- bodies the wrappers call, and on nothing else. Each allowlisted body refuses to run for anyone
+-- but the caller (p_user must equal auth.uid(); tested in the area files). Anon gets nothing.
+select ok(not has_schema_privilege('anon', 'private', 'USAGE'),
+  'anon has no access to the private schema');
+select is_empty(
+  $$ select c.relname::text
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'private'
+        and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+        and (has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+          or has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')) $$,
+  'client roles have no privileges on any table, view or sequence in private'
+);
+select results_eq(
+  $$ select p.proname::text collate "default"
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private'
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      order by 1 $$,
+  $$ values ('home_studies'::text), ('record_study_view') $$,
+  'signed-in users can execute exactly the allowlisted RPC bodies in private'
+);
+select is_empty(
+  $$ select p.proname::text
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private' and has_function_privilege('anon', p.oid, 'EXECUTE') $$,
+  'anon can execute nothing in private'
 );
 
 -- SECURITY DEFINER functions live only in private.

@@ -51,6 +51,40 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"studies": {
+                  Row: {
+                    "cover_path": string | null,"created_at": string,"express_url": string,"id": string,"is_published": boolean,"scripture_ref": string | null,"source_row": number | null,"study_date": string,"summary": string | null,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cover_path"?: string | null,"created_at"?: string,"express_url": string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"study_date": string,"summary"?: string | null,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "cover_path"?: string | null,"created_at"?: string,"express_url"?: string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"study_date"?: string,"summary"?: string | null,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"study_views": {
+                  Row: {
+                    "completed": boolean,"completed_at": string | null,"first_viewed_at": string,"last_viewed_at": string,"study_id": string,"total_seconds": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"study_id": string,"total_seconds"?: number,"user_id": string
+                  }
+                  Update: {
+                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"study_id"?: string,"total_seconds"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "study_views_study_id_fkey"
+      columns: ["study_id"]
+isOneToOne: false
+      referencedRelation: "studies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -59,6 +93,16 @@ export type Database = {
           Functions: {
             "health":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"home_studies":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "cover_path": string,"express_url": string,"id": string,"relative_day": number,"scripture_ref": string,"study_date": string,"title": string
+            }[]
+                           },
+"record_study_view":
+{ Args: { "p_seconds": number,"p_study_id": string }; Returns: {
+              "completed": boolean
+            }[]
                            },
 "set_my_timezone":
 { Args: { "p_tz": string }; Returns: undefined

@@ -94,7 +94,9 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 
 Storage buckets: `study-covers` (public read, service-role writes) and `avatars` (public read; insert, update and delete only under `{auth.uid()}/`; JPEG, PNG or WebP; at most 1 MB).
 
-Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
+Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs are SECURITY INVOKER wrappers that call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
+
+Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`). Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
 
 ## 5. RLS matrix
 "Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
@@ -105,7 +107,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 |---|---|---|---|---|
 | `app_config` | authenticated | – | – | – |
 | `profiles` | own | trigger only | own (not `is_moderator`) | via `delete-account` |
-| `studies` | published and `private.can_access_study` | – | – | – |
+| `studies` | – (RPC only: `home_studies`, later `get_study`, `my_library`; decided 2026-11-29) | – | – | – |
 | `study_views` | own | via RPC | via RPC | – |
 | `bookmarks` | own | own, study accessible | – | own |
 | `journal_entries` | own | own, linked study accessible | own, linked study accessible | own |
@@ -126,8 +128,9 @@ Errors are raised as exceptions whose message is a code (for example `WRONG_PASS
 
 Public RPCs:
 - `health() → text`
-- `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_url, express_url, scripture_ref)`
-- `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`
+- `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_path, express_url, scripture_ref)`. `cover_path` is a path in the `study-covers` bucket; the app builds the public URL (`storage.from('study-covers').getPublicUrl`), because the database doesn't know the project URL (changed 2026-11-29).
+- `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`: errors `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, or missing) and `INVALID_INPUT` (seconds null or below 1). Task 2.1 returns `completed` only; 2.6 adds `current_streak`.
+- Every allowlisted private body raises `NOT_ALLOWED` when a signed-in caller passes someone else's `p_user`.
 - `get_my_streak() → (current, longest, today_completed)`
 - `my_library() → (study_id, study_date, title, cover_url, bookmarked, journal_count, post_count, accessible)`
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
