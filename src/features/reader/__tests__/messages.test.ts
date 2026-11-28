@@ -28,6 +28,11 @@ describe('parseReaderMessage', () => {
     });
   });
 
+  it('accepts the first-content signal the reader injects (task 2.5)', () => {
+    expect(parseReaderMessage('{"type":"content"}')).toEqual({ type: 'content' });
+    expect(parseReaderMessage('{"type":"content","html":"<p>"}')).toEqual({ type: 'content' });
+  });
+
   it('drops extra fields it was not expecting', () => {
     expect(parseReaderMessage('{"type":"scroll","depth":1,"token":"abc"}')).toEqual({
       type: 'scroll',

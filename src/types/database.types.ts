@@ -91,7 +91,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "health":
+            "get_study":
+{ Args: { "p_study_id": string }; Returns: {
+              "cover_path": string,"express_url": string,"id": string,"reader_mode": string,"scripture_ref": string,"study_date": string,"title": string
+            }[]
+                           },
+"health":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
 "home_studies":

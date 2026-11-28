@@ -1,0 +1,187 @@
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Linking } from 'react-native';
+
+import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
+import * as dates from '@/lib/dates';
+import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
+import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
+
+// Task 2.5. Env, the Supabase client and the WebView (stand-in in jest.setup.js) are the
+// boundaries; the screen, query hook, status logic, navigation allowlist and timer are real.
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getEnv: jest.fn(),
+  requireEnv: jest.fn(),
+}));
+jest.mock('@/lib/supabase', () => ({
+  ...jest.requireActual('@/lib/supabase'),
+  getSupabase: jest.fn(),
+}));
+
+const VALID_ENV: EnvResult = {
+  ok: true,
+  env: {
+    supabaseUrl: 'http://10.0.2.2:54321',
+    supabasePublishableKey: 'sb_publishable_test',
+    appEnv: 'local',
+  },
+};
+
+const STUDY_ID = '00000000-0000-4000-8000-000000000002';
+const STUDY_URL = 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh';
+const ROW = {
+  id: STUDY_ID,
+  study_date: '2026-11-29',
+  title: 'Walking in the Light',
+  cover_path: '2026-11-29.jpg',
+  express_url: STUDY_URL,
+  scripture_ref: '1 John 1:5-10',
+  reader_mode: 'page',
+};
+
+let fake: ReturnType<typeof createFakeSupabase>;
+
+beforeEach(() => {
+  jest.mocked(getEnv).mockReturnValue(VALID_ENV);
+  if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
+  fake = createFakeSupabase(fakeSession('alice@test.local'));
+  fake.rpcResults.get_study = { data: [ROW], error: null };
+  fake.rpcResults.record_study_view = { data: [{ completed: false }], error: null };
+  jest.mocked(getSupabase).mockReturnValue(fake.client);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+async function openReader() {
+  await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
+  return await screen.findByTestId('study-reader-webview');
+}
+
+/** The page posts a message, as the injected script does, from the URL it is showing. */
+async function pageSays(data: string, url = STUDY_URL) {
+  const webView = screen.getByTestId('study-reader-webview');
+  await act(async () => webView.props.onMessage({ nativeEvent: { data, url } }));
+}
+
+describe('StudyReaderScreen', () => {
+  it('asks the server for the study and loads its page with the safety settings', async () => {
+    const webView = await openReader();
+    expect(fake.rpc).toHaveBeenCalledWith('get_study', { p_study_id: STUDY_ID });
+    expect(webView.props.source).toEqual({ uri: STUDY_URL });
+    expect(webView.props).toMatchObject(READER_WEBVIEW_PROPS);
+    expect(webView.props.injectedJavaScript).toContain('"type":"content"');
+  });
+
+  it('opens static mode when the server says so', async () => {
+    fake.rpcResults.get_study = { data: [{ ...ROW, reader_mode: 'static' }], error: null };
+    const webView = await openReader();
+    expect(webView.props.source).toEqual({ uri: `${STUDY_URL}?page-mode=static` });
+  });
+
+  it('shows the cover until the page paints, then reveals the page', async () => {
+    await openReader();
+    expect(screen.getByLabelText('Opening the study')).toBeOnTheScreen();
+    expect(screen.getByTestId('study-reader-cover').props.source).toEqual([
+      expect.objectContaining({
+        uri: 'https://storage.test/object/public/study-covers/2026-11-29.jpg',
+      }),
+    ]);
+    await pageSays('{"type":"content"}');
+    expect(screen.queryByLabelText('Opening the study')).not.toBeOnTheScreen();
+  });
+
+  it('ignores messages from anything but the study page (an error page, another site)', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}', 'about:blank');
+    await pageSays('{"type":"content"}', 'https://evil.example/webpage/elcHmRtsp0EJh');
+    await pageSays('{"type":"navigate"}');
+    expect(screen.getByLabelText('Opening the study')).toBeOnTheScreen();
+  });
+
+  it('reveals the page when loading ends, if the script never reported', async () => {
+    const webView = await openReader();
+    await act(async () => webView.props.onLoadEnd());
+    expect(screen.queryByLabelText('Opening the study')).not.toBeOnTheScreen();
+  });
+
+  it('shows its own offline state instead of the platform’s page, and retries', async () => {
+    const webView = await openReader();
+    expect(webView.props.renderError()).toBeTruthy();
+    await act(async () =>
+      webView.props.onError({ nativeEvent: { description: 'net::ERR_INTERNET_DISCONNECTED' } }),
+    );
+    expect(screen.getByText('You’re offline')).toBeOnTheScreen();
+    expect(screen.queryByTestId('study-reader-webview')).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('study-reader-webview')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Opening the study')).toBeOnTheScreen();
+  });
+
+  it('shows a plain failure for other load errors', async () => {
+    const webView = await openReader();
+    await act(async () => webView.props.onHttpError({ nativeEvent: { statusCode: 500 } }));
+    expect(screen.getByText('The study didn’t load')).toBeOnTheScreen();
+  });
+
+  it('keeps other links out of the reader: they open outside the app or are blocked', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const webView = await openReader();
+    const decide = webView.props.onShouldStartLoadWithRequest as (r: { url: string }) => boolean;
+    expect(decide({ url: `${STUDY_URL}#part-2` })).toBe(true);
+    expect(decide({ url: 'https://www.instagram.com/grow365' })).toBe(false);
+    expect(openURL).toHaveBeenCalledWith('https://www.instagram.com/grow365');
+    expect(decide({ url: 'intent://scan/#Intent;scheme=zxing;end' })).toBe(false);
+    expect(openURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports reading time once the page shows (R3)', async () => {
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+    await openReader();
+    await act(async () => jest.advanceTimersByTime(20_000)); // still loading: not counted
+    expect(fake.rpc).not.toHaveBeenCalledWith('record_study_view', expect.anything());
+    await pageSays('{"type":"content"}');
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('record_study_view', {
+        p_study_id: STUDY_ID,
+        p_seconds: 15,
+      }),
+    );
+  });
+
+  it('explains a study the person can’t open, with a way back', async () => {
+    fake.rpcResults.get_study = {
+      data: null,
+      error: { message: 'STUDY_NOT_ACCESSIBLE', code: 'P0001', details: '', hint: '' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
+    expect(
+      await screen.findByText(
+        'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Back to Home' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('study-reader-webview')).not.toBeOnTheScreen();
+    expect(fake.rpc).toHaveBeenCalledTimes(1); // no retry for a study that won't open
+  });
+
+  it('says when it can’t reach the server, and tries again', async () => {
+    fake.rpcResults.get_study = {
+      data: null,
+      error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to open this study.'),
+    ).toBeOnTheScreen();
+    fake.rpcResults.get_study = { data: [ROW], error: null };
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('study-reader-webview')).toBeOnTheScreen();
+  });
+});

@@ -230,7 +230,7 @@ export function SpikeReaderScreen() {
             if (!message) return;
             if (message.type === 'scroll') {
               setMeasurements((m) => ({ ...m, scrollDepth: message.depth }));
-            } else {
+            } else if (message.type === 'metrics') {
               if (message.firstContentMs !== null) {
                 setStatus((s) => (s === 'loading' ? 'ready' : s));
               }

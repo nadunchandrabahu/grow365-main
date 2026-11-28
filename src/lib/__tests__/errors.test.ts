@@ -10,6 +10,7 @@ import {
   deleteAccountErrorMessage,
   isNetworkError,
   isOfflineError,
+  studyErrorMessage,
 } from '@/lib/errors';
 
 function authError(name: string, extra: Record<string, unknown> = {}) {
@@ -192,5 +193,28 @@ describe('isOfflineError (database calls)', () => {
     [null, false],
   ])('%j → %s', (error, expected) => {
     expect(isOfflineError(error)).toBe(expected);
+  });
+});
+
+describe('studyErrorMessage (reader, task 2.5)', () => {
+  it('explains a study the person can’t open (SPEC §6 STUDY_NOT_ACCESSIBLE)', () => {
+    expect(studyErrorMessage({ message: 'STUDY_NOT_ACCESSIBLE', code: 'P0001' })).toBe(
+      'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.',
+    );
+  });
+
+  it('says when the phone is offline', () => {
+    expect(studyErrorMessage({ message: 'TypeError: Network request failed', code: '' })).toBe(
+      'You’re offline. Connect to the internet to open this study.',
+    );
+  });
+
+  it.each([
+    [{ message: 'NOT_ALLOWED', code: 'P0001' }],
+    [{ message: 'permission denied', code: '42501' }],
+    [new Error('anything')],
+    [null],
+  ])('anything else (%j) is a plain failure', (error) => {
+    expect(studyErrorMessage(error)).toBe('We couldn’t open this study. Try again.');
   });
 });

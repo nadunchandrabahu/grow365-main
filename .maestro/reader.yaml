@@ -1,0 +1,65 @@
+# Task 2.5: open today's study from Home → the cover shows while the page loads → the study page
+# appears in the reader → back to Home. Needs internet on the emulator (the page is Adobe's).
+# Signs in as the local seed user alice (UTC); every seed study uses the sample study page.
+appId: ${APP_ID}
+name: Reader
+tags:
+  - reader
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-card-0
+    timeout: 30000
+    label: Today's study is showing
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- assertVisible:
+    id: study-reader-webview
+
+# The cover gives way to the page on its first content (spike 0.7: about 3 s; allow for a slow network).
+- extendedWaitUntil:
+    notVisible:
+      id: study-reader-loading
+    timeout: 60000
+    label: The study page appears
+- assertNotVisible:
+    id: study-reader-error
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: screens/reader-page-light
+
+# Header (our part of the screen) in dark mode; the page keeps Adobe's colours.
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/reader-page-dark
+- setDarkMode: disabled
+
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: screens/reader-page-scrolled
+
+# Read for 25 s, more than R3's 20 s threshold. (Maestro has no sleep: wait for something that
+# never appears.) The view is reported every 15 s and on the way out; check study_views after.
+- extendedWaitUntil:
+    visible:
+      id: never-shown
+    timeout: 25000
+    optional: true
+
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000

@@ -149,6 +149,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: built from the mode chosen in spike 0.7. Native header (back, title, bookmark toggle, journal button) and a hardened WebView per `.claude/rules/reader.md`. Loading, error and offline states with retry. Foreground-time tracking with AppState, reported through `record_study_view` (R3).
   - Proof: unit tests for the navigation allowlist and the message parser; pgTAP for `record_study_view` (inaccessible study rejected, seconds capped, completion threshold); Maestro flow open → wait → back.
   - From 2.1: `record_study_view` and its pgTAP already exist. Add `get_study(p_study_id)` as an allowlisted RPC (rejecting inaccessible studies) for the reader.
+  - Header buttons (decided 2026-11-29 while building 2.5): the bookmark toggle comes with 3.3 and the journal button with 3.2, when the tables behind them exist. No buttons that do nothing in the meantime.
   - Human: device check on both phones.
 
 - [ ] **2.6 Streak**
@@ -168,6 +169,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 - [ ] **3.2 Journal**
   - Acceptance: Journal tab with entries newest first; create, edit and delete; optional link to an accessible study (picker); local draft autosave; 10,000-character limit with a counter; empty state.
+  - From 2.5: add the reader's journal button (header), opening a new entry linked to that study.
   - Proof: RNTL tests; Maestro create/edit/delete flow with screenshots.
 
 - [ ] **3.3 Bookmarks and My Studies**

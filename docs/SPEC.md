@@ -129,6 +129,7 @@ Errors are raised as exceptions whose message is a code (for example `WRONG_PASS
 Public RPCs:
 - `health() → text`
 - `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_path, express_url, scripture_ref)`. `cover_path` is a path in the `study-covers` bucket; the app builds the public URL (`storage.from('study-covers').getPublicUrl`), because the database doesn't know the project URL (changed 2026-11-29).
+- `get_study(p_study_id) → (id, study_date, title, cover_path, express_url, scripture_ref, reader_mode)` (task 2.5): the reader's one study, with `app_config.reader_mode` (`page` or `static`) so the app builds the page URL in one call. Error `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, missing or null).
 - `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`: errors `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, or missing) and `INVALID_INPUT` (seconds null or below 1). Task 2.1 returns `completed` only; 2.6 adds `current_streak`.
 - Every allowlisted private body raises `NOT_ALLOWED` when a signed-in caller passes someone else's `p_user`.
 - `get_my_streak() → (current, longest, today_completed)`
@@ -168,6 +169,7 @@ Edge Functions:
 - Safety: `originWhitelist={['*']}` so that every navigation reaches the allowlist (changed in spike 0.7: react-native-webview hands URLs outside the whitelist straight to `Linking.openURL`, so `https://*` let `intent:` and `http:` links bypass it; the allowlist itself only loads the https study); `mixedContentMode="never"`; no file access; no injected tokens or app data; messages from the page are parsed defensively (expected shape only, everything else ignored); WebView debugging only in development builds.
 - Media and cookies: inline media playback allowed; shared cookies on so Adobe's cookie banner is dismissed once.
 - Tracking: foreground timer per R3. In static mode an injected script may also post scroll depth for a progress bar.
+- Reveal (task 2.5): the injected script posts `{"type":"content"}` once the page reports its first contentful paint. The app accepts messages only from the study's own URL, so an error page can't reveal itself. `onLoadEnd` is the fallback if the script never runs.
 - Content is not modified. Hiding parts of Adobe's page needs the ministry's approval and a check of Adobe's terms (open question 9).
 - Learned in spike 0.7 (Android), for task 2.5:
   - Reveal the page on its first content from the study's own origin, not on `onLoadEnd`. `onLoadEnd` fires only after every image and tracker, 30–60 s.

@@ -28,3 +28,16 @@ jest.mock('react-native-pager-view', () => {
   });
   return { __esModule: true, default: PagerView };
 });
+
+// react-native-webview is a native view. The stand-in renders a View with the same props, so
+// tests can read what the reader passes (source, safety settings) and play the page's part by
+// calling its handlers: onMessage, onLoadEnd, onError, onShouldStartLoadWithRequest.
+jest.mock('react-native-webview', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const WebView = React.forwardRef(function WebView(props, ref) {
+    React.useImperativeHandle(ref, () => ({ injectJavaScript: () => {}, reload: () => {} }));
+    return React.createElement(View, props);
+  });
+  return { __esModule: true, WebView, default: WebView };
+});

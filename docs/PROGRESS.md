@@ -18,6 +18,50 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.5 Reader screen · IN PROGRESS: Home + smoke flows to rerun, then the Pixel device check
+Changed:
+- Migration `20261128220607_get_study.sql`: `private.get_study(p_user, p_study, p_now)` (allowlisted, `assert_caller`, `STUDY_NOT_ACCESSIBLE` via `can_access_study`) and the `public.get_study(p_study_id)` SECURITY INVOKER wrapper. It returns the study plus `app_config.reader_mode`. Types regenerated. SPEC §6 and §7 updated.
+- `features/reader`:
+  - `api/study.ts`: `toReaderStudy` (zod, https only, one row), `useStudy` (no retry offline or for a study that won't open), `recordStudyView`;
+  - `lib/readerUrl.ts` (page or `?page-mode=static`);
+  - `lib/viewTimer.ts` (pure R3 timer: whole seconds, carried fractions, never backwards);
+  - `lib/readerStatus.ts` (loading → ready on first content or `onLoadEnd`; error and offline can't be hidden by the page; offline from Android net errors and iOS NSURL codes);
+  - `lib/pageScripts.ts` (`FIRST_CONTENT_SCRIPT`: one `{"type":"content"}` after first contentful paint, idempotent, nothing from the app);
+  - `messages.ts` accepts `content`;
+  - `hooks/useViewTracking.ts` (counts while the page shows, the screen is focused and the app is in front; reports every 15 s and on every pause or exit);
+  - `components/StudyReaderScreen.tsx`:
+    - native header with the study title (from Home's cache at once, then the server);
+    - the cover with "Opening the study…" until the page paints, then a 200 ms fade (none with Reduce Motion);
+    - the hardened WebView (`READER_WEBVIEW_PROPS`, `decideNavigation`, injected at three points, messages only from the study's URL, `renderError` replaces Android's page);
+    - its own error and offline states with Try again;
+    - "Not available" with Back to Home.
+- `errors.ts` `studyErrorMessage`. `jest.setup.js` WebView stand-in. The spike screen narrows the new message type.
+- Header buttons: bookmark → 3.3, journal → 3.2 (PLAN notes). No buttons that do nothing.
+- Maestro `reader.yaml` (tags `reader`, `backend`): Home → today's study → page appears → light, dark and scrolled screenshots → reads 25 s → Back to Home.
+Proof:
+- Tests first. pgTAP `get_study.test.sql` and the allowlist row in `security.test.sql` failed before the migration (function missing). The unit and screen suites failed before the code.
+- `npm run test:db` → **12 files, 210 passed**: `get_study.test.sql` 16, covering in window, outside, unpublished, missing, null, someone else's `p_user`, anon, `reader_mode`, and UTC+14 / UTC−10 edges with a fixed clock.
+- `npm run verify:fast` → **37 suites, 532 passed**, typecheck and lint clean.
+- Mutation check (scratchpad `mut/mutate25.js`, 21 mutants across status, timer, tracking, screen, API, URL, page script and errors) → **21/21 killed**.
+  - The first run caught 19. One mutant's pattern missed a reformatted line. The other was a real gap (pausing with a carried fraction), now tested.
+- Maestro `--include-tags reader,home`:
+  - **Reader passed** (5m 9s).
+  - Home failed at app start-up: the greeting didn't appear in time, while the PC was critically short of memory. The same start-up passed in Reader, and the Home flow itself is unchanged. To rerun.
+  - The smoke run was stopped by a memory shortage (Claude Code stopped the emulator, both Metros and the functions server).
+- R3 end to end: local `study_views` for alice after the Reader flow → "Sample study for Saturday 28 November", **82 s, completed**.
+- Screenshots checked: `reader-page-light` / `-dark` show the native header with the title and Back (themed in dark), and Adobe's study page (cover photo, "Grow365", "November 18") under it, with no error. `reader-page-scrolled` was taken.
+To finish:
+1. With memory free: rerun `npm run e2e -- --include-tags home` and `npm run e2e:smoke`.
+2. Pixel device check (cloud dev project):
+   1. Tap today's cover → the cover shows with "Opening the study…", then the page appears within a few seconds   [ ] Android
+   2. Scroll the whole study → smooth; the images are sharp   [ ] Android
+   3. Tap a link in the page (for example Instagram at the bottom) → it opens outside the app; come back and the study is still there   [ ] Android
+   4. Airplane mode, open a study → "You're offline" with Try again; airplane off, Try again → it loads   [ ] Android
+   5. Read for 30 s, Back → Home (the streak chip that uses this comes in 2.6)   [ ] Android
+   6. Remove animations on → the cover just disappears (no fade); still works   [ ] Android
+Not verified: TalkBack reading of the page; the iPhone (Apple account).
+Known limit: if a report fails (offline mid-read), those seconds are dropped; the next report counts again.
+
 ### 2026-11-29 · Task 2.4 Home screen · Android: DONE · iOS: BLOCKED: Apple Developer account
 Human: ran the 7-step device check on the Pixel against the cloud dev project and reported "all checks pass":
 - greeting and real cover; swipe both ways and the dots;

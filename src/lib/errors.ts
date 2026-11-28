@@ -135,3 +135,21 @@ export function isOfflineError(error: unknown): boolean {
     /network request failed|failed to fetch|fetch failed/i.test(message)
   );
 }
+
+const STUDY_NOT_ACCESSIBLE =
+  'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.';
+const STUDY_OFFLINE = 'You’re offline. Connect to the internet to open this study.';
+const STUDY_FAILED = 'We couldn’t open this study. Try again.';
+
+/** get_study() failures (task 2.5, SPEC §6). */
+export function studyErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return STUDY_OFFLINE;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    field(error, 'message') === 'STUDY_NOT_ACCESSIBLE'
+  ) {
+    return STUDY_NOT_ACCESSIBLE;
+  }
+  return STUDY_FAILED;
+}
