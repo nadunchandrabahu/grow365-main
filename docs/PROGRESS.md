@@ -18,6 +18,49 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.6 follow-up: a bigger celebration, and celebrating after a reopen · DONE (Android); reopen on device still to be seen
+Human: "can we make the celebration animation longer, and more attention grabbing, will the animation also happen for example if the user reads the bible study and then quits the app and reopens to the home screen?"
+- Answer before this change: no. The chip only celebrated growth it saw while running; a fresh launch took the first value as the baseline.
+Changed:
+- `src/features/streak/lib/seenStreakStore.ts` (new):
+  - remembers the last streak shown, per account, on this device: AsyncStorage key `grow365-streak-seen-<userId>`, just a number;
+  - a damaged value or a storage failure counts as never seen.
+- `StreakChip.tsx`, reopen:
+  - waits for that stored value, then compares it with the server's streak;
+  - growth while the app was closed now celebrates on Home;
+  - a first open on a device doesn't celebrate, and a streak that fell is simply remembered;
+  - keyed by account, so switching accounts starts from that account's own record.
+- `StreakChip.tsx`, celebration (about 1.2 s, was about 0.6 s):
+  - the chip bounces to 1.25, then 0.95, 1.05 and rest;
+  - the leaf grows to 1.4 with a wiggle (−18°, 14°, −8°, 0°);
+  - the number pops up into place;
+  - two orange rings spread to 1.8× (the second 250 ms later);
+  - six small leaves burst out of the chip and fade.
+  - Still one success haptic and one announcement, after the 450 ms settle.
+  - Reduce Motion: a 300 ms fade only.
+  - The human asked for longer; this is above the usual 150–300 ms (`.claude/rules/app-code.md`), but it plays at most once a day.
+- Tests:
+  - `seenStreakStore.test.ts` (new): per user, zero, damaged values, storage failures.
+  - `StreakChip.test.tsx` new cases: reopen after growth celebrates and stores 3; first open stores without celebrating; a fallen streak stores 1 without celebrating; each account is remembered separately.
+Proof:
+- `npm run verify:fast` → **40 suites, 567 passed**; typecheck, lint and format clean.
+- Mutation checks, all caught: ignore the stored value (1 failed); never write (3 failed); don't wait for storage (1 failed); one record for every account (3 failed).
+- Maestro: not run for this change. Memory was tight with the cloud Metro up, so it is covered by the full `npm run e2e` at the Phase 2 gate, which runs next.
+- Human on the Pixel: "good now" (the new celebration, steps 1 and 3). Step 2 (reopen) needs a new growth: tomorrow, or a second account.
+Device check (human, Pixel, cloud dev; streaks were reset to 0):
+1. Open today's study, read for at least 40 s, then go Back → after the slide: bounce, leaf wiggle, the number pops up to 1, two rings, a small burst of leaves, one buzz. About a second, smooth.   [ ] Android
+2. Tomorrow, or with a second account: read for at least 40 s, then close the app from the reader (swipe it away) and reopen → the same celebration on Home.   [ ] Android
+3. Open and go back again, or close and reopen → nothing plays.   [ ] Android
+4. Optional: with Remove animations on, only a short fade, and one buzz.   [ ] Android
+
+### 2026-11-29 · Cloud dev: streaks reset to 0 (human request)
+Human: "can you reset the streak of all accounts to 0 for now". The iOS look in Appetize: the human says it's fine for now.
+- On cloud dev (Grow365-data, linked through the CLI): `update public.study_views set completed = false, completed_at = null, total_seconds = 0`.
+  - 6 views across 2 accounts are now not completed, with 0 s. The rows are kept, so `first_viewed_at` and R2 access to past studies stay.
+  - `private.streak(user, now())` → (0, 0, false) for both accounts.
+- Local Supabase is unchanged (the seed resets it).
+- Each account can now re-test the Pixel celebration: read today's study for at least 20 s, and the streak goes 0 → 1.
+
 ### 2026-11-29 · iOS preview in the browser (Appetize) · IN PROGRESS
 Human: wanted to see the app on iOS without installing it; chose the Appetize route and approved the `eas build`, the `eas env` changes for the preview environment and the upload to Appetize.
 - EAS Simulator (Expo's cloud iOS simulator) is not enabled on the account yet: `eas simulator:availability` → `"available": false`.

@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
 
 import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
+import { seenStreakKey } from '@/features/streak/lib/seenStreakStore';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -53,7 +55,11 @@ function streakIs(current: number, longest: number, todayCompleted: boolean) {
   };
 }
 
-beforeEach(() => {
+const ALICE_ID = fakeSession().user.id;
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  jest.mocked(AsyncStorage.setItem).mockClear();
   jest.mocked(getEnv).mockReturnValue(VALID_ENV);
   if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
   jest.spyOn(dates, 'deviceTimeZone').mockReturnValue('UTC');
@@ -77,6 +83,14 @@ afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
+
+/** Lets real time pass (a celebration would have played by then). */
+async function waitPast(ms: number) {
+  const start = Date.now();
+  await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(ms), {
+    timeout: ms + 1000,
+  });
+}
 
 async function openHome() {
   await renderRouter(APP_ROUTES, { initialUrl: '/' });
@@ -167,6 +181,52 @@ describe('streak chip', () => {
     await act(async () => jest.advanceTimersByTime(1));
     expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
     expect(CELEBRATE_AFTER_MS).toBeGreaterThanOrEqual(400); // longer than the ~350 ms back slide
+  });
+
+  it('celebrates growth that happened while the app was closed (read, quit, reopen)', async () => {
+    await AsyncStorage.setItem(seenStreakKey(ALICE_ID), '2');
+    streakIs(3, 5, true);
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await openHome();
+    await screen.findByLabelText('3-day streak. You’ve read today’s study.');
+    await waitFor(() => expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1));
+    expect(announce).toHaveBeenCalledWith('Streak grew to 3 days.');
+    await waitFor(() =>
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenStreakKey(ALICE_ID), '3'),
+    );
+  });
+
+  it('doesn’t celebrate on a first open on this device, and remembers what it showed', async () => {
+    streakIs(3, 5, true);
+    await openHome();
+    await screen.findByLabelText('3-day streak. You’ve read today’s study.');
+    await waitFor(() =>
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenStreakKey(ALICE_ID), '3'),
+    );
+    await waitPast(CELEBRATE_AFTER_MS + 100);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t celebrate a streak that fell (a missed day), and remembers the lower number', async () => {
+    await AsyncStorage.setItem(seenStreakKey(ALICE_ID), '5');
+    streakIs(1, 5, true);
+    await openHome();
+    await screen.findByLabelText('1-day streak. You’ve read today’s study.');
+    await waitFor(() =>
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenStreakKey(ALICE_ID), '1'),
+    );
+    await waitPast(CELEBRATE_AFTER_MS + 100);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('remembers each account separately', async () => {
+    await AsyncStorage.setItem(seenStreakKey('someone-else'), '1');
+    streakIs(3, 5, true);
+    await openHome();
+    await screen.findByLabelText('3-day streak. You’ve read today’s study.');
+    await waitPast(CELEBRATE_AFTER_MS + 100);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled(); // alice has no record here yet
+    expect(await AsyncStorage.getItem(seenStreakKey('someone-else'))).toBe('1');
   });
 
   it('updates after a completed view in the reader, celebrating back on Home', async () => {
