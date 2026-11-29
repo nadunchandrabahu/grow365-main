@@ -18,6 +18,45 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 3.1 Tables and rules · DONE (local; not yet on cloud dev)
+Plan approved by the human ("yes"): writes go through server functions; reads and deletes go straight to the tables.
+Changed:
+- Migration `20261129104723_journal_bookmarks.sql`:
+  - `public.bookmarks`: pk (`user_id`, `study_id`), cascades with the user and the study.
+  - `public.journal_entries`:
+    - `body` is 1–10,000 characters and not only whitespace (check constraint);
+    - `study_id` is optional and set to null when the study is deleted;
+    - index (`user_id`, `created_at desc`), plus (`user_id`, `study_id`) and `study_id`.
+  - Both tables: RLS on; select and delete own (`(select auth.uid())`); no insert or update grants for clients.
+  - `private.has_interaction` now counts a bookmark or a linked journal entry.
+  - New allowlisted bodies, each with a SECURITY INVOKER public wrapper:
+    - `add_bookmark(p_user, p_study, p_now)`: idempotent; `STUDY_NOT_ACCESSIBLE`.
+    - `create_journal_entry(p_user, p_body, p_study, p_now) → uuid`: `INVALID_INPUT`, `STUDY_NOT_ACCESSIBLE`.
+    - `update_journal_entry(p_user, p_entry, p_body, p_study, p_now)`: `NOT_FOUND`, `INVALID_INPUT`. `STUDY_NOT_ACCESSIBLE` only when the link moves to another study, because R7 keeps entries editable at any time, paywall or not.
+  - Server-only helper `valid_journal_body`.
+  - `updated_at` is set from `p_now` by `update_journal_entry` rather than by a trigger, so the clock is testable. Clients can't update directly.
+- Tests:
+  - `journal_bookmarks.test.sql` (new, 75): schema and RLS; bookmark rules incl. UTC+14 and UTC−10 windows, unpublished, missing and null; journal create and update rules incl. exactly 10,000 vs 10,001, whitespace, paywall-on edit of an old linked entry, re-link refused, unlink allowed; NOT_FOUND for another user's entry; owner-only reads; deletes of others' rows affect 0 rows; no direct writes; NOT_ALLOWED; anon 42501; public wrappers with the real clock; study deletion keeps the writing, unlinked.
+  - `access.test.sql` (24 → 32): the §10.2 rows with real tables. Bookmarked, paywall off → accessible; another user bookmarked → not; bookmarked, paywall on, no entitlement → not; linked journal entry → accessible; bookmark without access → rejected; deleting the only bookmark → not accessible again; unlinking the only entry → not accessible again. Entitlement rows stay with 7.3; group posts with 4.1.
+  - `account_deletion.test.sql` (11 → 13): erin now has a bookmark and a journal entry, and both are gone after deletion (R10). Before, the catalog check was vacuous for these tables.
+  - `security.test.sql`: the allowlist now has 7 bodies.
+- SPEC: §4 notes, §5 RLS matrix ("via RPC"), §6 for the three RPCs and their errors, and the §4 allowlist sentence. Types regenerated.
+Proof:
+- Tests first: the new and changed pgTAP files failed before the migration (tables and functions missing; allowlist differed).
+- `npm run verify` → Jest 40/567; pgTAP **14 files / 332 passed**; Deno 62; 0 failed. `format:check` clean. `supabase db lint`: only the vendored `tests.authenticate_as` warning.
+- SQL mutation checks against the full suite, **8/8 caught**:
+  - has_interaction ignores journal entries;
+  - add_bookmark skips the access check;
+  - update always re-checks access;
+  - update never checks access;
+  - update finds other users' entries;
+  - journal readable by every signed-in user;
+  - whitespace-only bodies allowed;
+  - study delete cascades to journal entries. This one first survived (the old assertion read null for a deleted row too); the test now checks the row and its text, and it's caught.
+Device check: none (database only). The app side comes with 3.2 and 3.3.
+Not done: the migration isn't on cloud dev yet. `supabase db push` needs the human's OK; it's needed before the Pixel can use 3.2.
+Next: 3.2 Journal.
+
 ### 2026-11-29 · Phase 2 complete (Android) · DONE
 Human, after the gate checklist (steps 1–8 on the Pixel against cloud dev) and the content-team trial: "everything is ok".
 - Verifier: **PASS** on the second run (HEAD 2035d9d). The first run's FAIL, a false screenshot claim, was corrected and fixed (entry below).

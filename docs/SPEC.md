@@ -78,8 +78,8 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 | `profiles` | `id uid pk`, `display_name`, `avatar_path`, `timezone text default 'UTC'`, `timezone_changed_at`, `theme text default 'system'`, `is_moderator bool default false`, `terms_accepted_at`, `created_at`, `updated_at` | Created by trigger on `auth.users`. `is_moderator` writable only by the service role. |
 | `studies` | `id uuid pk`, `study_date date unique`, `title`, `express_url`, `cover_path`, `scripture_ref`, `summary`, `is_published bool default true`, `source_row int`, `created_at`, `updated_at` | Written only by `ingest-study` (service role). |
 | `study_views` | `user_id uid`, `study_id uuid`, `first_viewed_at`, `last_viewed_at`, `total_seconds int`, `completed bool`, `completed_at`; pk (`user_id`, `study_id`) | Written only through `record_study_view`. |
-| `bookmarks` | `user_id uid`, `study_id uuid`, `created_at`; pk (`user_id`, `study_id`) | |
-| `journal_entries` | `id uuid pk`, `user_id uid`, `study_id uuid null`, `body text` (≤ 10,000), `created_at`, `updated_at` | Index (`user_id`, `created_at desc`). |
+| `bookmarks` | `user_id uid`, `study_id uuid`, `created_at`; pk (`user_id`, `study_id`) | Goes with the user or the study (cascade). Created only through `add_bookmark` (task 3.1). |
+| `journal_entries` | `id uuid pk`, `user_id uid`, `study_id uuid null`, `body text` (≤ 10,000, not only whitespace), `created_at`, `updated_at` | Index (`user_id`, `created_at desc`). Goes with the user; deleting a study only clears the link (the writing stays). Written only through `create_journal_entry` / `update_journal_entry` (task 3.1). |
 | `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. |
 | `group_secrets` | `group_id uuid pk`, `password_hash text` | RLS on with no policies: no client role can read or write it. |
 | `group_members` | `group_id`, `user_id`, `role` (`owner`, `member`), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | |
@@ -96,7 +96,7 @@ Storage buckets: `study-covers` (public read, service-role writes) and `avatars`
 
 Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs are SECURITY INVOKER wrappers that call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
 
-Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`). Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
+Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`; 3.1: `add_bookmark`, `create_journal_entry`, `update_journal_entry`). Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
 
 ## 5. RLS matrix
 "Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
@@ -109,8 +109,8 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `profiles` | own | trigger only | own (not `is_moderator`) | via `delete-account` |
 | `studies` | – (RPC only: `home_studies`, later `get_study`, `my_library`; decided 2026-11-29) | – | – | – |
 | `study_views` | own | via RPC | via RPC | – |
-| `bookmarks` | own | own, study accessible | – | own |
-| `journal_entries` | own | own, linked study accessible | own, linked study accessible | own |
+| `bookmarks` | own | via RPC `add_bookmark` (study accessible) | – | own |
+| `journal_entries` | own | via RPC `create_journal_entry` (linked study accessible) | via RPC `update_journal_entry` (access checked only when the link moves to another study: R7 keeps entries editable) | own |
 | `groups` | authenticated | via RPC | via RPC (owner) | via RPC (owner) |
 | `group_secrets` | – | – | – | – |
 | `group_members` | members of the same group | via RPC | own `muted` only | via RPC |
@@ -133,6 +133,9 @@ Public RPCs:
 - `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`: errors `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, or missing) and `INVALID_INPUT` (seconds null or below 1). `current_streak` is the caller's R4 streak after the report (added in task 2.6, which drops and recreates both functions because the return type changed).
 - Every allowlisted private body raises `NOT_ALLOWED` when a signed-in caller passes someone else's `p_user`.
 - `get_my_streak() → (current, longest, today_completed)` (task 2.6): always one row. R4 over every published study dated up to the caller's `local_today`; `longest` is the longest run of consecutive published dates with completed views. The app's Home chip shows `current`, filled once `today_completed`; the reader refetches it after its first completed report.
+- `add_bookmark(p_study_id)` (task 3.1): bookmarks a study the caller can access now; bookmarking it again changes nothing. Error `STUDY_NOT_ACCESSIBLE` (outside the window without an interaction, unpublished, missing or null). Removing a bookmark is a plain delete of the caller's own row (RLS).
+- `create_journal_entry(p_body, p_study_id default null) → uuid` (task 3.1): errors `INVALID_INPUT` (null, empty or whitespace-only, or over 10,000 characters) and `STUDY_NOT_ACCESSIBLE` (a link to a study the caller can't access now).
+- `update_journal_entry(p_entry_id, p_body, p_study_id)` (task 3.1): replaces the text and the link (`null` removes it). Errors `NOT_FOUND` (missing, or someone else's), `INVALID_INPUT`, and `STUDY_NOT_ACCESSIBLE` only when the link moves to a different study the caller can't access. Deleting an entry is a plain delete of the caller's own row (RLS).
 - `my_library() → (study_id, study_date, title, cover_url, bookmarked, journal_count, post_count, accessible)`
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
 - Profile rules (task 1.1, raised by triggers on `profiles` and on sign-up): `INVALID_DISPLAY_NAME` (not 1–40 characters after trimming, or contains control characters), `TERMS_NOT_ACCEPTED` (sign-up metadata lacks `terms_accepted: true`). Sign-up metadata: `display_name`, `terms_accepted`, `timezone` (optional; invalid → `UTC`).

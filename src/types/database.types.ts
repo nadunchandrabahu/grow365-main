@@ -37,6 +37,46 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"bookmarks": {
+                  Row: {
+                    "created_at": string,"study_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"study_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"study_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bookmarks_study_id_fkey"
+      columns: ["study_id"]
+isOneToOne: false
+      referencedRelation: "studies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"journal_entries": {
+                  Row: {
+                    "body": string,"created_at": string,"id": string,"study_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"id"?: string,"study_id"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"id"?: string,"study_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "journal_entries_study_id_fkey"
+      columns: ["study_id"]
+isOneToOne: false
+      referencedRelation: "studies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
@@ -91,7 +131,13 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "get_my_streak":
+            "add_bookmark":
+{ Args: { "p_study_id": string }; Returns: undefined
+                           },
+"create_journal_entry":
+{ Args: { "p_body": string,"p_study_id"?: string }; Returns: string
+                           },
+"get_my_streak":
 { Args: Record<PropertyKey, never>; Returns: {
               "current": number,"longest": number,"today_completed": boolean
             }[]
@@ -116,6 +162,9 @@ isOneToOne: false
                            },
 "set_my_timezone":
 { Args: { "p_tz": string }; Returns: undefined
+                           },
+"update_journal_entry":
+{ Args: { "p_body": string,"p_entry_id": string,"p_study_id": string }; Returns: undefined
                            }
           }
           Enums: {

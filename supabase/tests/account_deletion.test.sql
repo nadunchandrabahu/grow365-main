@@ -7,7 +7,7 @@
 -- Columns that hold a user id without a foreign key (e.g. groups.owner_id, handed over in 4.1)
 -- are not caught here: the task that adds one must extend delete-account and this file.
 begin;
-select plan(11);
+select plan(13);
 
 -- Helper for this file only: rows in public/private that reference p_user through a foreign
 -- key to auth.users.
@@ -64,8 +64,18 @@ select tests.create_grow365_user('frank', 'Frank', 'Pacific/Honolulu');
 create temp table deleted_user as select tests.get_supabase_uid('erin') as id;
 grant select on deleted_user to authenticated, anon;
 
+-- R10 names journal entries and bookmarks (task 3.1): give erin one of each. The seed has a study
+-- for every date around today, and the real clock keeps it in her window.
+select private.add_bookmark((select id from deleted_user),
+  (select id from public.studies where study_date = current_date), now());
+select private.create_journal_entry((select id from deleted_user), 'Private thoughts', null, now());
+
 select is((select count(*) from public.profiles where id = (select id from deleted_user)), 1::bigint,
   'erin has a profile before deletion');
+select is(
+  (select count(*) from public.bookmarks where user_id = (select id from deleted_user))
+  + (select count(*) from public.journal_entries where user_id = (select id from deleted_user)),
+  2::bigint, 'erin has a bookmark and a journal entry before deletion');
 select ok(pg_temp.rows_referencing_user((select id from deleted_user)) >= 1,
   'rows reference erin before deletion (the after-check below can fail)');
 
@@ -94,6 +104,10 @@ select is(pg_temp.rows_referencing_user((select id from deleted_user)), 0::bigin
   'no row in public or private references erin after deletion');
 select is((select count(*) from public.profiles where id = (select id from deleted_user)), 0::bigint,
   'erin''s profile is gone');
+select is(
+  (select count(*) from public.bookmarks where user_id = (select id from deleted_user))
+  + (select count(*) from public.journal_entries where user_id = (select id from deleted_user)),
+  0::bigint, 'erin''s bookmarks and journal entries are gone (R10)');
 select is((select count(*) from public.profiles where id = tests.get_supabase_uid('frank')),
   1::bigint, 'other users are untouched');
 

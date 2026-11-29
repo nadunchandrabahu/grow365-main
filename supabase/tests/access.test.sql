@@ -1,9 +1,9 @@
 -- The access rule (SPEC R1, R2, §10.2; task 2.1).
 -- private.access_decision holds the whole rule; can_access_study feeds it real facts. Every
--- combination is tested here. The §10.2 rows that need real bookmarks, journal entries, group
--- posts or entitlements are added by the tasks that create those tables (3.1, 4.1, 7.3).
+-- combination is tested here. The §10.2 rows with real bookmarks and journal entries were added
+-- in 3.1; group posts come with 4.1 and entitlements with 7.3.
 begin;
-select plan(24);
+select plan(32);
 
 -- access_decision(in_window, has_interaction, paywall_enabled, has_entitlement) ----------------
 select results_eq(
@@ -43,7 +43,7 @@ insert into public.studies (study_date, title, express_url) values
 
 select ok(not private.has_interaction(tests.get_supabase_uid('dana'),
   (select id from public.studies where study_date = '2026-11-10')),
-  'has_interaction is false until bookmarks (3.1) and group posts (4.1) exist');
+  'has_interaction is false with no bookmark or linked journal entry');
 select ok(not private.has_active_entitlement(tests.get_supabase_uid('dana'), now()),
   'has_active_entitlement is false until Phase 7');
 select ok(not private.paywall_enabled(), 'the paywall is off (app_config)');
@@ -67,6 +67,43 @@ select ok(not private.can_access_study(tests.get_supabase_uid('dana'),
   (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
   '10.2 paywall on: an old study is not accessible');
 update public.app_config set value = 'false' where key = 'paywall_enabled';
+
+-- §10.2 rows with real bookmarks and journal entries (task 3.1) ------------------------------
+-- An interaction can only be made while the study is accessible, so the old study S (10 Nov) is
+-- bookmarked "on 10 Nov", when it was today, and checked at T (18 Nov).
+select tests.create_grow365_user('eli', 'Eli', 'UTC');
+select throws_ok($$ select private.add_bookmark(tests.get_supabase_uid('dana'),
+    (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00') $$,
+  'P0001', 'STUDY_NOT_ACCESSIBLE', '10.2 U tries to bookmark S without access → rejected');
+select private.add_bookmark(tests.get_supabase_uid('dana'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-10 12:00+00');
+select ok(private.can_access_study(tests.get_supabase_uid('dana'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 U bookmarked S, paywall off → accessible');
+select ok(not private.can_access_study(tests.get_supabase_uid('eli'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 another user bookmarked S → U: not accessible');
+update public.app_config set value = 'true' where key = 'paywall_enabled';
+select ok(not private.can_access_study(tests.get_supabase_uid('dana'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 U bookmarked S, paywall on, no entitlement → not accessible');
+update public.app_config set value = 'false' where key = 'paywall_enabled';
+select private.create_journal_entry(tests.get_supabase_uid('eli'), 'On Psalm 1',
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-10 12:00+00');
+select ok(private.can_access_study(tests.get_supabase_uid('eli'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 U has a journal entry linked to S, paywall off → accessible');
+delete from public.bookmarks where user_id = tests.get_supabase_uid('dana');
+select ok(not private.can_access_study(tests.get_supabase_uid('dana'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 U deletes the only bookmark on S → not accessible again');
+update public.journal_entries set study_id = null where user_id = tests.get_supabase_uid('eli');
+select ok(not private.can_access_study(tests.get_supabase_uid('eli'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'unlinking the only journal entry → not accessible again');
+select ok(private.can_access_study(tests.get_supabase_uid('dana'),
+  (select id from public.studies where study_date = '2026-11-18'), '2026-11-18 12:00+00'),
+  'today''s study stays accessible without any interaction');
 
 -- Function properties ----------------------------------------------------------------------
 select is_definer('private', 'can_access_study', array['uuid', 'uuid', 'timestamp with time zone'],
