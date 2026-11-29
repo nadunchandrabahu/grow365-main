@@ -170,10 +170,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - From 2.1: replace `private.has_interaction` so bookmarks and linked journal entries count. Add the §10.2 rows "U bookmarked S, paywall off", "journal entry linked to S", "another user bookmarked S", "bookmark S without access → rejected" and "delete the only bookmark → not accessible again" to `access.test.sql`, with real tables.
   - Status (2026-11-29): `DONE` locally. Decided with the human: writes through allowlisted RPCs (`add_bookmark`, `create_journal_entry`, `update_journal_entry`); reads and deletes are direct, owner-only RLS. pgTAP 332 (journal_bookmarks 75, access 32, account_deletion 13), 8/8 SQL mutants. Pushed to cloud dev 2026-11-29.
 
-- [ ] **3.2 Journal**
+- [x] **3.2 Journal**
   - Acceptance: Journal tab with entries newest first; create, edit and delete; optional link to an accessible study (picker); local draft autosave; 10,000-character limit with a counter; empty state.
   - From 2.5: add the reader's journal button (header), opening a new entry linked to that study.
   - Proof: RNTL tests; Maestro create/edit/delete flow with screenshots.
+  - Status (2026-11-30): Android `DONE`. Native tabs (Home, Journal, Profile; decided with the human), the Journal list and editor, encrypted on-device drafts, the reader's Journal button, and `list_journal_entries` (on cloud dev). Proof: 602 unit tests, 349 pgTAP, 12/12 app mutants, full Maestro 14/14 incl. the new Journal flow, and the human's 8-step Pixel check. iOS `BLOCKED: Apple Developer account`.
 
 - [ ] **3.3 Bookmarks and My Studies**
   - Acceptance: bookmark toggle in the reader; a "My Studies" view (segment in the Journal tab) listing every study the user has interacted with, via `my_library()`, each opening in the reader when `accessible` is true and showing a lock otherwise (the lock appears only after Phase 7).
