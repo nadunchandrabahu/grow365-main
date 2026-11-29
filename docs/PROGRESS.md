@@ -78,7 +78,10 @@ Not verified / risks:
 - Reports about a deleted user's posts or profile keep a dangling `target_id` (no personal data), so moderators see "no text" for them.
 - Moderators are still to be named by the ministry (§12 Q7); `blocked_terms` starts empty.
 - **Pre-existing:** the Jest worker-exit warning is unchanged.
-Next: push both migrations to cloud dev (needs the human's OK). Then 4.2 Discover, join and create.
+Cloud dev (2026-11-30, human: "ok to push both migrations"):
+- `db push --remote --dry-run` listed only `20261129195138_groups.sql` and `20261129195142_group_interactions.sql`, no seeds. Then `db push --remote --yes` applied both to Grow365-data.
+- A read-only check (`db query --remote --read-only`) found the cron job `purge-group-join-attempts`, `group_posts` in the Realtime publication and the handover trigger on `auth.users` (1 each); no groups yet.
+Next: 4.2 Discover, join and create.
 
 ---
 
