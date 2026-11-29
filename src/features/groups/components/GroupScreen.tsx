@@ -1,6 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -12,8 +11,8 @@ import {
   useJoinGroup,
   useMyGroups,
   type Group,
-  type GroupRole,
 } from '@/features/groups/api/groups';
+import { GroupHome } from '@/features/groups/components/GroupHome';
 import { initialOf, LockMark } from '@/features/groups/components/GroupRow';
 import { isOfflineError, joinGroupErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -28,8 +27,8 @@ export function groupIdParam(id: unknown): string | null {
 /**
  * One group (task 4.2). Someone who isn't in it sees what Discover shows (name, description,
  * members, lock) with Join, or Join with password for a locked group (the password sheet), and
- * can report the group. A member sees that they're in it; today's study and the conversation
- * join this screen in 4.3.
+ * can report the group. A member sees the group home instead (task 4.3): today's study and the
+ * conversation.
  */
 export function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -79,6 +78,8 @@ function GroupLoaded({ groupId }: { groupId: string }) {
     );
   }
 
+  if (role) return <GroupHome group={group.data} role={role} />;
+
   return (
     <SafeAreaView
       testID="group-screen"
@@ -89,11 +90,7 @@ function GroupLoaded({ groupId }: { groupId: string }) {
         <GroupHeader group={group.data} />
         {/* Membership comes from My groups; until it has loaded, show neither Join nor "in". */}
         {mine.data ? (
-          role ? (
-            <MemberNote role={role} />
-          ) : (
-            <JoinSection group={group.data} />
-          )
+          <JoinSection group={group.data} />
         ) : mine.isPending ? (
           <ActivityIndicator accessibilityLabel="Checking your groups" color={colors.primary} />
         ) : (
@@ -111,7 +108,7 @@ function GroupLoaded({ groupId }: { groupId: string }) {
             />
           </View>
         )}
-        {role !== 'owner' ? <ReportGroupLink group={group.data} /> : null}
+        <ReportGroupLink group={group.data} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -195,38 +192,6 @@ function JoinSection({ group }: { group: Group }) {
   );
 }
 
-function MemberNote({ role }: { role: GroupRole }) {
-  const { colors, spacing, radii, typography } = useTheme();
-  return (
-    // Appears when someone joins: a short fade shows what changed (none with Reduce Motion).
-    <Animated.View
-      testID="group-member"
-      entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}
-      accessible
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.note,
-        {
-          padding: spacing.lg,
-          gap: spacing.md,
-          borderRadius: radii.md,
-          backgroundColor: colors.surface,
-        },
-      ]}
-    >
-      <View style={[styles.noteRule, { backgroundColor: colors.accent }]} />
-      <View style={[styles.fill, { gap: spacing.xs }]}>
-        <Text style={[typography.label, { color: colors.heading }]}>
-          {role === 'owner' ? 'You started this group' : 'You’re in this group'}
-        </Text>
-        <Text style={[typography.body, { color: colors.text }]}>
-          Today’s study and the group’s conversation will appear here.
-        </Text>
-      </View>
-    </Animated.View>
-  );
-}
-
 function ReportGroupLink({ group }: { group: Group }) {
   const router = useRouter();
   return (
@@ -291,6 +256,4 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   factLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  note: { flexDirection: 'row' },
-  noteRule: { width: 3, borderRadius: 2 },
 });

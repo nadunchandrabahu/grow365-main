@@ -99,3 +99,38 @@ export const reportSchema = z.object({
     }),
 });
 export type ReportValues = z.input<typeof reportSchema>;
+
+/** Owner tools (task 4.3): the same name and description rules as a new group. */
+export const editGroupSchema = z.object({ name, description });
+export type EditGroupValues = z.input<typeof editGroupSchema>;
+
+/** Setting or changing a group's password: typed twice, the same rules as a new group. */
+export const setPasswordSchema = z
+  .object({ password: z.string(), confirmPassword: z.string() })
+  .superRefine((values, ctx) => {
+    const result = groupPassword.safeParse(values.password);
+    if (!result.success) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['password'],
+        message: result.error.issues[0]?.message ?? 'Check the password.',
+      });
+      return;
+    }
+    if (values.confirmPassword !== values.password) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmPassword'],
+        message: 'The passwords don’t match.',
+      });
+    }
+  });
+export type SetPasswordValues = z.input<typeof setPasswordSchema>;
+
+/** A post's words (R6): 1–2,000 characters as Postgres counts them, not only spaces. */
+export function postBodyProblem(body: string): string | null {
+  if (body.trim() === '') return 'Write something first.';
+  if (charCount(body) > GROUP_LIMITS.postMax)
+    return `Use ${GROUP_LIMITS.postMax.toLocaleString('en')} characters or fewer.`;
+  return null;
+}

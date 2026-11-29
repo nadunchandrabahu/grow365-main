@@ -60,8 +60,8 @@ select d::date,
   from generate_series(current_date - 10, current_date + 3, interval '1 day') as d;
 
 -- Task 4.2: one open group and one locked group (password 'grow365-test', local only), both
--- started by Bob (SPEC §11). Carol is in the open one, so it shows 2 members; Alice is in neither,
--- so Maestro can join both. member_count is kept by its trigger. Posts arrive with 4.3.
+-- started by Bob (SPEC §11). Carol is in the open one, so it shows 2 members. Maestro joins them
+-- with brand-new accounts. member_count is kept by its trigger.
 insert into public.groups (id, name, description, owner_id, has_password)
 values
   ('00000000-0000-4000-8000-00000000f001', 'Morning Psalms',
@@ -78,3 +78,34 @@ values
   ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-000000000b0b', 'owner'),
   ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-00000000ca10', 'member'),
   ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-000000000b0b', 'owner');
+
+-- Task 4.3: a group with a conversation for the two-person Maestro flow (alice and bob, SPEC §11):
+-- Bob started it, Alice and Carol are in it. Bob's message links today's study; Carol asks a
+-- question and Bob replies. Times are a few hours back so nothing is still editable.
+insert into public.groups (id, name, description, owner_id, has_password)
+values
+  ('00000000-0000-4000-8000-00000000f003', 'Thursday Night Study',
+   'Alice, Bob and Carol talking through the week’s studies.',
+   '00000000-0000-4000-8000-000000000b0b', false);
+insert into public.group_members (group_id, user_id, role, joined_at)
+values
+  ('00000000-0000-4000-8000-00000000f003', '00000000-0000-4000-8000-000000000b0b', 'owner',
+   now() - interval '7 days'),
+  ('00000000-0000-4000-8000-00000000f003', '00000000-0000-4000-8000-00000000a11c', 'member',
+   now() - interval '6 days'),
+  ('00000000-0000-4000-8000-00000000f003', '00000000-0000-4000-8000-00000000ca10', 'member',
+   now() - interval '5 days');
+insert into public.group_posts (id, group_id, author_id, kind, study_id, parent_id, body, created_at)
+values
+  ('00000000-0000-4000-8000-0000000e0001', '00000000-0000-4000-8000-00000000f003',
+   '00000000-0000-4000-8000-00000000ca10', 'question', null, null,
+   'How do you keep reading on busy days? I keep falling behind.', now() - interval '3 hours'),
+  ('00000000-0000-4000-8000-0000000e0002', '00000000-0000-4000-8000-00000000f003',
+   '00000000-0000-4000-8000-000000000b0b', 'message',
+   (select id from public.studies where study_date = current_date), null,
+   'Today’s study was a good one. The last section stayed with me all morning.',
+   now() - interval '2 hours'),
+  ('00000000-0000-4000-8000-0000000e0003', '00000000-0000-4000-8000-00000000f003',
+   '00000000-0000-4000-8000-000000000b0b', 'message', null,
+   '00000000-0000-4000-8000-0000000e0001',
+   'I read it with my first coffee, before I open anything else.', now() - interval '1 hour');

@@ -8,7 +8,13 @@ import TabsLayout from '@/app/(app)/(tabs)/_layout';
 import GroupsRoute from '@/app/(app)/(tabs)/groups';
 import JournalRoute from '@/app/(app)/(tabs)/journal';
 import GroupRoute from '@/app/(app)/groups/[id]';
+import ComposeRoute from '@/app/(app)/groups/compose/[id]';
+import EditGroupRoute from '@/app/(app)/groups/edit/[id]';
+import GroupInfoRoute from '@/app/(app)/groups/info/[id]';
 import JoinGroupRoute from '@/app/(app)/groups/join/[id]';
+import MemberRoute from '@/app/(app)/groups/member/[id]';
+import GroupPasswordRoute from '@/app/(app)/groups/password/[id]';
+import PostActionsRoute from '@/app/(app)/groups/post/[id]';
 import NewGroupRoute from '@/app/(app)/groups/new';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
@@ -33,6 +39,12 @@ export const APP_ROUTES = {
   '(app)/groups/new': NewGroupRoute,
   '(app)/groups/[id]': GroupRoute,
   '(app)/groups/join/[id]': JoinGroupRoute,
+  '(app)/groups/compose/[id]': ComposeRoute,
+  '(app)/groups/info/[id]': GroupInfoRoute,
+  '(app)/groups/edit/[id]': EditGroupRoute,
+  '(app)/groups/password/[id]': GroupPasswordRoute,
+  '(app)/groups/post/[id]': PostActionsRoute,
+  '(app)/groups/member/[id]': MemberRoute,
   '(app)/report': ReportRoute,
   '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,

@@ -219,3 +219,36 @@ export function reportErrorMessage(error: unknown): string {
   if (message === 'INVALID_INPUT') return 'Say briefly what’s wrong, in up to 500 characters.';
   return 'We couldn’t send your report. Try again.';
 }
+
+// Task 4.3: posts, blocking and owner tools (codes from SPEC §6).
+const NOT_IN_GROUP = 'You’re no longer in this group.';
+const BLOCKED_CONTENT =
+  'Your post includes words this community doesn’t allow. Change them and try again.';
+
+/** create_group_post and edit_group_post. */
+export function postErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'BLOCKED_CONTENT') return BLOCKED_CONTENT;
+  if (message === 'EDIT_WINDOW_CLOSED')
+    return 'Posts can be edited for 15 minutes after they’re written. You can still delete it.';
+  if (message === 'STUDY_NOT_ACCESSIBLE')
+    return 'That study can’t be linked now. Choose another study or remove the link.';
+  if (message === 'NOT_MEMBER') return NOT_IN_GROUP;
+  if (message === 'NOT_FOUND') return 'That post has been removed.';
+  if (message === 'INVALID_INPUT') return 'Write something first, in up to 2,000 characters.';
+  return 'We couldn’t send your post. Try again.';
+}
+
+/** delete_group_post, blocking, leaving and the owner tools. */
+export function groupActionErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'OWNER_MUST_TRANSFER')
+    return 'You started this group. Make another member the owner before you leave.';
+  if (message === 'NOT_OWNER') return 'Only the person who started the group can do that.';
+  if (message === 'NOT_MEMBER') return 'They’re no longer in this group.';
+  if (message === 'NOT_ALLOWED') return 'You can’t do that to this post.';
+  if (message === 'INVALID_INPUT') return 'Check what you typed, then try again.';
+  return 'That didn’t work. Try again.';
+}

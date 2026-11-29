@@ -4,7 +4,7 @@
 // is not available in JSReanimated"), so this covers just what the app uses. Animated components
 // render as plain views with their end state; layout animations (FadeIn…) are chainable no-ops.
 // Add to it as the app uses more of the API.
-const { View, Text, ScrollView, Image } = require('react-native');
+const { View, Text, ScrollView, Image, FlatList } = require('react-native');
 
 function layoutAnimation() {
   const chain = {};
@@ -28,6 +28,7 @@ const Animated = {
   Text,
   ScrollView,
   Image,
+  FlatList,
   createAnimatedComponent: (component) => component,
 };
 

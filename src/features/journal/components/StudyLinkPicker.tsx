@@ -40,10 +40,20 @@ type Props = {
   value: string | null;
   current: JournalStudyLink | null;
   onChange: (studyId: string | null) => void;
+  /** testID prefix: the journal's by default; group posts (task 4.3) use their own. */
+  testIDPrefix?: string;
+  /** What "No study" means where the picker is used. */
+  noneDetail?: string;
 };
 
 /** "Link a study": a row showing the choice; tap to open a short list of radio options. */
-export function StudyLinkPicker({ value, current, onChange }: Props) {
+export function StudyLinkPicker({
+  value,
+  current,
+  onChange,
+  testIDPrefix = 'journal-link',
+  noneDetail = 'Keep this entry on its own',
+}: Props) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const home = useHomePages();
   const [open, setOpen] = useState(false);
@@ -58,7 +68,7 @@ export function StudyLinkPicker({ value, current, onChange }: Props) {
   return (
     <View style={{ gap: spacing.sm }}>
       <Pressable
-        testID="journal-link-toggle"
+        testID={`${testIDPrefix}-toggle`}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={selected ? `Linked study: ${selected.title}. Change` : 'Link a study'}
@@ -103,7 +113,7 @@ export function StudyLinkPicker({ value, current, onChange }: Props) {
           {options.map((option) => (
             <Option
               key={option.id}
-              testID={`journal-link-option-${option.id}`}
+              testID={`${testIDPrefix}-option-${option.id}`}
               title={option.title}
               detail={option.detail}
               checked={option.id === value}
@@ -111,9 +121,9 @@ export function StudyLinkPicker({ value, current, onChange }: Props) {
             />
           ))}
           <Option
-            testID="journal-link-none"
+            testID={`${testIDPrefix}-none`}
             title="No study"
-            detail="Keep this entry on its own"
+            detail={noneDetail}
             checked={value === null}
             onPress={() => choose(null)}
           />

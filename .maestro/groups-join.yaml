@@ -1,6 +1,6 @@
 # Task 4.2: find and join groups. A brand-new account → My groups is empty → Find a group opens
-# Discover (the seed's open and locked groups, SPEC §11) → join the open group in one tap →
-# report it → join the locked group: a wrong password is refused in the sheet, then the right one
+# Discover (the seed's open and locked groups, SPEC §11) → report the open group, then join it in
+# one tap (its group home opens, task 4.3) → join the locked group: a wrong password is refused in the sheet, then the right one
 # (grow365-test, local only) joins → both are in My groups.
 # Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
 appId: ${APP_ID}
@@ -59,18 +59,8 @@ env:
     label: The open group offers Join
 - assertVisible: Open to everyone
 - takeScreenshot: screens/group-preview-light
-- tapOn:
-    id: group-join
-- extendedWaitUntil:
-    visible:
-      id: group-member
-    timeout: 15000
-    label: Joined the open group
-- assertVisible: You’re in this group
-- assertVisible: '[0-9]+ members'
-- takeScreenshot: screens/group-joined-light
 
-# Report the group (R6): a reason, sent to the moderators.
+# Report the group (R6) before joining: a reason, sent to the moderators.
 - tapOn:
     id: group-report
 - extendedWaitUntil:
@@ -92,8 +82,19 @@ env:
     id: report-done
 - extendedWaitUntil:
     visible:
-      id: group-member
+      id: group-join
     timeout: 10000
+
+- tapOn:
+    id: group-join
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: Joined the open group
+- assertVisible: You’re in this group
+- assertVisible: '[0-9]+ members'
+- takeScreenshot: screens/group-joined-light
 - back
 
 # The locked group: the password sheet.
@@ -170,3 +171,29 @@ env:
 - assertVisible: Morning Psalms
 - assertVisible: Romans Reading Circle
 - takeScreenshot: screens/groups-mine-joined-light
+
+# Task 4.3: leave the locked group from Group info; only the open one is left.
+- tapOn: Romans Reading Circle
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-leave
+    timeout: 15000
+- tapOn:
+    id: group-leave
+- extendedWaitUntil:
+    visible: Leave Romans Reading Circle?
+    timeout: 5000
+- tapOn: Leave
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-0
+    timeout: 15000
+    label: Back in My groups after leaving
+- assertVisible: Morning Psalms
+- assertNotVisible: Romans Reading Circle

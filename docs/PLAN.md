@@ -202,6 +202,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: today's study card, "N of M members read today" (R5), discussion feed with live updates, composer (message or question, optional link to an accessible study), one level of replies, edit within 15 minutes, delete, Report and Block on every post and profile, owner tools (edit, password, remove member, delete group), leave group.
   - Proof: RNTL tests; Maestro flow with two seeded users (`alice`, `bob`) posting and seeing each other's messages; screenshots.
   - Human: device check with two accounts on two phones.
+  - Status (2026-11-30): `AWAITING DEVICE CHECK` (two accounts on two phones, cloud dev). Jest, pgTAP, Deno and the groups Maestro flows pass (PROGRESS). iOS: `BLOCKED: Apple Developer account`.
 
 - [ ] **4.4 Moderation operations** `[human]`
   - Acceptance: new reports notify moderators (`profiles.is_moderator`) by email or push; moderators can hide posts and resolve reports from a simple in-app screen; the target response time (24 hours) and the moderator list are written in SPEC.

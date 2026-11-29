@@ -18,6 +18,75 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 4.3 Group home and discussion · AWAITING DEVICE CHECK (two accounts on two phones, cloud dev)
+Not plan-first. No migration and nothing pushed: everything uses the 4.1 RPCs, RLS and Realtime publication already on cloud dev. SPEC §2 has a "Built in 4.3" paragraph.
+Changed:
+- **Group home** (`GroupHome.tsx`; what a member sees at `groups/[id]`, which replaces 4.2's "You're in this group" note):
+  - Today's study card (`group_today`): the title, "N of M members read today" with up to five readers' avatars, and a tap opens the reader. "There's no study today" when there isn't one. The cover shows when the study is in the person's week.
+  - "Share a thought or ask a question…" opens the composer.
+  - The discussion, newest first: top-level posts 30 at a time (keyset on `created_at`), with their replies underneath (one level, oldest first). It shows a "Question" label, the linked study's title (from Home and My Studies; otherwise "Linked study"), "Edited", "Former member" for people who have left, and the time ("5 min ago", "Today, 8:15 am", "Fri 27 Nov, 8:15 am", via `postTimeLabel` in `src/lib/dates.ts`).
+  - Live: a Realtime `postgres_changes` channel on `group_posts` filtered by group refetches the feed (and the member list). Realtime can't announce deletes or hides (the row no longer passes RLS), so the feed also refetches when the screen regains focus and on pull to refresh, and a post deleted on this phone is removed from the cache at once.
+  - States: loading, empty ("No posts yet"), error, offline (and a notice when a refresh fails with posts on screen), pull to refresh. Posts move with `LinearTransition` (200 ms, none with Reduce Motion).
+- **Composer** (`groups/compose/[id]`, `ComposeScreen.tsx`):
+  - Message or Question (radio chips), the words (1–2,000 characters counted like Postgres, with a countdown near the end), and an optional study link (the journal's `StudyLinkPicker`, now reusable).
+  - `?parentId=` replies, quoting the post. `?postId=` edits the person's own post (words only).
+  - Errors: `BLOCKED_CONTENT`, `EDIT_WINDOW_CLOSED`, `STUDY_NOT_ACCESSIBLE`, `NOT_MEMBER`, `NOT_FOUND`, offline. What was typed stays.
+- **Post actions** (More on every post → form sheet `groups/post/[id]`): Report post (the 4.2 report sheet) and Block {author} (confirmed) on other people's posts; Delete (confirmed) for the author and the group's owner. Edit appears inline on the person's own posts for 15 minutes.
+- **Profile sheet** (an author's avatar or a member row → `groups/member/[id]`): name, avatar, joined date; Report and Block or Unblock (not on yourself); for the owner, Make owner and Remove from group (both confirmed).
+- **Group info** (`groups/info/[id]`, from the header's "Group info"):
+  - Everyone: the members (owner first; "(you)"; "Blocked"), Leave group (confirmed), and Report group (non-owners).
+  - The owner: Edit name and description (`groups/edit/[id]`), the password sheet (`groups/password/[id]`: set or change, typed twice; Remove after confirming), and Delete group (confirmed). The owner can't leave while others are in the group ("make another member the owner first"). The last member leaving deletes the group (the confirm says so).
+- **Data** (`src/features/groups/api/discussion.ts`):
+  - Hooks for members, today, the feed, one post, live updates, blocks, and every write RPC. Keys come from the groups key factory. Writes invalidate groups (and My Studies for posts, since linked posts are R2 interactions).
+  - Block and unblock are own-row inserts and deletes on `user_blocks` (RLS).
+- **Shared:** error messages for posts and group actions in `src/lib/errors.ts`; `TextField` `minHeight`; the test fake answers inserts, `is`/`lt` filters and Realtime channels; the Reanimated test mock has `FlatList`.
+- **Seed (local only):** "Thursday Night Study" (Bob owns it; Alice and Carol are members), with Carol's question, Bob's message linked to today's study, and Bob's reply.
+- **Maestro:** new `groups-discussion.yaml` (tags groups, discussion, backend) and `.maestro/scripts/group-post.js` (signs in as a seed user and calls `create_group_post` from the PC; local stack only). `groups-join` now reports before joining (Report moved to Group info for members) and ends by leaving the locked group. `groups-create` ends with the owner's tools: rename, remove the password, delete.
+Proof:
+- **Jest:** `npm run verify:fast` → **754 passed** (49 suites). New: `discussionLogic.test.ts` 15 and `GroupDiscussion.test.tsx` 36.
+  - Group home: today card and count; order; replies; questions; former members; linked titles; Edit only on your own posts within 15 minutes; live insert; changes in other groups ignored; empty; offline and retry.
+  - Composer: message with a link, question, empty refused, reply, edit, `EDIT_WINDOW_CLOSED`, `BLOCKED_CONTENT`, a gone post.
+  - Sheets: Report and Block on others' posts, Block confirmed, the author deletes, the owner deletes others', post gone. Profile sheet: Report, Unblock, self, Make owner, Remove.
+  - Group info: members, Leave, the owner's settings, transfer before leaving, the last member, Delete, `OWNER_MUST_TRANSFER`. Owner tools: edit, name check, password mismatch, then set, remove.
+  - Time labels in UTC+14, UTC−10, across Sydney's DST change, and an unknown zone.
+- **App mutants: 15/15 caught.** Replies paged as posts, live updates from every group, a live change not refetching, no de-duplication, a deleted reply kept, blocking the wrong person, a reply sent as a post, the edit window ignored, Edit on others' posts, the owner unable to delete, Report on your own post, the owner leaving with others in, Remove offered to non-owners, a wrong read count, length counted in UTF-16.
+- **Full checks:** `npm run verify` → Jest **754 passed**, pgTAP **673 passed** (19 files, new seed), Deno **62 passed**.
+- **Maestro** (emulator, local stack, Metro on 8082):
+  - First run, 0/3. Two failures were flow problems, one was an app bug:
+    - Create and Discussion: a tap left the cursor inside existing text, and `eraseText` deletes only before the cursor ("Evening Gospel Clubrs", "…from Alice Alice"). The app saved correctly. Fixed in the flows: D-pad Down moves the cursor to the end first.
+    - **Join found an app bug.** After Leave group succeeded, the screen stayed on "You're not in this group any more" instead of returning to Groups. The membership refetch removed the Leave section before `mutate`'s `onSuccess` ran, and TanStack drops callbacks for an observer that has gone. Leave and Delete group now navigate from `mutateAsync`'s promise. The unit tests now model the server forgetting the membership, but I couldn't make Jest reproduce the timing (the callback ran before React committed there), so the flow is the proof.
+    - Discussion again: Alice's reply was below the fold after posting, so the flow now scrolls to it.
+  - Then: `--include-tags groups` → Create and Join passed. `--include-tags discussion` → **passed** (4m 14s): Bob's post arrived live without a refresh, block hid all his posts, and unblock brought them back.
+  - Final run after the last layout change: `npm run e2e -- --include-tags groups` (local DB reset first) → **3/3 passed** (Create 3m 58s, Discussion 4m 25s, Join 3m 3s). Smoke: `npm run e2e:smoke` → **3/3 passed** (Auth session, Health, Launch). The full suite wasn't needed: no subflow, auth, guard or app-wide navigation change (CLAUDE.md).
+- **Screenshots checked** (`artifacts/screens/`):
+  - `group-home-light/dark`, `group-compose-light`, `group-live-light`, `group-post-actions-light`, `group-blocked-light`, `group-info-member-light`;
+  - `member-sheet-blocked-light`, `group-home-bob-light`, `group-info-owner-light/dark`, `group-home-empty-light`, `group-password-sheet-light`, `group-info-owner-tools-light`;
+  - and the 4.2 shots again (`group-joined-light` is now the group home).
+
+  Brand colours; orange only as `textAccent` ("Today's study", "Question"); dark contrast fine; Edit only on the viewer's own recent posts; the reply rule and indentation are clear.
+  - Change made after checking: the owner's "Delete group" sat beside "Ask for a password" on one row, so the settings are now one per line (rechecked in the final run's `group-info-owner-dark`).
+Device check (two accounts on two phones, cloud dev, `npm run start:cloud`; cloud dev has no posts yet; iPhone is still blocked, so use the Pixel plus a second Android phone or the emulator against cloud):
+1. Phone A (your account): open "Pixel test" (from 4.2) → the group home shows today's study and "0 of 1 member read today" (or 1 of 1 if you've read it). Tapping the card opens the study.   [ ] Android
+2. Phone B: sign up with a second address → Groups → Discover → "Pixel test" → Join with password → a wrong one, then the right one → the group home opens.   [ ] Android
+3. Phone A: write a message linked to today's study. Phone B sees it **without refreshing** within a few seconds.   [ ] Android
+4. Phone B: reply to it. Phone A sees the reply under the message. Phone B: ask a question → Phone A sees the "Question" label.   [ ] Android
+5. Phone A: Edit your message within 15 minutes → "Edited" on both phones (pull down on B if needed). After 15 minutes, Edit is gone.   [ ] Android
+6. Phone B: More on A's message → Report post → "Report sent". Then More → Block {A} → A's posts vanish on B. Group info → tap A → Unblock → they come back.   [ ] Android
+7. Phone A (owner): More on B's question → Delete post → gone on A, and gone on B after pull to refresh or reopening the group (deletes don't arrive live; by design, see risks).   [ ] Android
+8. Phone A: Group info → Edit name and description, then Change or remove password, then tap B → Make owner → A can now Leave group. (Or Remove from group instead.)   [ ] Android
+9. Phone B (now the owner): Delete group → back on Groups, and it's gone from Discover on both phones.   [ ] Android
+10. Feel: posts slide into place smoothly when one arrives or is deleted, the sheets slide up, and with Reduce Motion on (Remove animations) nothing slides.   [ ] Android
+Not verified / risks:
+- iPhone: `BLOCKED: Apple Developer account`.
+- **Deletes and hides by others** reach an open feed only on its next refetch (focus, pull to refresh, or any new post), because Realtime checks RLS against the new row. A Broadcast-from-database design could push them; I've noted it as a follow-up rather than adding a migration.
+- Linked studies outside the viewer's week and My Studies show as "Linked study" without a title (users can't read `studies`; titles come from the viewer's own lists). Opening one the viewer can't access shows the reader's not-available message.
+- Feed paging by `created_at` alone could skip a post that shares the exact microsecond with a page boundary (very unlikely).
+- Moderators delete through the 4.4 queue, not from the post sheet. Mute (SPEC §2 Group info) is left to Phase 5 with notifications.
+- Typed posts aren't kept as drafts (unlike journal entries); a failed send keeps the text on screen.
+- The Leave and Delete navigation fix has no failing unit test (timing that Jest doesn't reproduce); Maestro covers it.
+- Carried over: the header behind an open sheet keeps its old colour after a theme change (seen again in `join-wrong-dark`).
+Next: the human's two-phone check (above). Then tick 4.3; next task 4.4 Moderation operations when asked.
+
 ### 2026-11-30 · Task 4.2 Discover, join and create · DONE (Android; iOS blocked on the Apple account)
 Device check (human, 2026-11-30, Pixel on cloud dev): "everything works, tick 4.2". Steps 1–5 and 7 below are confirmed by that; the human didn't say whether optional step 6 (a second account) was done, so the join and report path on a phone is covered again by the two-phone check in 4.3.
 Not plan-first. No migration and nothing pushed: the screens use what 4.1 put on cloud dev (RLS reads, allowlisted RPC writes).

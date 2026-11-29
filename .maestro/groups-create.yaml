@@ -1,7 +1,8 @@
 # Task 4.2: start a group. A brand-new account (so My groups starts empty) → the Groups tab's
 # empty state → New group: a too-short name and mismatched passwords are caught before sending →
 # a locked group is created and opens with the person as its owner → it's in My groups, and
-# Discover finds it by name.
+# Discover finds it by name → (task 4.3) the owner's tools: rename it, remove its password, then
+# delete it.
 # Needs the local stack and Metro with the local .env.
 appId: ${APP_ID}
 name: Groups create
@@ -128,3 +129,72 @@ env:
     label: Discover finds the new group
 - assertNotVisible: Morning Psalms
 - takeScreenshot: screens/groups-discover-search-light
+
+# Task 4.3: the owner's tools in Group info.
+- tapOn:
+    id: groups-discover-0
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- assertVisible:
+    id: group-feed-empty
+- takeScreenshot: screens/group-home-empty-light
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-edit
+    timeout: 15000
+- tapOn:
+    id: group-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-group-name
+    timeout: 10000
+- tapOn:
+    id: edit-group-name
+# The tap leaves the cursor where it landed; D-pad Down moves it to the end, so the erase clears
+# the whole field (seen 2026-11-30: "Evening Gospel Clubrs").
+- pressKey: Remote Dpad Down
+- eraseText
+- inputText: Evening Gospel Club
+- hideKeyboard
+- tapOn:
+    id: edit-group-save
+- extendedWaitUntil:
+    visible: Evening Gospel Club
+    timeout: 15000
+    label: The new name shows in Group info
+- tapOn:
+    id: group-password
+- extendedWaitUntil:
+    visible:
+      id: group-password-sheet
+    timeout: 10000
+- takeScreenshot: screens/group-password-sheet-light
+- tapOn:
+    id: group-password-remove
+- extendedWaitUntil:
+    visible: Remove the password?
+    timeout: 5000
+- tapOn: Remove
+- extendedWaitUntil:
+    visible:
+      id: group-info-access
+      text: Open to everyone
+    timeout: 15000
+    label: The group no longer asks for a password
+- takeScreenshot: screens/group-info-owner-tools-light
+- tapOn:
+    id: group-delete
+- extendedWaitUntil:
+    visible: Delete Evening Gospel Club?
+    timeout: 5000
+- tapOn: Delete
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+    label: Back on the Groups tab after deleting
+- assertNotVisible: Evening Gospel Club

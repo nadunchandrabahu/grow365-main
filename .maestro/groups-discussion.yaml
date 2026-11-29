@@ -1,0 +1,263 @@
+# Task 4.3: the group home and discussion with two seed people (SPEC §11): Alice opens "Thursday
+# Night Study" (today's study card, "N of M members read today", Bob's and Carol's posts) →
+# writes a message linked to today's study → edits it → replies to Carol's question → Bob posts
+# from the PC and it appears for Alice live → Alice reports Bob's post → blocks Bob (his posts
+# leave) → unblocks him from his profile (they come back) → deletes her message → Bob signs in and
+# sees Alice's reply, with the owner's tools in Group info.
+# Needs `npm run e2e` (it passes the local key for the PC-side post), the local stack with the seed
+# (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups discussion
+tags:
+  - groups
+  - discussion
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+  GROUP_ID: 00000000-0000-4000-8000-00000000f003
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+# Alice's group home.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Thursday Night Study
+    timeout: 15000
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today-count
+    timeout: 15000
+    label: Today in this group
+- assertVisible:
+    id: group-today-count
+    text: '[0-9]+ of 3 members read today'
+- assertVisible: 'Today’s study was a good one.*'
+- assertVisible: 'How do you keep reading on busy days.*'
+- assertVisible: 'I read it with my first coffee.*'
+- takeScreenshot: screens/group-home-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-home-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# A message linked to today's study.
+- tapOn:
+    id: group-write
+- extendedWaitUntil:
+    visible:
+      id: compose-screen
+    timeout: 10000
+- tapOn:
+    id: compose-body
+- inputText: Grace and peace from Alice
+- hideKeyboard
+- tapOn:
+    id: compose-link-toggle
+- tapOn: 'Today, .*'
+- takeScreenshot: screens/group-compose-light
+- tapOn:
+    id: compose-submit
+- extendedWaitUntil:
+    visible: Grace and peace from Alice
+    timeout: 15000
+    label: Alice's message is at the top
+- assertVisible:
+    id: feed-post-0-study
+
+# Edit it within 15 minutes.
+- tapOn:
+    id: feed-post-0-edit
+- extendedWaitUntil:
+    visible:
+      id: compose-body
+    timeout: 10000
+- tapOn:
+    id: compose-body
+# The tap leaves the cursor where it landed; D-pad Down moves it to the end, so the erase clears
+# the whole field (seen 2026-11-30: "Evening Gospel Clubrs").
+- pressKey: Remote Dpad Down
+- eraseText
+- inputText: Grace and peace to you all from Alice
+- hideKeyboard
+- tapOn:
+    id: compose-submit
+- extendedWaitUntil:
+    visible: Grace and peace to you all from Alice
+    timeout: 15000
+- assertVisible: Edited
+
+# Reply to Carol's question (one level deep).
+- scrollUntilVisible:
+    element: Reply to Carol
+- tapOn: Reply to Carol
+- extendedWaitUntil:
+    visible:
+      id: compose-parent
+    timeout: 10000
+- tapOn:
+    id: compose-body
+- inputText: A short reading at lunch helps me
+- hideKeyboard
+- tapOn:
+    id: compose-submit
+# Back at the top of the conversation; the reply is under Carol's question, further down.
+- scrollUntilVisible:
+    element: A short reading at lunch helps me
+    timeout: 15000
+    label: Alice's reply is under Carol's question
+
+# Bob posts from his phone (the PC): it appears without a refresh.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: Welcome Alice, glad you are reading with us
+- scrollUntilVisible:
+    element:
+      id: group-today
+    direction: UP
+- extendedWaitUntil:
+    visible: Welcome Alice, glad you are reading with us
+    timeout: 20000
+    label: Bob's new post arrived live
+- takeScreenshot: screens/group-live-light
+
+# Report Bob's post.
+- tapOn:
+    id: feed-post-0-more
+- extendedWaitUntil:
+    visible:
+      id: post-actions
+    timeout: 10000
+- takeScreenshot: screens/group-post-actions-light
+- tapOn:
+    id: post-report
+- extendedWaitUntil:
+    visible:
+      id: report-sheet
+    timeout: 10000
+- tapOn:
+    id: report-reason
+- inputText: Testing post reports from Maestro.
+- hideKeyboard
+- tapOn:
+    id: report-submit
+- extendedWaitUntil:
+    visible: Report sent
+    timeout: 15000
+- tapOn:
+    id: report-done
+
+# Block Bob: everything he wrote leaves Alice's feed.
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-more
+    timeout: 10000
+- tapOn:
+    id: feed-post-0-more
+- tapOn:
+    id: post-block
+- extendedWaitUntil:
+    visible: Block Bob?
+    timeout: 5000
+- tapOn: Block
+- extendedWaitUntil:
+    notVisible: Welcome Alice, glad you are reading with us
+    timeout: 15000
+    label: Bob's posts are hidden once he's blocked
+- assertNotVisible: 'Today’s study was a good one.*'
+- assertVisible: Grace and peace to you all from Alice
+- takeScreenshot: screens/group-blocked-light
+
+# Unblock him from his profile (Group info → members).
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-members
+    timeout: 15000
+- takeScreenshot: screens/group-info-member-light
+- tapOn: 'Bob\. Started this group.*'
+- extendedWaitUntil:
+    visible:
+      id: member-blocked
+    timeout: 10000
+- takeScreenshot: screens/member-sheet-blocked-light
+- tapOn:
+    id: member-block
+- extendedWaitUntil:
+    notVisible:
+      id: member-blocked
+    timeout: 10000
+- tapOn:
+    id: member-close
+- back
+- extendedWaitUntil:
+    visible: Welcome Alice, glad you are reading with us
+    timeout: 15000
+    label: Bob's posts are back after unblocking
+
+# Alice deletes her message (the second post now, under Bob's new one).
+- tapOn:
+    id: feed-post-1-more
+- extendedWaitUntil:
+    visible: Your post
+    timeout: 10000
+- tapOn:
+    id: post-delete
+- extendedWaitUntil:
+    visible: Delete your post?
+    timeout: 5000
+- tapOn: Delete
+- extendedWaitUntil:
+    notVisible: Grace and peace to you all from Alice
+    timeout: 15000
+    label: Alice's message is gone
+
+# Bob sees Alice's reply, and has the owner's tools.
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+- tapOn: Groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today
+    timeout: 15000
+- scrollUntilVisible:
+    element: A short reading at lunch helps me
+    timeout: 15000
+    label: Bob sees Alice's reply
+- takeScreenshot: screens/group-home-bob-light
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-edit
+    timeout: 15000
+- assertVisible:
+    id: group-leave-note
+- takeScreenshot: screens/group-info-owner-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-owner-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- back

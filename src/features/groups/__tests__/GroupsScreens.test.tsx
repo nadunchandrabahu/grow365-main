@@ -76,6 +76,15 @@ beforeEach(() => {
   fake.selectResults.group_members = () => ({ data: memberships, error: null });
   fake.selectResults.groups = (call) =>
     call.single ? singleGroup(call) : { data: groups, error: null };
+  // A member's group home (task 4.3); its own tests are in GroupDiscussion.test.tsx.
+  fake.selectResults.group_posts = { data: [], error: null };
+  fake.rpcResults.group_members = { data: [], error: null };
+  fake.rpcResults.group_today = {
+    data: [
+      { study_id: null, title: null, member_count: 1, completed_count: 0, completed_user_ids: [] },
+    ],
+    error: null,
+  };
   jest.mocked(getSupabase).mockReturnValue(fake.client);
 });
 
@@ -234,8 +243,9 @@ describe('a group’s screen', () => {
     });
     expect(await screen.findByTestId('group-member')).toHaveTextContent(/You’re in this group/);
     expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
-    // Members can still report the group.
-    expect(screen.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
+    // A member sees the group home (task 4.3); Report group is in Group info there.
+    expect(screen.getByTestId('group-home')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: /^Group info for Morning Psalms/ })).toBeOnTheScreen();
   });
 
   it('treats “already a member” as joined', async () => {

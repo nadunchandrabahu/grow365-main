@@ -1,0 +1,727 @@
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { Alert, type AlertButton } from 'react-native';
+
+import * as dates from '@/lib/dates';
+import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
+import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
+
+// Task 4.3: a member's group home (today's study, "N of M read today", the live discussion), the
+// composer, a post's and a member's sheets with Report and Block, Group info with Leave and the
+// owner's tools. Env and the Supabase client are the boundaries; the screens, query hooks and
+// the server's answers (SPEC §6) run as written.
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getEnv: jest.fn(),
+  requireEnv: jest.fn(),
+}));
+jest.mock('@/lib/supabase', () => ({
+  ...jest.requireActual('@/lib/supabase'),
+  getSupabase: jest.fn(),
+}));
+
+const VALID_ENV: EnvResult = {
+  ok: true,
+  env: {
+    supabaseUrl: 'http://10.0.2.2:54321',
+    supabasePublishableKey: 'sb_publishable_test',
+    appEnv: 'local',
+  },
+};
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const ME = fakeSession().user.id;
+const BOB = ID(20);
+const CAROL = ID(21);
+const GONE = ID(99);
+const STUDY = ID(50);
+const GROUP = {
+  id: ID(1),
+  name: 'Morning Psalms',
+  description: 'We read the day’s study before work.',
+  has_password: false,
+  member_count: 3,
+};
+const OFFLINE = { message: 'TypeError: Network request failed', code: '', details: '', hint: '' };
+const serverError = (message: string) => ({ message, code: 'P0001', details: '', hint: '' });
+
+type PostRow = {
+  id: string;
+  group_id: string;
+  author_id: string;
+  kind: 'message' | 'question';
+  study_id: string | null;
+  parent_id: string | null;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+};
+const row = (overrides: Partial<PostRow> & Pick<PostRow, 'id' | 'author_id'>): PostRow => ({
+  group_id: GROUP.id,
+  kind: 'message',
+  study_id: null,
+  parent_id: null,
+  body: 'A post',
+  created_at: '2026-11-30T09:00:00+00:00',
+  edited_at: null,
+  ...overrides,
+});
+
+let fake: ReturnType<typeof createFakeSupabase>;
+let myRole: 'owner' | 'member';
+let posts: PostRow[];
+let members: { user_id: string; display_name: string; role: 'owner' | 'member' }[];
+let blocked: string[];
+/** False once the person leaves or deletes the group, as the server would answer from then on. */
+let inGroup: boolean;
+
+function feedAnswer(call: SelectCall) {
+  const eq = (column: string) =>
+    call.filters.find(([method, c]) => method === 'eq' && c === column)?.[2];
+  const inIds = call.filters.find(([method, c]) => method === 'in' && c === 'parent_id')?.[2];
+  if (call.single) return { data: posts.filter((p) => p.id === eq('id')), error: null };
+  if (Array.isArray(inIds)) {
+    return { data: posts.filter((p) => p.parent_id && inIds.includes(p.parent_id)), error: null };
+  }
+  const top = posts
+    .filter((p) => p.group_id === eq('group_id') && p.parent_id === null)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return { data: top, error: null };
+}
+
+beforeEach(() => {
+  jest.mocked(getEnv).mockReturnValue(VALID_ENV);
+  if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
+  jest.spyOn(dates, 'deviceTimeZone').mockReturnValue('UTC');
+  jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-11-30T12:00:00Z'));
+  fake = createFakeSupabase(fakeSession('alice@test.local'));
+  myRole = 'member';
+  blocked = [];
+  inGroup = true;
+  members = [
+    { user_id: BOB, display_name: 'Bob', role: 'owner' },
+    { user_id: CAROL, display_name: 'Carol', role: 'member' },
+    { user_id: ME, display_name: 'Alice', role: 'member' },
+  ];
+  posts = [
+    row({
+      id: ID(31),
+      author_id: BOB,
+      body: 'Verse 4 stayed with me all morning.',
+      study_id: STUDY,
+      created_at: '2026-11-30T11:50:00+00:00',
+    }),
+    row({
+      id: ID(32),
+      author_id: CAROL,
+      kind: 'question',
+      body: 'How do you pray through a psalm?',
+      created_at: '2026-11-30T09:00:00+00:00',
+    }),
+    row({
+      id: ID(33),
+      author_id: ME,
+      parent_id: ID(32),
+      body: 'One line at a time.',
+      created_at: '2026-11-30T11:55:00+00:00',
+    }),
+    row({
+      id: ID(34),
+      author_id: GONE,
+      body: 'Glad to be here.',
+      created_at: '2026-11-29T08:00:00+00:00',
+    }),
+  ];
+  fake.selectResults.group_members = () => ({
+    data: inGroup ? [{ role: myRole, joined_at: '2026-11-20T08:00:00+00:00', group: GROUP }] : [],
+    error: null,
+  });
+  fake.selectResults.groups = (call) => ({
+    data: (inGroup || myRole !== 'owner' ? [GROUP] : []).filter(
+      (g) => !call.single || call.filters.some((f) => f[2] === g.id),
+    ),
+    error: null,
+  });
+  fake.selectResults.group_posts = feedAnswer;
+  fake.selectResults.user_blocks = () => ({
+    data: blocked.map((id) => ({ blocked_id: id })),
+    error: null,
+  });
+  fake.rpc.mockImplementation(async (name: string) => {
+    const result = fake.rpcResults[name];
+    if ((name === 'leave_group' || name === 'delete_group') && result && !result.error) {
+      inGroup = false;
+    }
+    if (name === 'group_members') {
+      return {
+        data: members.map((m) => ({
+          ...m,
+          avatar_path: null,
+          joined_at: '2026-11-20T08:00:00+00:00',
+        })),
+        error: null,
+      };
+    }
+    return (
+      fake.rpcResults[name] ?? {
+        data: null,
+        error: { message: `no fake for rpc ${name}`, code: 'PGRST202' },
+      }
+    );
+  });
+  fake.rpcResults.group_today = {
+    data: [
+      {
+        study_id: STUDY,
+        title: 'Psalm 23: The Lord is my shepherd',
+        member_count: 3,
+        completed_count: 2,
+        completed_user_ids: [BOB, CAROL],
+      },
+    ],
+    error: null,
+  };
+  fake.rpcResults.home_studies = {
+    data: [
+      {
+        id: STUDY,
+        study_date: '2026-11-30',
+        relative_day: 0,
+        title: 'Psalm 23: The Lord is my shepherd',
+        cover_path: '2026-11-30.jpg',
+        express_url: 'https://new.express.adobe.com/webpage/x',
+        scripture_ref: 'Psalm 23',
+      },
+    ],
+    error: null,
+  };
+  jest.mocked(getSupabase).mockReturnValue(fake.client);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+async function openHome() {
+  await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}` });
+  const home = await screen.findByTestId('group-home');
+  await screen.findByTestId('feed-post-0');
+  return home;
+}
+
+function rpcCalls(name: string) {
+  return fake.rpc.mock.calls.filter(([n]) => n === name).map(([, args]) => args);
+}
+
+/** Presses the Alert button with this text (the dialog itself is native). */
+async function answerAlert(alert: jest.SpyInstance, text: string) {
+  const buttons: AlertButton[] = alert.mock.calls.at(-1)?.[2] ?? [];
+  await act(async () => buttons.find((b) => b.text === text)?.onPress?.());
+}
+
+describe('the group home', () => {
+  it('shows today’s study with how many members have read it, and opens it', async () => {
+    await openHome();
+    const today = await screen.findByRole('button', {
+      name: 'Today’s study: Psalm 23: The Lord is my shepherd. 2 of 3 members read today. Open the study',
+    });
+    expect(within(today).getByText('2 of 3 members read today')).toBeOnTheScreen();
+    await fireEvent.press(today);
+    expect(screen).toHavePathname(`/study/${STUDY}`);
+  });
+
+  it('says so on a day without a study', async () => {
+    fake.rpcResults.group_today = {
+      data: [
+        {
+          study_id: null,
+          title: null,
+          member_count: 3,
+          completed_count: 0,
+          completed_user_ids: [],
+        },
+      ],
+      error: null,
+    };
+    await openHome();
+    expect(await screen.findByText('There’s no study today.')).toBeOnTheScreen();
+    expect(screen.getByTestId('group-today-count')).toHaveTextContent('0 of 3 members read today');
+  });
+
+  it('lists posts newest first, with replies under their post and questions marked', async () => {
+    await openHome();
+    const first = within(screen.getByTestId('feed-post-0'));
+    expect(first.getByText('Bob')).toBeOnTheScreen();
+    expect(first.getByText('Verse 4 stayed with me all morning.')).toBeOnTheScreen();
+    expect(first.getByText('10 min ago')).toBeOnTheScreen();
+    // The linked study shows its title when the person knows it (their week).
+    expect(
+      first.getByRole('link', {
+        name: 'Open the linked study: Psalm 23: The Lord is my shepherd',
+      }),
+    ).toBeOnTheScreen();
+    const second = within(screen.getByTestId('feed-post-1'));
+    expect(second.getByText('Question')).toBeOnTheScreen();
+    expect(second.getByText('How do you pray through a psalm?')).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('feed-post-1-reply-0')).getByText('One line at a time.'),
+    ).toBeOnTheScreen();
+    // Someone who left the group keeps their post.
+    expect(within(screen.getByTestId('feed-post-2')).getByText('Former member')).toBeOnTheScreen();
+    // Only top-level posts are paged; replies are fetched for them.
+    const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
+    expect(reads[0]?.filters).toContainEqual(['is', 'parent_id', null]);
+    expect(reads[0]?.filters).toContainEqual(['eq', 'group_id', GROUP.id]);
+    expect(reads[1]?.filters).toContainEqual(['in', 'parent_id', [ID(31), ID(32), ID(34)]]);
+  });
+
+  it('offers Edit only on the person’s own posts within 15 minutes', async () => {
+    await openHome();
+    expect(screen.getByTestId('feed-post-1-reply-0-edit')).toBeOnTheScreen();
+    expect(screen.queryByTestId('feed-post-0-edit')).toBeNull();
+    // Replies go one level deep: no Reply on a reply.
+    expect(screen.queryByTestId('feed-post-1-reply-0-reply')).toBeNull();
+    expect(screen.getByTestId('feed-post-1-reply')).toBeOnTheScreen();
+  });
+
+  it('closes Edit once 15 minutes have passed', async () => {
+    jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-11-30T12:10:00Z'));
+    await openHome();
+    expect(screen.queryByTestId('feed-post-1-reply-0-edit')).toBeNull();
+  });
+
+  it('shows a new post as soon as the server announces it (live)', async () => {
+    await openHome();
+    expect(fake.channels).toHaveBeenCalledWith(`group-posts:${GROUP.id}`);
+    expect(fake.realtime.count()).toBe(1);
+    const fresh = row({
+      id: ID(40),
+      author_id: CAROL,
+      body: 'Just read it. Thank you, Bob.',
+      created_at: '2026-11-30T11:59:50+00:00',
+    });
+    posts = [fresh, ...posts];
+    await act(async () => fake.realtime.emit('group_posts', fresh));
+    expect(await screen.findByText('Just read it. Thank you, Bob.')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('feed-post-0')).getByText('Just now')).toBeOnTheScreen();
+  });
+
+  it('ignores changes in other groups', async () => {
+    await openHome();
+    const reads = () => fake.selects.mock.calls.filter(([c]) => c.table === 'group_posts').length;
+    const before = reads();
+    await act(async () => fake.realtime.emit('group_posts', { ...posts[0], group_id: ID(2) }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(reads()).toBe(before);
+  });
+
+  it('invites the first post when there are none', async () => {
+    posts = [];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}` });
+    expect(await screen.findByTestId('group-feed-empty')).toHaveTextContent(/No posts yet/);
+  });
+
+  it('says when the conversation can’t load offline, and tries again', async () => {
+    fake.selectResults.group_posts = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see the conversation.'),
+    ).toBeOnTheScreen();
+    fake.selectResults.group_posts = feedAnswer;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('feed-post-0')).toBeOnTheScreen();
+  });
+});
+
+describe('writing to the group', () => {
+  it('posts a message linked to today’s study and goes back to the conversation', async () => {
+    fake.rpcResults.create_group_post = { data: ID(41), error: null };
+    await openHome();
+    await fireEvent.press(screen.getByRole('button', { name: /^Write to the group/ }));
+    expect(await screen.findByTestId('compose-screen')).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/groups/compose/${GROUP.id}`);
+    await fireEvent.changeText(screen.getByLabelText('Your message'), 'Thankful for this one.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Link a study' }));
+    await fireEvent.press(
+      await screen.findByRole('radio', { name: /^Psalm 23: The Lord is my shepherd/ }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() =>
+      expect(rpcCalls('create_group_post')).toEqual([
+        {
+          p_group_id: GROUP.id,
+          p_kind: 'message',
+          p_body: 'Thankful for this one.',
+          p_study_id: STUDY,
+          p_parent_id: undefined,
+        },
+      ]),
+    );
+    expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
+  });
+
+  it('asks a question', async () => {
+    fake.rpcResults.create_group_post = { data: ID(41), error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Question' }));
+    await fireEvent.changeText(screen.getByLabelText('Your question'), 'Who wrote Psalm 23?');
+    await fireEvent.press(screen.getByRole('button', { name: 'Ask the group' }));
+    await waitFor(() =>
+      expect(rpcCalls('create_group_post')[0]).toMatchObject({
+        p_kind: 'question',
+        p_body: 'Who wrote Psalm 23?',
+        p_study_id: undefined,
+      }),
+    );
+  });
+
+  it('won’t send an empty post', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Your message'), '   ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findByText('Write something first.')).toBeOnTheScreen();
+    expect(rpcCalls('create_group_post')).toEqual([]);
+  });
+
+  it('replies to a post, quoting it', async () => {
+    fake.rpcResults.create_group_post = { data: ID(41), error: null };
+    await openHome();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reply to Carol' }));
+    expect(await screen.findByRole('header', { name: 'Reply to Carol' })).toBeOnTheScreen();
+    expect(screen.getByTestId('compose-parent')).toHaveTextContent(
+      'How do you pray through a psalm?',
+    );
+    // A reply is a message; there's no message-or-question choice.
+    expect(screen.queryByRole('radio', { name: 'Question' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Your reply'), 'Slowly, out loud.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send reply' }));
+    await waitFor(() =>
+      expect(rpcCalls('create_group_post')[0]).toMatchObject({
+        p_kind: 'message',
+        p_body: 'Slowly, out loud.',
+        p_parent_id: ID(32),
+      }),
+    );
+  });
+
+  it('edits the person’s own post, words only', async () => {
+    fake.rpcResults.edit_group_post = { data: null, error: null };
+    await openHome();
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit your post' }));
+    const field = await screen.findByLabelText('Your post');
+    expect(field).toHaveDisplayValue('One line at a time.');
+    expect(screen.queryByRole('button', { name: 'Link a study' })).toBeNull();
+    await fireEvent.changeText(field, 'One line at a time, slowly.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(rpcCalls('edit_group_post')).toEqual([
+        { p_post_id: ID(33), p_body: 'One line at a time, slowly.' },
+      ]),
+    );
+    expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
+  });
+
+  it('explains when the edit window has closed', async () => {
+    fake.rpcResults.edit_group_post = { data: null, error: serverError('EDIT_WINDOW_CLOSED') };
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/compose/${GROUP.id}?postId=${ID(33)}`,
+    });
+    await fireEvent.changeText(await screen.findByLabelText('Your post'), 'Changed');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        'Posts can be edited for 15 minutes after they’re written. You can still delete it.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('explains blocked words, keeping what was typed', async () => {
+    fake.rpcResults.create_group_post = { data: null, error: serverError('BLOCKED_CONTENT') };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Your message'), 'Some words');
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    expect(
+      await screen.findByText(
+        'Your post includes words this community doesn’t allow. Change them and try again.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Your message')).toHaveDisplayValue('Some words');
+  });
+
+  it('says when the post being edited is gone', async () => {
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/compose/${GROUP.id}?postId=${ID(77)}`,
+    });
+    expect(await screen.findByText('This post has been removed.')).toBeOnTheScreen();
+  });
+});
+
+describe('a post’s More sheet (Report, Block, Delete)', () => {
+  it('offers Report and Block on someone else’s post, not Delete', async () => {
+    await openHome();
+    await fireEvent.press(screen.getByTestId('feed-post-0-more'));
+    const sheet = within(await screen.findByTestId('post-actions'));
+    expect(await sheet.findByRole('header', { name: 'Bob’s post' })).toBeOnTheScreen();
+    expect(sheet.getByRole('button', { name: 'Block Bob' })).toBeOnTheScreen();
+    expect(sheet.queryByRole('button', { name: 'Delete post' })).toBeNull();
+    await fireEvent.press(sheet.getByRole('button', { name: 'Report post' }));
+    expect(await screen.findByTestId('report-sheet')).toBeOnTheScreen();
+    expect(screen).toHavePathname('/report');
+    expect(screen.getByRole('header', { name: 'Report Bob’s post' })).toBeOnTheScreen();
+  });
+
+  it('blocks the author after confirming', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/post/${ID(31)}?groupId=${GROUP.id}`,
+    });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Block Bob' }));
+    expect(alert).toHaveBeenCalledWith('Block Bob?', expect.any(String), expect.any(Array));
+    await answerAlert(alert, 'Cancel');
+    expect(fake.inserts).not.toHaveBeenCalled();
+    await answerAlert(alert, 'Block');
+    await waitFor(() =>
+      expect(fake.inserts).toHaveBeenCalledWith('user_blocks', {
+        blocker_id: ME,
+        blocked_id: BOB,
+      }),
+    );
+  });
+
+  it('lets the author delete their post, without Report or Block', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    fake.rpcResults.delete_group_post = { data: null, error: null };
+    await openHome();
+    await fireEvent.press(screen.getByTestId('feed-post-1-reply-0-more'));
+    const sheet = within(await screen.findByTestId('post-actions'));
+    expect(await sheet.findByRole('header', { name: 'Your post' })).toBeOnTheScreen();
+    expect(sheet.queryByRole('button', { name: 'Report post' })).toBeNull();
+    expect(sheet.queryByRole('button', { name: /^Block/ })).toBeNull();
+    await fireEvent.press(sheet.getByRole('button', { name: 'Delete post' }));
+    expect(alert).toHaveBeenCalledWith('Delete your post?', expect.any(String), expect.any(Array));
+    posts = posts.filter((p) => p.id !== ID(33));
+    await answerAlert(alert, 'Delete');
+    await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(33) }]));
+    expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText('One line at a time.')).toBeNull());
+  });
+
+  it('lets the owner delete anyone’s post', async () => {
+    myRole = 'owner';
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/post/${ID(32)}?groupId=${GROUP.id}`,
+    });
+    const sheet = within(await screen.findByTestId('post-actions'));
+    expect(await sheet.findByRole('button', { name: 'Delete post' })).toBeOnTheScreen();
+    expect(sheet.getByRole('button', { name: 'Report post' })).toBeOnTheScreen();
+  });
+
+  it('says so when the post has gone', async () => {
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/post/${ID(77)}?groupId=${GROUP.id}`,
+    });
+    expect(await screen.findByText('This post has been removed.')).toBeOnTheScreen();
+  });
+});
+
+describe('a member’s profile sheet', () => {
+  it('opens from a post’s author, with Report and Block', async () => {
+    await openHome();
+    await fireEvent.press(screen.getByRole('button', { name: 'Carol. More about them' }));
+    const sheet = within(await screen.findByTestId('member-sheet'));
+    expect(await sheet.findByRole('header', { name: 'Carol' })).toBeOnTheScreen();
+    expect(sheet.getByText('Joined Friday 20 November')).toBeOnTheScreen();
+    expect(sheet.queryByRole('button', { name: /Remove Carol/ })).toBeNull();
+    await fireEvent.press(sheet.getByRole('button', { name: 'Report Carol' }));
+    expect(await screen.findByRole('header', { name: 'Report Carol' })).toBeOnTheScreen();
+  });
+
+  it('unblocks someone already blocked, straight away', async () => {
+    blocked = [CAROL];
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}`,
+    });
+    expect(await screen.findByTestId('member-blocked')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Unblock Carol' }));
+    await waitFor(() =>
+      expect(fake.deletes).toHaveBeenCalledWith('user_blocks', 'blocked_id', CAROL),
+    );
+  });
+
+  it('shows the person’s own profile without Report or Block', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${ME}?groupId=${GROUP.id}` });
+    expect(await screen.findByRole('header', { name: 'Alice (you)' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Report|Block/ })).toBeNull();
+  });
+
+  it('gives the owner Make owner and Remove from group', async () => {
+    myRole = 'owner';
+    members = members.map((m) =>
+      m.user_id === ME ? { ...m, role: 'owner' } : { ...m, role: 'member' },
+    );
+    fake.rpcResults.remove_group_member = { data: null, error: null };
+    fake.rpcResults.transfer_group_ownership = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${BOB}?groupId=${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Make Bob the owner' }));
+    await answerAlert(alert, 'Make owner');
+    await waitFor(() =>
+      expect(rpcCalls('transfer_group_ownership')).toEqual([
+        { p_group_id: GROUP.id, p_new_owner: BOB },
+      ]),
+    );
+  });
+
+  it('removes a member after confirming', async () => {
+    myRole = 'owner';
+    fake.rpcResults.remove_group_member = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Remove Carol from the group' }),
+    );
+    expect(alert).toHaveBeenCalledWith('Remove Carol?', expect.any(String), expect.any(Array));
+    await answerAlert(alert, 'Remove');
+    await waitFor(() =>
+      expect(rpcCalls('remove_group_member')).toEqual([{ p_group_id: GROUP.id, p_user_id: CAROL }]),
+    );
+  });
+});
+
+describe('Group info', () => {
+  it('lists the members, and a member can leave or report the group', async () => {
+    fake.rpcResults.leave_group = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await openHome();
+    await fireEvent.press(screen.getByRole('link', { name: /^Group info for Morning Psalms/ }));
+    const info = within(await screen.findByTestId('group-info-screen'));
+    expect(await info.findByRole('button', { name: 'Bob. Started this group' })).toBeOnTheScreen();
+    expect(info.getByRole('button', { name: 'Alice (you)' })).toBeOnTheScreen();
+    expect(info.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
+    expect(info.queryByRole('button', { name: 'Delete group' })).toBeNull();
+    await fireEvent.press(info.getByRole('button', { name: 'Leave group' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Leave Morning Psalms?',
+      'You’ll stop seeing its conversation. Your posts stay.',
+      expect.any(Array),
+    );
+    await answerAlert(alert, 'Leave');
+    await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
+    expect(await screen.findByTestId('groups-screen')).toBeOnTheScreen();
+  });
+
+  it('shows the owner the group’s settings and asks them to hand over before leaving', async () => {
+    myRole = 'owner';
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    expect(
+      await screen.findByRole('button', { name: 'Edit name and description' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ask for a password' })).toBeOnTheScreen();
+    expect(screen.getByTestId('group-leave-note')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Leave group' })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: 'Report Morning Psalms' })).toBeNull();
+  });
+
+  it('lets the last member leave, which deletes the group', async () => {
+    myRole = 'owner';
+    members = [{ user_id: ME, display_name: 'Alice', role: 'owner' }];
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await screen.findByRole('button', { name: 'Alice (you). Started this group' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Leave group' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Leave Morning Psalms?',
+      'You’re the only member, so leaving deletes the group and its conversation.',
+      expect.any(Array),
+    );
+  });
+
+  it('deletes the group after confirming', async () => {
+    myRole = 'owner';
+    fake.rpcResults.delete_group = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete group' }));
+    await answerAlert(alert, 'Delete');
+    await waitFor(() => expect(rpcCalls('delete_group')).toEqual([{ p_group_id: GROUP.id }]));
+    // Back to the Groups tab, even though the group (and this screen's reason to exist) is gone.
+    expect(await screen.findByTestId('groups-screen')).toBeOnTheScreen();
+  });
+
+  it('explains when the server says the owner must hand over first', async () => {
+    fake.rpcResults.leave_group = { data: null, error: serverError('OWNER_MUST_TRANSFER') };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Leave group' }));
+    await answerAlert(alert, 'Leave');
+    expect(
+      await screen.findByText(
+        'You started this group. Make another member the owner before you leave.',
+      ),
+    ).toBeOnTheScreen();
+  });
+});
+
+describe('owner tools', () => {
+  beforeEach(() => {
+    myRole = 'owner';
+  });
+
+  it('edits the name and description', async () => {
+    fake.rpcResults.update_group = { data: null, error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/edit/${GROUP.id}` });
+    const name = await screen.findByLabelText('Group name');
+    expect(name).toHaveDisplayValue('Morning Psalms');
+    await fireEvent.changeText(name, '  Morning Psalms Club ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(rpcCalls('update_group')).toEqual([
+        {
+          p_group_id: GROUP.id,
+          p_name: 'Morning Psalms Club',
+          p_description: 'We read the day’s study before work.',
+        },
+      ]),
+    );
+  });
+
+  it('checks the name before saving', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/edit/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Group name'), 'ab');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Use at least 3 characters.')).toBeOnTheScreen();
+    expect(rpcCalls('update_group')).toEqual([]);
+  });
+
+  it('sets a password typed twice', async () => {
+    fake.rpcResults.set_group_password = { data: null, error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/password/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Password'), 'grow365-new');
+    await fireEvent.changeText(screen.getByLabelText('Type it again'), 'grow365-nex');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save password' }));
+    expect(await screen.findByText('The passwords don’t match.')).toBeOnTheScreen();
+    expect(rpcCalls('set_group_password')).toEqual([]);
+    await fireEvent.changeText(screen.getByLabelText('Type it again'), 'grow365-new');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save password' }));
+    await waitFor(() =>
+      expect(rpcCalls('set_group_password')).toEqual([
+        { p_group_id: GROUP.id, p_password: 'grow365-new' },
+      ]),
+    );
+  });
+
+  it('removes the password after confirming', async () => {
+    fake.selectResults.groups = () => ({ data: [{ ...GROUP, has_password: true }], error: null });
+    fake.rpcResults.set_group_password = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/password/${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Remove the password' }));
+    await answerAlert(alert, 'Remove');
+    await waitFor(() =>
+      expect(rpcCalls('set_group_password')).toEqual([{ p_group_id: GROUP.id, p_password: null }]),
+    );
+  });
+});

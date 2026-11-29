@@ -109,3 +109,54 @@ export function entryDay(instant: Date, timeZone: string | undefined, locale?: s
     full: formatStudyDate(date, locale),
   };
 }
+
+/**
+ * When a group post was written, as the feed shows it (task 4.3): "Just now", "5 min ago" within
+ * the hour, then "Today, 8:15 am" / "Yesterday, 8:15 am", then "Sun 29 Nov, 8:15 am", all in the
+ * phone's zone.
+ */
+export function postTimeLabel(
+  instant: Date,
+  current: Date,
+  timeZone: string | undefined,
+  locale?: string,
+): string {
+  const minutes = Math.floor((current.getTime() - instant.getTime()) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const zone = (() => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone }).format(instant);
+      return timeZone;
+    } catch {
+      return 'UTC';
+    }
+  })();
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: zone,
+  })
+    .format(instant)
+    .replace(/\s?AM$/i, ' am')
+    .replace(/\s?PM$/i, ' pm');
+  const day = localDate(instant, zone);
+  const today = localDate(current, zone);
+  if (day === today) return `Today, ${time}`;
+  if (day === addDays(today, -1)) return `Yesterday, ${time}`;
+  const noon = new Date(`${day}T12:00:00Z`);
+  const dayLabel = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+    .format(noon)
+    .replace(',', '');
+  return `${dayLabel}, ${time}`;
+}
+
+/** True while a post written at `createdAt` can still be edited (R6: 15 minutes). */
+export function withinMinutes(createdAt: Date, current: Date, minutes: number): boolean {
+  return current.getTime() - createdAt.getTime() < minutes * 60_000;
+}

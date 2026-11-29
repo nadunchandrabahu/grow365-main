@@ -20,6 +20,14 @@ export const groupsKeys = {
     [...groupsKeys.all, 'discover', userId, search] as const,
   group: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'group', userId, groupId] as const,
+  // Task 4.3: a member's view of one group.
+  members: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'members', userId, groupId] as const,
+  today: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'today', userId, groupId] as const,
+  feed: (userId: string, groupId: string) => [...groupsKeys.all, 'feed', userId, groupId] as const,
+  post: (userId: string, postId: string) => [...groupsKeys.all, 'post', userId, postId] as const,
+  blocks: (userId: string) => [...groupsKeys.all, 'blocks', userId] as const,
 };
 
 /** R5 limits. The server checks every one of them too (SPEC §6). */
@@ -33,6 +41,10 @@ export const GROUP_LIMITS = {
   ownedMax: 10,
   membersMax: 200,
   reasonMax: 500,
+  // R6: posts and replies.
+  postMax: 2000,
+  // R6: authors can edit for 15 minutes.
+  editWindowMinutes: 15,
 } as const;
 export const DISCOVER_PAGE_SIZE = 30;
 const GROUP_COLUMNS = 'id, name, description, has_password, member_count';
@@ -105,7 +117,7 @@ export function shouldRetryGroups(failures: number, error: unknown): boolean {
   return !isOfflineError(error) && failures < 1;
 }
 
-function useUserId() {
+export function useUserId() {
   const { session } = useAuth();
   return session?.user.id ?? 'signed-out';
 }
@@ -187,7 +199,7 @@ export function useGroup(groupId: string) {
   });
 }
 
-function invalidateGroups(queryClient: QueryClient) {
+export function invalidateGroups(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: groupsKeys.all });
 }
 

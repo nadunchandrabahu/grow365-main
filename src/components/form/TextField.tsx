@@ -11,6 +11,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
   error?: string;
   /** Adds a Show/Hide password button and hides the text by default. */
   password?: boolean;
+  /** For long writing (group posts, task 4.3): the field starts this tall and grows. */
+  minHeight?: number;
   ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
@@ -25,6 +27,7 @@ export function TextField({
   error,
   password = false,
   editable = true,
+  minHeight,
   ref,
   ...inputProps
 }: TextFieldProps) {
@@ -63,6 +66,11 @@ export function TextField({
             styles.input,
             typography.body,
             { color: colors.text, paddingHorizontal: spacing.md },
+            minHeight !== undefined && {
+              minHeight,
+              paddingVertical: spacing.sm,
+              textAlignVertical: 'top',
+            },
           ]}
         />
         {password ? (

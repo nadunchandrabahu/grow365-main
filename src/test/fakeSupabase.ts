@@ -175,7 +175,7 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
         selects(call).then(resolve, reject),
     } as Record<string, unknown>;
-    for (const method of ['eq', 'or', 'ilike', 'order', 'range', 'limit', 'in']) {
+    for (const method of ['eq', 'is', 'lt', 'or', 'ilike', 'order', 'range', 'limit', 'in']) {
       builder[method] = (...args: unknown[]) => {
         call.filters.push([method, ...args]);
         return builder;
@@ -187,18 +187,69 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     };
     return builder;
   };
+  // Table inserts (own-row RLS on the server, e.g. user_blocks): `from(table).insert(row)`.
+  const inserts = jest.fn(async (_table: string, _row: unknown) => ({ error: null as unknown }));
   const from = (table: string) => ({
     delete: () => ({ eq: (column: string, value: unknown) => deletes(table, column, value) }),
+    insert: (row: unknown) => inserts(table, row),
     select: (columns: string) => select(table, columns),
   });
 
+  // Realtime (task 4.3): `channel(name).on('postgres_changes', filter, handler).subscribe()`.
+  // Tests call `realtime.emit(payload)` to deliver a change to every live handler whose table
+  // and filter match, as the server would after its RLS check.
+  type ChangeFilter = { event: string; schema: string; table: string; filter?: string };
+  type ChangeHandler = (payload: Record<string, unknown>) => void;
+  const live: { name: string; filter: ChangeFilter; handler: ChangeHandler }[] = [];
+  const channels = jest.fn((name: string) => {
+    const channel = {
+      name,
+      on: (_type: string, filter: ChangeFilter, handler: ChangeHandler) => {
+        live.push({ name, filter, handler });
+        return channel;
+      },
+      subscribe: () => channel,
+    };
+    return channel;
+  });
+  const removeChannel = jest.fn(async (channel: { name: string }) => {
+    for (let i = live.length - 1; i >= 0; i -= 1) {
+      if (live[i].name === channel.name) live.splice(i, 1);
+    }
+    return 'ok';
+  });
+  const realtime = {
+    emit: (table: string, record: Record<string, unknown>) => {
+      for (const entry of [...live]) {
+        if (entry.filter.table !== table) continue;
+        const match = /^(\w+)=eq\.(.+)$/.exec(entry.filter.filter ?? '');
+        if (match && String(record[match[1]]) !== match[2]) continue;
+        entry.handler({ eventType: 'INSERT', new: record, old: {} });
+      }
+    },
+    /** How many change handlers are subscribed now. */
+    count: () => live.length,
+  };
+
   return {
-    client: { auth, rpc, functions, storage, from } as unknown as AppSupabaseClient,
+    client: {
+      auth,
+      rpc,
+      functions,
+      storage,
+      from,
+      channel: channels,
+      removeChannel,
+    } as unknown as AppSupabaseClient,
     auth,
     rpc,
     rpcResults,
     functions,
     deletes,
+    inserts,
+    channels,
+    removeChannel,
+    realtime,
     selects,
     selectResults,
     emit,
