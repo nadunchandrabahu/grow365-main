@@ -18,7 +18,8 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-11-30 · Task 4.2 Discover, join and create · AWAITING DEVICE CHECK (Pixel, cloud dev)
+### 2026-11-30 · Task 4.2 Discover, join and create · DONE (Android; iOS blocked on the Apple account)
+Device check (human, 2026-11-30, Pixel on cloud dev): "everything works, tick 4.2". Steps 1–5 and 7 below are confirmed by that; the human didn't say whether optional step 6 (a second account) was done, so the join and report path on a phone is covered again by the two-phone check in 4.3.
 Not plan-first. No migration and nothing pushed: the screens use what 4.1 put on cloud dev (RLS reads, allowlisted RPC writes).
 Changed:
 - **Groups tab** (`src/features/groups/`, route `(tabs)/groups`), between Journal and Profile (SPEC §2 order):
@@ -68,20 +69,20 @@ Proof:
 
   Brand colours, a lock only on locked groups, no orange text, and the sheet sits above the keyboard.
 Device checklist (Pixel, cloud dev, `npm run start:cloud`; cloud dev has no groups yet, so this creates real test groups there):
-1. Open the app → four tabs, **Home, Journal, Groups, Profile**, every label shown.   [ ] Android
-2. Groups → My groups shows "Read along with others" → **Find a group** switches to Discover (empty: "No groups yet").   [ ] Android
-3. **New group** → name "Pixel test", tick "Ask for a password to join", type a password in both fields. Each field you tap stays above the keyboard, and Create group can be reached.   [ ] Android
-4. Create → the group opens: "You started this group", the lock and "1 member". Back → it's in My groups with a lock; Discover finds it by typing "pixel".   [ ] Android
-5. Profile → Sign out → sign in again. The sign-in fields stay above the keyboard (the shared form fix).   [ ] Android
-6. Optional, with a second account (sign up with another address on the Pixel, or wait for the two-phone check in 4.3): open "Pixel test" from Discover → **Join with password** → a wrong password says it isn't right → the right one joins and the sheet closes → **Report group** sends a report.   [ ] Android
-7. Feel: the sheet slides up smoothly, joining fades the member note in, and with Reduce Motion on (Settings → Accessibility → Remove animations) the change is instant.   [ ] Android
+1. Open the app → four tabs, **Home, Journal, Groups, Profile**, every label shown.   [x] Android
+2. Groups → My groups shows "Read along with others" → **Find a group** switches to Discover (empty: "No groups yet").   [x] Android
+3. **New group** → name "Pixel test", tick "Ask for a password to join", type a password in both fields. Each field you tap stays above the keyboard, and Create group can be reached.   [x] Android
+4. Create → the group opens: "You started this group", the lock and "1 member". Back → it's in My groups with a lock; Discover finds it by typing "pixel".   [x] Android
+5. Profile → Sign out → sign in again. The sign-in fields stay above the keyboard (the shared form fix).   [x] Android
+6. Optional, with a second account (sign up with another address on the Pixel, or wait for the two-phone check in 4.3): open "Pixel test" from Discover → **Join with password** → a wrong password says it isn't right → the right one joins and the sheet closes → **Report group** sends a report.   [ ] Android (not reported)
+7. Feel: the sheet slides up smoothly, joining fades the member note in, and with Reduce Motion on (Settings → Accessibility → Remove animations) the change is instant.   [x] Android
 Not verified / risks:
 - iPhone: `BLOCKED: Apple Developer account`. The sheets use `fitToContents`, so the grabber and detents should be checked there.
 - If the theme changes while a sheet is open, the header behind the sheet keeps its old colour until the sheet closes (seen in the dark screenshot of the sheet; it's harmless).
 - The Journal editor keeps `KeyboardAvoidingView` off on Android. The Pixel check passed in 3.2, but long entries near the keyboard are worth a look. Follow-up.
 - Discover pages by offset, ordered by member count, so a group whose count changes while someone scrolls can appear twice or be skipped. Search or refresh fixes it.
 - The 4.1 RPCs and RLS are already on cloud dev, but these screens haven't run against cloud yet (that's the device check).
-Next: the human's Pixel check (above). Then tick 4.2, and 4.3 Group home and discussion when asked.
+Next: 4.3 Group home and discussion, when asked.
 
 ---
 
