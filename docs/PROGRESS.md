@@ -18,6 +18,70 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 4.1 Group tables, RPCs and moderation · DONE (database only; not yet on cloud dev)
+Plan approved by the human ("yes"), with option A: the group handover on account deletion runs in a database trigger.
+Changed:
+- **Migration `20261129195138_groups.sql`:**
+  - **Tables:** `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`, all with RLS and explicit grants.
+  - **Passwords:** bcrypt (cost 10) in `group_secrets`, with no policies or grants for anon, authenticated or even the service role.
+  - **Reads:** anyone signed in reads `groups` (Discover). Members read `group_members` and `group_posts`, except deleted or hidden posts and those by people they blocked. Reporters read their own reports; moderators read all. Blocks are the user's own rows, written directly.
+  - **Writes:** only through 17 allowlisted RPC bodies (SPEC §6), from create, update, password, delete, join and leave to report, list, resolve and hide.
+  - **Join rate limit:** five failures since the user's last successful join, within 15 minutes, block that user on that group for 15 minutes from the fifth. `join_group` returns `WRONG_PASSWORD` and `RATE_LIMITED` as results so the attempt is kept. The 200-member limit is checked with the group row locked.
+  - **Blocked terms:** a trigger refuses posts and edits containing one (whole words, any case, regex characters escaped) with `BLOCKED_CONTENT`.
+  - `member_count` is kept up to date by a trigger.
+  - **Policy helpers:** `private.is_group_member(group)` and `private.is_moderator()` answer only about `auth.uid()` and have their own allowlist check in `security.test.sql`.
+  - **Realtime and housekeeping:** Realtime is on for `group_posts`. pg_cron is switched on, and `purge-group-join-attempts` runs daily at 03:17 UTC, removing attempts older than 7 days.
+- **Migration `20261129195142_group_interactions.sql`:**
+  - A linked group post that isn't deleted or hidden is an interaction (`has_interaction`) and counts in `my_library.post_count`.
+  - **Account handover:** a `before delete` trigger on `auth.users` hands each owned group to its longest-standing member, or deletes it if empty. This runs however the user is deleted, including from the dashboard.
+- `delete-account/handler.ts`: comment only (the handover now lives in the database).
+- **SPEC:**
+  - §4 data model (`hidden_at`, one owner per group, one open report per reporter and target);
+  - the allowlist and its policy helpers;
+  - §5 rows for posts and reports;
+  - §6 group contracts in full (`join_group → text`, `avatar_path`, `create_group_post`, `edit_group_post`, new codes `EDIT_WINDOW_CLOSED` and `NOT_FOUND`);
+  - `my_library`.
+- `src/types/database.types.ts` regenerated.
+Proof:
+- **pgTAP:**
+  - `groups.test.sql` → 147 passed. Every §10.4 row about groups and members (secrets unreadable by authenticated and anon, non-member Discover view, open and locked joins, wrong password logged, the rate limit and its window, owner leave and transfer, last member leaves, `NOT_OWNER`, `NOT_MEMBER`, `GROUP_LIMIT`). Also input limits, `GROUP_FULL`, password set, change and remove, the member list and its RLS, the muted flag, Today in this group across UTC+14, the purge, and anon.
+  - `group_posts.test.sql` → 76 passed. Member posts, non-member rejected, blocked terms (whole words, punctuation, phrases, escaped regex), inaccessible study, replies one level deep, no direct writes, non-member reads 0, block hides V's posts for U only, the 15-minute edit window, soft delete hidden from everyone, owner and moderator delete rights, member and non-member `NOT_ALLOWED`.
+  - `moderation.test.sql` → 61 passed. Reports on posts, people and groups, open-report dedupe, report RLS (own; moderators all), the moderator-only RPCs, hiding a post settles its reports, users can't make themselves moderators.
+  - `access.test.sql` (+6): the §10.2 row "U authored a group question linked to S, paywall off → accessible", plus paywall on, another member, hidden and deleted.
+  - `library.test.sql` (+3): `post_count`.
+  - `account_deletion.test.sql` (+6): handover to the longest-standing member, empty group deleted, membership and posts gone; the catalog checks still find no rows left.
+  - `security.test.sql`: allowlist updated.
+- `npm run verify` → Jest **651 passed**, pgTAP **673 passed** (19 files), Deno **62 passed**.
+- **The tests caught a real bug:** a non-member could delete another member's post, because their role is SQL null and `not (… or null …)` let it through. Fixed with `coalesce` before anything was pushed.
+- **SQL mutants: 27/27 caught.** At first one survived (a blocked term matched at the end of a longer word); that test was added. The 27:
+  - rate limit never ends; after 4 failures; ignores the 15-minute span;
+  - wrong password not logged; password never checked; 201 members;
+  - 11 groups; owner leaves without transfer; owner can't delete posts; the null-role delete;
+  - study link not checked; replies to replies; 30-minute edits;
+  - blocked terms inside words; blocked terms not escaped;
+  - `is_group_member` true for anyone; reporting a post without membership; hiding leaves reports open;
+  - Today uses the caller's date for everyone; `member_count` never drops;
+  - handover to the newest member; handover deletes every group;
+  - deleted posts still interactions; `my_library` counts deleted posts; group posts not interactions;
+  - blocked authors shown; hidden posts shown.
+- **End to end on the local stack** (scratchpad script, no secrets printed):
+  - a real user created a locked group and another joined;
+  - the owner called the real `delete-account` function → 200 `{deleted:true}`;
+  - the member became the owner (one owner; still locked; member_count 1), and the old auth user returned 404;
+  - deleting the member removed the group.
+
+  This shows the trigger also runs when Supabase Auth itself deletes the user (pgTAP can't switch to that role).
+Device check: none. There's no app UI until 4.2.
+Not verified / risks:
+- **Not on cloud dev yet:** `db push` needs the human's OK. It also switches on pg_cron there; the cron job can't be checked until then.
+- Realtime delivery under RLS (including soft deletes, which arrive as updates the policy then hides) is checked in 4.3 with the app.
+- Reports about a deleted user's posts or profile keep a dangling `target_id` (no personal data), so moderators see "no text" for them.
+- Moderators are still to be named by the ministry (§12 Q7); `blocked_terms` starts empty.
+- **Pre-existing:** the Jest worker-exit warning is unchanged.
+Next: push both migrations to cloud dev (needs the human's OK). Then 4.2 Discover, join and create.
+
+---
+
 ### 2026-11-30 · Task 3.3 Bookmarks and My Studies · DONE (Android); iOS BLOCKED: Apple Developer account
 Changed:
 - **Migration `20261129151543_my_library.sql`:** `my_library()` lists every published study the caller bookmarked or linked a journal entry to, newest first, with `bookmarked`, `journal_count`, `post_count` (0 until 4.1) and `accessible`.

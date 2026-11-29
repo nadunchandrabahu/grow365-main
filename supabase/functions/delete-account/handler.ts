@@ -5,8 +5,12 @@
 // profile and every other row that references it (foreign keys cascade; the pgTAP test
 // `account_deletion.test.sql` keeps that true for every table).
 //
+// Groups the caller owns (R10, 4.1) need nothing here: a trigger on auth.users hands each one to
+// its longest-standing member, or deletes it if empty, before the user row goes (decided with
+// the human, 2026-11-30; migration group_interactions, tested in account_deletion.test.sql and
+// end to end through this function on the local stack).
+//
 // Later tasks extend this before the auth user is deleted:
-// - 4.1: hand group ownership to the longest-standing member, or delete empty groups;
 // - 5.1: remove the caller's files under avatars/{user_id}/;
 // - 6.1: revoke Sign in with Apple tokens.
 //

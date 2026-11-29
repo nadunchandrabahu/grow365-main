@@ -3,7 +3,7 @@
 -- combination is tested here. The §10.2 rows with real bookmarks and journal entries were added
 -- in 3.1; group posts come with 4.1 and entitlements with 7.3.
 begin;
-select plan(32);
+select plan(38);
 
 -- access_decision(in_window, has_interaction, paywall_enabled, has_entitlement) ----------------
 select results_eq(
@@ -104,6 +104,44 @@ select ok(not private.can_access_study(tests.get_supabase_uid('eli'),
 select ok(private.can_access_study(tests.get_supabase_uid('dana'),
   (select id from public.studies where study_date = '2026-11-18'), '2026-11-18 12:00+00'),
   'today''s study stays accessible without any interaction');
+
+-- §10.2 rows with real group posts (task 4.1). Gwen asks about S in her group on 10 Nov.
+select tests.create_grow365_user('gwen', 'Gwen', 'UTC');
+create temp table gwen_posts as
+  select private.create_group(tests.get_supabase_uid('gwen'), 'Psalm readers', '', null, '2026-11-10 12:00+00') as group_id;
+select private.join_group(tests.get_supabase_uid('eli'), (select group_id from gwen_posts), null, '2026-11-10 12:00+00');
+alter table gwen_posts add column unlinked uuid, add column question uuid, add column eli_message uuid;
+update gwen_posts set
+  unlinked = private.create_group_post(tests.get_supabase_uid('gwen'), group_id, 'message', 'Morning!', null, null, '2026-11-10 12:00+00');
+select ok(not private.can_access_study(tests.get_supabase_uid('gwen'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'a group post with no study link is not an interaction with S');
+update gwen_posts set
+  question = private.create_group_post(tests.get_supabase_uid('gwen'), group_id, 'question', 'What is "the law"?',
+    (select id from public.studies where study_date = '2026-11-10'), null, '2026-11-10 12:05+00');
+select ok(private.can_access_study(tests.get_supabase_uid('gwen'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  '10.2 U authored a group question linked to S, paywall off → accessible');
+select ok(not private.can_access_study(tests.get_supabase_uid('eli'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'another member''s question about S gives eli no access');
+update public.app_config set value = 'true' where key = 'paywall_enabled';
+select ok(not private.can_access_study(tests.get_supabase_uid('gwen'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'U authored a group question linked to S, paywall on, no entitlement → not accessible');
+update public.app_config set value = 'false' where key = 'paywall_enabled';
+update gwen_posts set
+  eli_message = private.create_group_post(tests.get_supabase_uid('eli'), group_id, 'message', 'Psalm 1 again',
+    (select id from public.studies where study_date = '2026-11-10'), (select question from gwen_posts), '2026-11-10 13:00+00');
+update public.profiles set is_moderator = true where id = tests.get_supabase_uid('dana');
+select private.hide_post(tests.get_supabase_uid('dana'), (select eli_message from gwen_posts), '2026-11-11 12:00+00');
+select ok(not private.can_access_study(tests.get_supabase_uid('eli'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'a reply linked to S that a moderator hid is no longer an interaction');
+select private.delete_group_post(tests.get_supabase_uid('gwen'), (select question from gwen_posts), '2026-11-12 12:00+00');
+select ok(not private.can_access_study(tests.get_supabase_uid('gwen'),
+  (select id from public.studies where study_date = '2026-11-10'), '2026-11-18 12:00+00'),
+  'U deletes the only post linked to S → not accessible again');
 
 -- Function properties ----------------------------------------------------------------------
 select is_definer('private', 'can_access_study', array['uuid', 'uuid', 'timestamp with time zone'],

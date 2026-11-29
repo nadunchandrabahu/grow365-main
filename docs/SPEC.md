@@ -80,14 +80,14 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 | `study_views` | `user_id uid`, `study_id uuid`, `first_viewed_at`, `last_viewed_at`, `total_seconds int`, `completed bool`, `completed_at`; pk (`user_id`, `study_id`) | Written only through `record_study_view`. |
 | `bookmarks` | `user_id uid`, `study_id uuid`, `created_at`; pk (`user_id`, `study_id`) | Goes with the user or the study (cascade). Created only through `add_bookmark` (task 3.1). |
 | `journal_entries` | `id uuid pk`, `user_id uid`, `study_id uuid null`, `body text` (≤ 10,000, not only whitespace), `created_at`, `updated_at` | Index (`user_id`, `created_at desc`). Goes with the user; deleting a study only clears the link (the writing stays). Written only through `create_journal_entry` / `update_journal_entry` (task 3.1). |
-| `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. |
-| `group_secrets` | `group_id uuid pk`, `password_hash text` | RLS on with no policies: no client role can read or write it. |
-| `group_members` | `group_id`, `user_id`, `role` (`owner`, `member`), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | |
-| `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by` | Realtime enabled. Index (`group_id`, `created_at desc`). |
-| `group_join_attempts` | `id`, `group_id`, `user_id`, `succeeded bool`, `created_at` | No client access. pg_cron deletes rows older than 7 days. |
-| `reports` | `id`, `reporter_id`, `target_type` (`post`, `user`, `group`), `target_id`, `reason`, `status` (`open`, `actioned`, `dismissed`), `created_at`, `resolved_by`, `resolved_at` | |
+| `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. Before an auth user is deleted, a trigger hands each group they own to the longest-standing member, or deletes it if empty (R10; task 4.1). |
+| `group_secrets` | `group_id uuid pk`, `password_hash text` | bcrypt (cost 10). RLS on with no policies and no grants (not even the service role): only the RPC bodies touch it. |
+| `group_members` | `group_id`, `user_id`, `role` (`owner`, `member`), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | One owner per group (partial unique index). |
+| `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by`, `hidden_at` | Realtime enabled. Index (`group_id`, `created_at desc`). Hidden means `hidden_at` is set (`hidden_by` is cleared if the moderator's account goes). Replies go with their parent. |
+| `group_join_attempts` | `id`, `group_id`, `user_id`, `succeeded bool`, `created_at` | No client access. pg_cron (`purge-group-join-attempts`, daily 03:17 UTC) deletes rows older than 7 days. |
+| `reports` | `id`, `reporter_id`, `target_type` (`post`, `user`, `group`), `target_id`, `reason` (1–500), `status` (`open`, `actioned`, `dismissed`), `created_at`, `resolved_by`, `resolved_at` | One open report per reporter and target. |
 | `user_blocks` | `blocker_id`, `blocked_id`, `created_at`; pk both | |
-| `blocked_terms` | `term text pk` | Managed by moderators in the dashboard. No client access. |
+| `blocked_terms` | `term text pk` | Lower-case and trimmed. Managed by moderators in the dashboard. No client access. Starts empty. |
 | `notification_prefs` | `user_id pk`, `daily_reminder_enabled bool`, `daily_reminder_time time default '07:00'`, `group_messages bool default true`, `group_questions bool default true`, `updated_at` | |
 | `push_tokens` | `id`, `user_id`, `expo_token text unique`, `platform`, `created_at`, `last_seen_at` | |
 | `entitlements` (Phase 7) | `user_id`, `entitlement`, `status`, `expires_at`, `store`, `last_event_id`, `updated_at`; pk (`user_id`, `entitlement`) | Written only by `revenuecat-webhook`. |
@@ -96,7 +96,7 @@ Storage buckets: `study-covers` (public read, service-role writes) and `avatars`
 
 Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs are SECURITY INVOKER wrappers that call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
 
-Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`; 3.1: `add_bookmark`, `create_journal_entry`, `update_journal_entry`; 3.2: `list_journal_entries`). Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
+Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`; 3.1: `add_bookmark`, `create_journal_entry`, `update_journal_entry`; 3.2: `list_journal_entries`; 3.3: `my_library`; 4.1: the group, post and moderation RPCs in §6). Two policy helpers are executable too (4.1): `private.is_group_member(p_group)` and `private.is_moderator()`. They take no user and answer only about `auth.uid()`; RLS on `group_members` can't query itself without recursing. Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
 
 ## 5. RLS matrix
 "Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
@@ -114,9 +114,9 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `groups` | authenticated | via RPC | via RPC (owner) | via RPC (owner) |
 | `group_secrets` | – | – | – | – |
 | `group_members` | members of the same group | via RPC | own `muted` only | via RPC |
-| `group_posts` | members; not deleted or hidden; author not blocked by viewer | members, own `author_id`, linked study accessible | author, body only, within 15 min | via RPC (soft delete) |
+| `group_posts` | members; not deleted or hidden; author not blocked by viewer (Realtime uses this policy) | via RPC `create_group_post` (member, linked study accessible) | via RPC `edit_group_post` (author, body only, within 15 min) | via RPC (soft delete) |
 | `group_join_attempts` | – | – | – | – |
-| `reports` | own; moderators all | own `reporter_id` | moderators | – |
+| `reports` | own; moderators all | via RPC `report_content` | via RPC (moderators) | – |
 | `user_blocks` | own | own | – | own |
 | `blocked_terms` | – | – | – | – |
 | `notification_prefs` | own | own | own | – |
@@ -137,7 +137,7 @@ Public RPCs:
 - `create_journal_entry(p_body, p_study_id default null) → uuid` (task 3.1): errors `INVALID_INPUT` (null, empty or whitespace-only, or over 10,000 characters) and `STUDY_NOT_ACCESSIBLE` (a link to a study the caller can't access now).
 - `update_journal_entry(p_entry_id, p_body, p_study_id)` (task 3.1): replaces the text and the link (`null` removes it). Errors `NOT_FOUND` (missing, or someone else's), `INVALID_INPUT`, and `STUDY_NOT_ACCESSIBLE` only when the link moves to a different study the caller can't access. Deleting an entry is a plain delete of the caller's own row (RLS).
 - `list_journal_entries(p_entry_id default null, p_before_created_at default null, p_before_id default null, p_limit default 30) → (id, body, study_id, study_title, study_date, created_at, updated_at)` (task 3.2): the caller's own entries, newest first, with the linked study's title and date (users can't read `studies`). Keyset paging on (`created_at`, `id`); `p_limit` is clamped to 1–100; `p_entry_id` returns that one entry, or nothing if it isn't the caller's.
-- `my_library() → (study_id, study_date, title, cover_path, bookmarked, journal_count, post_count, accessible)` (task 3.3): every published study the caller has interacted with (a bookmark or a linked journal entry; group posts join in 4.1, `post_count` is 0 until then), newest study first. `accessible` is the R1/R2 rule for each row (in the caller's window, or reached through the interaction while the paywall is off or the caller is entitled); the app shows a lock when it's false. Unpublished studies are left out. `cover_path` like `home_studies` (changed from `cover_url`, 2026-11-30). The reader's bookmark toggle reads its state from this list.
+- `my_library() → (study_id, study_date, title, cover_path, bookmarked, journal_count, post_count, accessible)` (task 3.3): every published study the caller has interacted with (a bookmark, a linked journal entry, or a linked group post that isn't deleted or hidden, counted in `post_count` from 4.1), newest study first. `accessible` is the R1/R2 rule for each row (in the caller's window, or reached through the interaction while the paywall is off or the caller is entitled); the app shows a lock when it's false. Unpublished studies are left out. `cover_path` like `home_studies` (changed from `cover_url`, 2026-11-30). The reader's bookmark toggle reads its state from this list.
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
 - Profile rules (task 1.1, raised by triggers on `profiles` and on sign-up): `INVALID_DISPLAY_NAME` (not 1–40 characters after trimming, or contains control characters), `TERMS_NOT_ACCEPTED` (sign-up metadata lacks `terms_accepted: true`). Sign-up metadata: `display_name`, `terms_accepted`, `timezone` (optional; invalid → `UTC`).
 - `delete-account` (task 1.5), JSON `{ error: { code, message } }`: `METHOD_NOT_ALLOWED` (405, anything but POST), `NOT_AUTHENTICATED` (401, no valid user session), `DELETE_FAILED` (500). Success is `200 { deleted: true }`, also when the account was already gone, so retries are safe. The account comes only from the verified JWT; the function reads no body.
@@ -146,16 +146,24 @@ Public RPCs:
   - Warnings are `{code, message}`: `PAGE_UNREACHABLE`, `COVER_NOT_FOUND`, `COVER_DOWNLOAD_FAILED`, `COVER_TOO_LARGE`, `COVER_SAVE_FAILED`. The study is still saved.
   - Errors (`{error: {code, message}}`, messages written for the Sheet): `BAD_SIGNATURE` / `STALE_TIMESTAMP` (401), `INVALID_INPUT` (422), `COVER_NOT_UPLOADED` (422), `STUDY_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `TOO_LARGE` (413), `SAVE_FAILED` (500).
   - The `og:image` cover is copied only when the study has no cover yet or its link changed. Image hosts must be public (no IP literals or localhost), and image redirects are refused.
-- `create_group(p_name, p_description, p_password default null) → uuid`: `GROUP_LIMIT`, `INVALID_INPUT`
-- `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes), `delete_group(p_group_id)`: `NOT_OWNER`
-- `join_group(p_group_id, p_password default null)`: `WRONG_PASSWORD`, `RATE_LIMITED`, `ALREADY_MEMBER`, `GROUP_FULL`, `NOT_FOUND`
-- `leave_group(p_group_id)`: `OWNER_MUST_TRANSFER`
-- `transfer_group_ownership(p_group_id, p_new_owner)`, `remove_group_member(p_group_id, p_user_id)`: `NOT_OWNER`, `NOT_MEMBER`
-- `group_members(p_group_id) → (user_id, display_name, avatar_url, role, joined_at)`: `NOT_MEMBER`
-- `group_today(p_group_id) → (study_id, title, member_count, completed_count, completed_user_ids)`
-- `delete_group_post(p_post_id)`: `NOT_ALLOWED`
-- `report_content(p_target_type, p_target_id, p_reason) → uuid`
-- Moderators only: `list_open_reports()`, `resolve_report(p_report_id, p_action)`, `hide_post(p_post_id)`
+Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; members and posts are read through RLS):
+- `create_group(p_name, p_description default '', p_password default null) → uuid`: `GROUP_LIMIT` (10 owned now), `INVALID_INPUT` (name 3–50 after trimming, no control characters; description up to 500; password 6–72 characters, since bcrypt reads only 72 bytes).
+- `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes; members stay), `delete_group(p_group_id)`: `NOT_OWNER` (also for a missing group), `INVALID_INPUT`.
+- `join_group(p_group_id, p_password default null) → text`: returns `JOINED`, `WRONG_PASSWORD` or `RATE_LIMITED`. These are results, not errors, because an error would undo the logged failed attempt (changed 2026-11-30). Raises `ALREADY_MEMBER`, `GROUP_FULL` (200), `NOT_FOUND`.
+  - Rate limit: five failures (since the user's last successful join) within 15 minutes block that user on that group for 15 minutes from the fifth. Attempts while blocked aren't logged.
+  - A password sent to an open group is ignored.
+- `leave_group(p_group_id)`: `NOT_MEMBER`, `OWNER_MUST_TRANSFER`. The last member leaving deletes the group.
+- `transfer_group_ownership(p_group_id, p_new_owner)`, `remove_group_member(p_group_id, p_user_id)`: `NOT_OWNER`, `NOT_MEMBER`, `INVALID_INPUT` (yourself).
+- `group_members(p_group_id) → (user_id, display_name, avatar_path, role, joined_at)`: `NOT_MEMBER`. Owner first, then by joining time. `avatar_path` works like `cover_path` (changed from `avatar_url`, 2026-11-30).
+- `group_today(p_group_id) → (study_id, title, member_count, completed_count, completed_user_ids)`: `NOT_MEMBER`. The study is the caller's local today (null if none). A member counts when they completed the study dated their own local today; IDs are ordered by joining time. §12 Q3 may cut this back to the count.
+- `create_group_post(p_group_id, p_kind, p_body, p_study_id default null, p_parent_id default null) → uuid`: `NOT_MEMBER`, `INVALID_INPUT` (kind; 1–2,000 characters, not only whitespace; a reply to a reply), `NOT_FOUND` (parent missing, in another group, deleted or hidden), `STUDY_NOT_ACCESSIBLE`, `BLOCKED_CONTENT`.
+- `edit_group_post(p_post_id, p_body)`: `NOT_FOUND` (not the author's, deleted or hidden), `EDIT_WINDOW_CLOSED` (more than 15 minutes after posting), `INVALID_INPUT`, `BLOCKED_CONTENT`.
+- `delete_group_post(p_post_id)`: a soft delete by the author, the group's owner or a moderator. Anything else, including a missing post, is `NOT_ALLOWED`.
+- `report_content(p_target_type, p_target_id, p_reason) → uuid`: `INVALID_INPUT` (type; reason 1–500 after trimming; reporting yourself), `NOT_FOUND` (missing, or a post in a group the reporter isn't in). Reporting the same target again while it's open returns the open report.
+- Moderators only (`NOT_ALLOWED` otherwise):
+  - `list_open_reports() → (id, reporter_id, target_type, target_id, target_text, reason, created_at)`: oldest first, with the post text, display name or group name.
+  - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
+  - `hide_post(p_post_id)`: `NOT_FOUND`. It also settles every open report about the post.
 
 Edge Functions:
 | Function | Auth | Purpose |

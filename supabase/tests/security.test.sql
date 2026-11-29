@@ -5,7 +5,7 @@
 -- Objects that belong to extensions are left out (pg_depend deptype 'e'): they are not ours,
 -- and the CLI installs pgTAP into public while the tests run.
 begin;
-select plan(13);
+select plan(14);
 
 -- RLS on every table in public. Views can't have RLS and are left out; they must be
 -- security_invoker so the underlying tables' RLS applies (checked when the first view lands).
@@ -100,9 +100,29 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and p.proname not in ('is_group_member', 'is_moderator')
       order by 1 $$,
-  $$ values ('add_bookmark'::text), ('create_journal_entry'), ('get_my_streak'), ('get_study'), ('home_studies'), ('list_journal_entries'), ('my_library'), ('record_study_view'), ('update_journal_entry') $$,
+  $$ values ('add_bookmark'::text), ('create_group'), ('create_group_post'), ('create_journal_entry'),
+            ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
+            ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
+            ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'),
+            ('record_study_view'), ('remove_group_member'), ('report_content'), ('resolve_report'),
+            ('set_group_password'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
+);
+-- Policy helpers (task 4.1): RLS on group_members and group_posts needs "is the caller a member"
+-- without the table querying itself, and reports needs "is the caller a moderator". They take
+-- no user argument: they only ever answer about auth.uid().
+select results_eq(
+  $$ select p.proname::text collate "default", pg_get_function_identity_arguments(p.oid)::text collate "default"
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private'
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+        and p.proname in ('is_group_member', 'is_moderator')
+      order by 1 $$,
+  $$ values ('is_group_member'::text, 'p_group uuid'::text), ('is_moderator', '') $$,
+  'the only other private functions signed-in users can execute are the two caller-only policy helpers'
 );
 select is_empty(
   $$ select p.proname::text

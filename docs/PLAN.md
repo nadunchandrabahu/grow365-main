@@ -185,12 +185,13 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 ## Phase 4: Groups
 
-- [ ] **4.1 Group tables, RPCs and moderation** `[plan-first]`
+- [x] **4.1 Group tables, RPCs and moderation** `[plan-first]`
   - Acceptance: `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`; RPCs from SPEC §6; RLS from SPEC §5. Password hashes are bcrypt (`extensions.crypt` with `gen_salt('bf')`) and no client role can read them. Join rate limit per R5. A blocked-terms trigger rejects posts (R6). Realtime enabled on `group_posts`.
   - Proof: pgTAP running every row of SPEC §10.4, including password hash unreadable, wrong password, rate limit, non-member can't read posts, blocked author hidden, owner and moderator delete rights.
   - From 2.1: extend `private.has_interaction` with group messages and questions the user authored and linked to the study.
   - From 3.3: extend `private.my_library` to list studies with the caller's linked group posts and fill `post_count` (0 until then), with pgTAP rows. Add the §10.2 row "U authored a group question linked to S, paywall off → accessible" with real tables.
   - Account deletion (R10, from 1.5): `groups.owner_id` has no cascading foreign key, so extend `delete-account` (before the auth user is deleted) to hand each owned group to its longest-standing member, or delete it if empty. Add Deno and pgTAP tests for the handover, and confirm `account_deletion.test.sql` still finds no rows left.
+  - Status (2026-11-30): `DONE` locally (database only, no device check). Decided with the human: every group, post and report write goes through allowlisted RPCs, and members and posts are read under RLS, which Realtime uses too. `join_group` returns `WRONG_PASSWORD` and `RATE_LIMITED` as results so the failed attempt is kept. Account deletion hands groups over in a trigger on auth.users rather than in `delete-account`, so the Deno part became an end-to-end check through the local function. Proof: pgTAP 673 (groups 147, group_posts 76, moderation 61, plus access, library and account_deletion rows), 27/27 SQL mutants, Jest 651, Deno 62. Not yet on cloud dev (needs the human's OK; it also switches on pg_cron there).
 
 - [ ] **4.2 Discover, join and create**
   - Acceptance: Groups tab with "My groups" and "Discover" segments; search; lock icon on password groups; password sheet; create-group form (name, description, optional password with confirmation); limits from R5.

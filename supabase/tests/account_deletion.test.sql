@@ -4,10 +4,11 @@
 -- - every foreign key to auth.users must cascade (or set null), otherwise deleting the user
 --   either fails or leaves rows behind;
 -- - after deleting a user, no row in public or private still points at them.
--- Columns that hold a user id without a foreign key (e.g. groups.owner_id, handed over in 4.1)
--- are not caught here: the task that adds one must extend delete-account and this file.
+-- Groups (4.1): before the auth user is deleted, a trigger hands each group they own to its
+-- longest-standing member, or deletes it if nobody else is in it (R10). Checked below.
+-- Columns that hold a user id without a foreign key (reports.target_id) are not caught here.
 begin;
-select plan(13);
+select plan(19);
 
 -- Helper for this file only: rows in public/private that reference p_user through a foreign
 -- key to auth.users.
@@ -72,6 +73,26 @@ select private.create_journal_entry((select id from deleted_user), 'Private thou
 
 select is((select count(*) from public.profiles where id = (select id from deleted_user)), 1::bigint,
   'erin has a profile before deletion');
+-- R10 groups (task 4.1): erin owns "Handover" (hal joined before frank) and "Alone" (nobody
+-- else), is a member of frank's "Frank's", and posted there; frank replied to her post.
+select tests.create_grow365_user('hal', 'Hal', 'UTC');
+create temp table grp (name text primary key, id uuid);
+insert into grp values
+  ('handover', private.create_group((select id from deleted_user), 'Handover', '', 'pass-word', '2026-11-18 08:00Z')),
+  ('alone', private.create_group((select id from deleted_user), 'Alone', '', null, '2026-11-18 08:00Z')),
+  ('franks', private.create_group(tests.get_supabase_uid('frank'), 'Frank''s', '', null, '2026-11-18 08:00Z'));
+select private.join_group(tests.get_supabase_uid('frank'), (select id from grp where name = 'handover'), 'pass-word', '2026-11-18 09:00Z');
+select private.join_group(tests.get_supabase_uid('hal'), (select id from grp where name = 'handover'), 'pass-word', '2026-11-18 08:30Z');
+select private.join_group((select id from deleted_user), (select id from grp where name = 'franks'), null, '2026-11-18 08:05Z');
+insert into grp values ('erin-post', private.create_group_post((select id from deleted_user), (select id from grp where name = 'franks'),
+  'question', 'Erin asks', null, null, '2026-11-18 10:00Z'));
+insert into grp values ('frank-reply', private.create_group_post(tests.get_supabase_uid('frank'), (select id from grp where name = 'franks'),
+  'message', 'Frank answers', null, (select id from grp where name = 'erin-post'), '2026-11-18 10:05Z'));
+insert into grp values ('frank-post', private.create_group_post(tests.get_supabase_uid('frank'), (select id from grp where name = 'franks'),
+  'message', 'Frank''s own', null, null, '2026-11-18 10:10Z'));
+select is((select count(*)::int from public.groups where owner_id = (select id from deleted_user)), 2,
+  'erin owns two groups before deletion');
+
 select is(
   (select count(*) from public.bookmarks where user_id = (select id from deleted_user))
   + (select count(*) from public.journal_entries where user_id = (select id from deleted_user)),
@@ -110,6 +131,23 @@ select is(
   0::bigint, 'erin''s bookmarks and journal entries are gone (R10)');
 select is((select count(*) from public.profiles where id = tests.get_supabase_uid('frank')),
   1::bigint, 'other users are untouched');
+select results_eq(
+  $$ select g.owner_id, m.role, g.member_count, g.has_password
+       from public.groups g join public.group_members m on m.group_id = g.id and m.user_id = g.owner_id
+      where g.id = (select id from grp where name = 'handover') $$,
+  $$ values (tests.get_supabase_uid('hal'), 'owner'::text, 2, true) $$,
+  'R10 an owned group passes to its longest-standing member (hal), who is owner in both places');
+select is((select count(*)::int from public.group_members where group_id = (select id from grp where name = 'handover')
+             and role = 'owner'), 1, 'the handed-over group has exactly one owner');
+select is((select count(*)::int from public.groups where id = (select id from grp where name = 'alone')), 0,
+  'R10 an owned group with no other members is deleted');
+select is((select member_count from public.groups where id = (select id from grp where name = 'franks')), 1,
+  'R10 her membership elsewhere goes, and member_count follows');
+select results_eq(
+  $$ select id from public.group_posts where group_id = (select id from grp where name = 'franks') $$,
+  $$ values ((select id from grp where name = 'frank-post')) $$,
+  'R10 her posts go, with the replies to them; other posts stay');
+
 
 select * from finish();
 rollback;

@@ -5,7 +5,7 @@
 -- UTC users at T = 2026-11-18 12:00Z (today 18 Nov). Interactions are made on the day the
 -- study was "today", because they need access at the time.
 begin;
-select plan(24);
+select plan(27);
 
 delete from public.studies;
 insert into public.studies (study_date, title, express_url, cover_path, is_published) values
@@ -110,6 +110,40 @@ select throws_ok($$ select * from private.get_study(tests.get_supabase_uid('nia'
 
 select throws_ok($$ select * from private.my_library(null, '2026-11-18 12:00Z') $$,
   'P0001', 'NOT_ALLOWED', 'a null user is refused');
+
+-- Group posts count too (task 4.1): post_count, and only posts that aren't deleted or hidden ---
+select tests.create_grow365_user('quinn', 'Quinn', 'UTC');
+select tests.create_grow365_user('mod', 'Mod', 'UTC');
+update public.profiles set is_moderator = true where id = tests.get_supabase_uid('mod');
+create temp table quinn_group as
+  select private.create_group(tests.get_supabase_uid('quinn'), 'Shepherd readers', '', null, '2026-11-12 08:00Z') as id;
+select private.join_group(tests.get_supabase_uid('pia'), (select id from quinn_group), null, '2026-11-12 08:00Z');
+create temp table quinn_posts as
+  select private.create_group_post(tests.get_supabase_uid('quinn'), (select id from quinn_group), 'question',
+           'Who is the shepherd?', (select s12 from ids), null, '2026-11-12 09:00Z') as question;
+select private.create_group_post(tests.get_supabase_uid('quinn'), (select id from quinn_group), 'message',
+  'Answering myself', (select s12 from ids), (select question from quinn_posts), '2026-11-12 09:05Z');
+select private.create_group_post(tests.get_supabase_uid('pia'), (select id from quinn_group), 'message',
+  'Pia on the 18th', (select s18 from ids), null, '2026-11-18 09:00Z');
+select private.delete_group_post(tests.get_supabase_uid('quinn'),
+  private.create_group_post(tests.get_supabase_uid('quinn'), (select id from quinn_group), 'message',
+    'Deleted later', (select s18 from ids), null, '2026-11-18 09:10Z'),
+  '2026-11-18 09:20Z');
+select private.hide_post(tests.get_supabase_uid('mod'),
+  private.create_group_post(tests.get_supabase_uid('quinn'), (select id from quinn_group), 'message',
+    'Hidden later', (select s18 from ids), null, '2026-11-18 09:30Z'),
+  '2026-11-18 09:40Z');
+select results_eq(
+  $$ select study_date, bookmarked, journal_count, post_count, accessible
+       from private.my_library(tests.get_supabase_uid('quinn'), '2026-11-18 12:00Z') $$,
+  $$ values ('2026-11-12'::date, false, 0, 2, true) $$,
+  '4.1 group posts linked to a study list it with post_count; deleted and hidden posts and others'' posts don''t count');
+select is((select count(*)::int from private.get_study(tests.get_supabase_uid('quinn'), (select s12 from ids), '2026-11-18 12:00Z')), 1,
+  '4.1 an old study the user asked about in a group opens');
+select results_eq(
+  $$ select study_date, journal_count, post_count from private.my_library(tests.get_supabase_uid('pia'), '2026-11-18 12:00Z') $$,
+  $$ values ('2026-11-18'::date, 0, 1), ('2026-11-12', 1, 0) $$,
+  'pia''s library has her post on the 18th and her journal entry on the 12th');
 
 -- As clients ----------------------------------------------------------------------------------
 select tests.authenticate_as('nia');
