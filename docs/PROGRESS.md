@@ -78,7 +78,9 @@ Not verified / risks:
 - The Remove dialog for an old study can't be reached on the cloud project without waiting days; it's covered on the emulator by the date shift.
 - **iOS:** the SF Symbol names haven't been seen on a device.
 - **Pre-existing, not from 3.3:** a full Jest run ends with "A worker process has failed to exit gracefully". It also happens on the 3.2 code (stash check, 602 tests). Follow-up: find the open handle.
-Next: push `20261129151543_my_library.sql` to cloud dev (needs the human's OK), then the device check. After that, 4.1 Group tables (plan-first).
+Cloud dev (2026-11-30, human OK after the Pixel showed "We couldn’t load your studies" because `my_library` was missing there):
+- `db push --remote --dry-run` listed only `20261129151543_my_library.sql`, no seeds. Then `db push --remote --yes` applied it to Grow365-data.
+Next: the device check. After that, 4.1 Group tables (plan-first).
 
 ---
 
