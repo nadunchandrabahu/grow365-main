@@ -76,7 +76,10 @@ Proof:
   - `journal-list-light` and `-dark` (the margin rule, the study title in orange text);
   - `journal-editor-from-reader-dark`;
   - the native tab bar in each (Material 3 pill indicator, brand blue selected, Lexend labels).
-Not done yet: `list_journal_entries` isn't on cloud dev, which needs the human's OK. Then the Pixel check.
+Cloud dev (human: "yes push it and start the cloud metro"):
+- `db push --remote --dry-run` listed only `20261129135550_journal_list.sql`; then pushed.
+- Anon `rpc/list_journal_entries` → 401 / 42501.
+- Cloud Metro is running; the Pixel is linked over USB and the app was opened fresh.
 Device check (human, Pixel, cloud dev, after the push):
 1. The bottom tab bar shows Home, Journal and Profile; switching is instant; the back gesture from Journal or Profile behaves as expected.   [ ] Android
 2. Journal → Write your first entry → type a few lines; the keyboard doesn't cover the text; link today's study; Save → listed with the date and the study.   [ ] Android
