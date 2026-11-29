@@ -81,6 +81,7 @@ Not verified / risks:
 Cloud dev (2026-11-30, human: "ok to push both migrations"):
 - `db push --remote --dry-run` listed only `20261129195138_groups.sql` and `20261129195142_group_interactions.sql`, no seeds. Then `db push --remote --yes` applied both to Grow365-data.
 - A read-only check (`db query --remote --read-only`) found the cron job `purge-group-join-attempts`, `group_posts` in the Realtime publication and the handover trigger on `auth.users` (1 each); no groups yet.
+- Moderator for testing (human, 2026-11-30: "make that a moderator for now"): the developer's own cloud dev account has `profiles.is_moderator = true` (1 row updated). The ministry's moderators replace or join it in 4.4.
 Next: 4.2 Discover, join and create.
 
 ---
