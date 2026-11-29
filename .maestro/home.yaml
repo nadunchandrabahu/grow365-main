@@ -11,6 +11,8 @@ env:
 ---
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
+# Whoever an earlier flow left signed in (a new account from Journal or Groups), Home greets Alice.
+- runFlow: subflows/sign-out.yaml
 - runFlow: subflows/sign-in.yaml
 - extendedWaitUntil:
     visible:

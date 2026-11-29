@@ -4,6 +4,14 @@ import type { AppSupabaseClient } from '@/lib/supabase';
 
 type Listener = (event: AuthChangeEvent, session: Session | null) => void;
 
+/** One recorded table read: the table, the selected columns and each filter call in order. */
+export type SelectCall = {
+  table: string;
+  columns: string;
+  filters: unknown[][];
+  single: boolean;
+};
+
 /** A session with made-up values, for tests only. */
 export function fakeSession(email = 'alice@test.local'): Session {
   return {
@@ -136,8 +144,52 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
   const deletes = jest.fn(async (_table: string, _column: string, _value: unknown) => ({
     error: null as unknown,
   }));
+  // Table reads (RLS on the server): `from(table).select(columns)` then any chain of filters, as
+  // supabase-js builds them. Every call is recorded; `selectResults[table]` answers it (a value,
+  // or a function of the call so a test can answer by filter). `maybeSingle()` returns the first
+  // row or null, like PostgREST.
+  const selectResults: Record<
+    string,
+    { data: unknown; error: unknown } | ((call: SelectCall) => { data: unknown; error: unknown })
+  > = {
+    // Every tab mounts at once, so the Groups tab (task 4.2) always asks.
+    group_members: { data: [], error: null },
+    groups: { data: [], error: null },
+  };
+  const selects = jest.fn(async (call: SelectCall) => {
+    const answer = selectResults[call.table];
+    const result =
+      typeof answer === 'function'
+        ? answer(call)
+        : (answer ?? {
+            data: null,
+            error: { message: `no fake for table ${call.table}`, code: '42P01' },
+          });
+    if (!call.single || result.error) return result;
+    const rows = Array.isArray(result.data) ? result.data : [];
+    return { data: rows[0] ?? null, error: null };
+  });
+  const select = (table: string, columns: string) => {
+    const call: SelectCall = { table, columns, filters: [], single: false };
+    const builder = {
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        selects(call).then(resolve, reject),
+    } as Record<string, unknown>;
+    for (const method of ['eq', 'or', 'ilike', 'order', 'range', 'limit', 'in']) {
+      builder[method] = (...args: unknown[]) => {
+        call.filters.push([method, ...args]);
+        return builder;
+      };
+    }
+    builder.maybeSingle = () => {
+      call.single = true;
+      return builder;
+    };
+    return builder;
+  };
   const from = (table: string) => ({
     delete: () => ({ eq: (column: string, value: unknown) => deletes(table, column, value) }),
+    select: (columns: string) => select(table, columns),
   });
 
   return {
@@ -147,6 +199,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     rpcResults,
     functions,
     deletes,
+    selects,
+    selectResults,
     emit,
     listenerCount: () => listeners.size,
   };

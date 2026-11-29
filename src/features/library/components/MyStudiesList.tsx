@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/form/Button';
+import { Notice } from '@/components/Notice';
 import { useMyLibrary, type LibraryStudy } from '@/features/library/api/library';
 import { formatStudyDate } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
@@ -94,6 +95,7 @@ export function MyStudiesList() {
       ListHeaderComponent={
         library.isError ? (
           <Notice
+            style={{ marginBottom: spacing.md }}
             text={
               offline
                 ? 'You’re offline. Showing the studies loaded earlier.'
@@ -219,27 +221,6 @@ function EmptyLibrary() {
         Bookmark a study in the reader, or write a journal entry about it. It stays here, and you
         can open it again after it leaves Home.
       </Text>
-    </View>
-  );
-}
-
-function Notice({ text }: { text: string }) {
-  const { colors, spacing, radii, typography } = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-      style={{
-        marginBottom: spacing.md,
-        padding: spacing.md,
-        borderRadius: radii.md,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-        borderWidth: StyleSheet.hairlineWidth,
-      }}
-    >
-      <Text style={[typography.caption, { color: colors.text }]}>{text}</Text>
     </View>
   );
 }

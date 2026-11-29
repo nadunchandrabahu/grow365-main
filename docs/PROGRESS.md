@@ -18,6 +18,73 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 4.2 Discover, join and create · AWAITING DEVICE CHECK (Pixel, cloud dev)
+Not plan-first. No migration and nothing pushed: the screens use what 4.1 put on cloud dev (RLS reads, allowlisted RPC writes).
+Changed:
+- **Groups tab** (`src/features/groups/`, route `(tabs)/groups`), between Journal and Profile (SPEC §2 order):
+  - My groups: the caller's memberships, newest first.
+  - Discover: every group, largest first, 30 at a time. The search covers name and description and waits 300 ms after typing; the last results stay on screen while a new search loads.
+  - Both lists: a lock on password groups, "Joined" (Discover only) or "You started this group", and the usual states (loading, empty with Find a group / Start a group, no match, error, offline, pull to refresh).
+- **Group screen** (`groups/[id]`):
+  - What Discover shows, plus Join (open), Join with password (locked), or "This group is full" (200).
+  - Report group for anyone but the owner. A member sees "You're in this group" (4.3 fills the rest).
+  - Not found for deleted groups and for ids that aren't uuids (no server call).
+- **Password sheet** (`groups/join/[id]`, a native form sheet): says plainly when the password is wrong (`WRONG_PASSWORD`) or when joining is blocked for 15 minutes (`RATE_LIMITED`). It closes on joining. `ALREADY_MEMBER` counts as joined.
+- **Report sheet** (`report?type=&id=&name=`, a form sheet): reason 1–500 characters, `report_content`, "Report sent". It's reusable for posts and people in 4.3.
+- **New group** (`groups/new`):
+  - Name 3–50 and description up to 500 with a counter, counted like Postgres does.
+  - "Ask for a password to join" with the password typed twice: 6 or more characters and at most 72 bytes for bcrypt. Unticking clears both fields.
+  - `GROUP_LIMIT` and `INVALID_INPUT` messages. The new group replaces the form.
+- **Search safety:** `discoverFilter` escapes LIKE's `%`, `_` and `\`, then quotes for PostgREST, so commas, dots, brackets and quotes can't break the filter. Checked against the local PostgREST with a scratch script (15 searches, including `,`, `)`, `"`, `%`, `_` and `\`), which was deleted afterwards.
+- **Shared pieces:**
+  - `src/components/Segments.tsx` and `Notice.tsx` (Journal and My Studies use them now).
+  - Group error messages in `src/lib/errors.ts`.
+  - The test fake answers table selects (`selectResults`, `selects`).
+- **Keyboard fix (shared form frame `AuthScreenLayout`, also used by sign-in, sign-up and change password):** Android is edge to edge (SDK 58), so the window no longer shrinks for the keyboard. `KeyboardAvoidingView` now uses `padding` on both platforms with the header height as its offset (Expo's keyboard guide). Before, New group's password fields stayed under the keyboard (seen on the emulator).
+- **Tab bar:** with four tabs, Material showed only the selected tab's label, so it's now `labelVisibilityMode="labeled"`.
+- **Seed (local only):** Bob's open "Morning Psalms" (with Carol) and locked "Romans Reading Circle" (password `grow365-test`), as SPEC §11 says.
+- **SPEC §2:** what the Groups tab does.
+Proof:
+- **Jest:** `npm run verify` → **703 passed** (47 suites). Groups: `groupsLogic.test.ts` 21 and `GroupsScreens.test.tsx` 31.
+  - Lists, segments and empty states; the search filter sent to the server; open join, `ALREADY_MEMBER` and `GROUP_FULL`; a full group; the owner view; not found; offline.
+  - Password sheet: empty, wrong, rate-limited, right (closes), cancel.
+  - Form checks; creating open and locked groups; `GROUP_LIMIT`.
+  - Report: empty reason, sent, `NOT_FOUND`, a bad link.
+- **pgTAP:** `npm run test:db` → **673 passed** (19 files).
+  - `moderation.test.sql` failed 5 tests on the first run, because it counted every open report and the Maestro report flow had just left one locally. The test now starts from `delete from public.reports` inside its own transaction (rolled back). No assertion changed.
+- **Deno:** `npm run test:functions` → **62 passed**.
+- **App mutants: 11/12 caught:** LIKE not escaped, My groups not filtered to the caller, `ALREADY_MEMBER` shown as an error, a wrong password closes the sheet, the confirm check removed, the owner can report, a full group offers Join, any string is a group id, the reason not trimmed, "Joined" in My groups, search ignores description.
+  - Survivor: "password sent when unticked". It's equivalent through the UI (unticking clears both fields, and a test checks that).
+- **Maestro** (emulator, local stack, Metro on 8082):
+  - `--include-tags groups` → **2/2**: Groups create (2m 25s) and Groups join (2m 30s), after adding a scroll to the confirm field once the keyboard fix was in.
+  - Full `npm run e2e` (the tab bar and the shared form frame changed) → **15/17**. Home and Library failed in the flows, not the app:
+    - Home assumed nobody was signed in, but the new Groups flows leave a fresh account signed in. It now signs out first.
+    - Library tapped "Journal" while the reader was still closing. Maestro matched the reader's Journal button, and the tap landed on Home's profile link. The flow now waits for Home after `back`, and Journal got the same guard.
+  - Rerun `--include-tags home,library,journal` → **3/3**.
+- **Screenshots checked** (`artifacts/screens/`):
+  - `groups-empty-light`, `group-create-form-light` (mismatch error), `group-owner-light/dark`, `groups-mine-light`, `groups-discover-search-light`;
+  - `groups-discover-light/dark`, `group-preview-light`, `group-joined-light`, `report-sheet-light`, `report-sent-light`, `group-locked-light`;
+  - `join-wrong-light/dark`, `group-locked-joined-light`, `groups-mine-joined-light`.
+
+  Brand colours, a lock only on locked groups, no orange text, and the sheet sits above the keyboard.
+Device checklist (Pixel, cloud dev, `npm run start:cloud`; cloud dev has no groups yet, so this creates real test groups there):
+1. Open the app → four tabs, **Home, Journal, Groups, Profile**, every label shown.   [ ] Android
+2. Groups → My groups shows "Read along with others" → **Find a group** switches to Discover (empty: "No groups yet").   [ ] Android
+3. **New group** → name "Pixel test", tick "Ask for a password to join", type a password in both fields. Each field you tap stays above the keyboard, and Create group can be reached.   [ ] Android
+4. Create → the group opens: "You started this group", the lock and "1 member". Back → it's in My groups with a lock; Discover finds it by typing "pixel".   [ ] Android
+5. Profile → Sign out → sign in again. The sign-in fields stay above the keyboard (the shared form fix).   [ ] Android
+6. Optional, with a second account (sign up with another address on the Pixel, or wait for the two-phone check in 4.3): open "Pixel test" from Discover → **Join with password** → a wrong password says it isn't right → the right one joins and the sheet closes → **Report group** sends a report.   [ ] Android
+7. Feel: the sheet slides up smoothly, joining fades the member note in, and with Reduce Motion on (Settings → Accessibility → Remove animations) the change is instant.   [ ] Android
+Not verified / risks:
+- iPhone: `BLOCKED: Apple Developer account`. The sheets use `fitToContents`, so the grabber and detents should be checked there.
+- If the theme changes while a sheet is open, the header behind the sheet keeps its old colour until the sheet closes (seen in the dark screenshot of the sheet; it's harmless).
+- The Journal editor keeps `KeyboardAvoidingView` off on Android. The Pixel check passed in 3.2, but long entries near the keyboard are worth a look. Follow-up.
+- Discover pages by offset, ordered by member count, so a group whose count changes while someone scrolls can appear twice or be skipped. Search or refresh fixes it.
+- The 4.1 RPCs and RLS are already on cloud dev, but these screens haven't run against cloud yet (that's the device check).
+Next: the human's Pixel check (above). Then tick 4.2, and 4.3 Group home and discussion when asked.
+
+---
+
 ### 2026-11-30 · Task 4.1 Group tables, RPCs and moderation · DONE (database only; not yet on cloud dev)
 Plan approved by the human ("yes"), with option A: the group handover on account deletion runs in a database trigger.
 Changed:

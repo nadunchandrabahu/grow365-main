@@ -122,6 +122,11 @@ env:
       id: study-reader-screen
     timeout: 15000
 - back
+# Wait for Home before tapping the tab: the reader has its own "Journal" button (see library.yaml).
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
 - tapOn: Journal
 - extendedWaitUntil:
     visible: Written from the reader.

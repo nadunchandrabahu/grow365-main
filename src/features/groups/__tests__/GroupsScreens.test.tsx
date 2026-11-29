@@ -1,0 +1,505 @@
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+
+import * as dates from '@/lib/dates';
+import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
+import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
+
+// Task 4.2: the Groups tab, a group's screen, the password sheet, New group and Report. Env and
+// the Supabase client are the boundaries; the screens, query hooks, form rules and the server's
+// answers (SPEC §6) run as written.
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getEnv: jest.fn(),
+  requireEnv: jest.fn(),
+}));
+jest.mock('@/lib/supabase', () => ({
+  ...jest.requireActual('@/lib/supabase'),
+  getSupabase: jest.fn(),
+}));
+
+const VALID_ENV: EnvResult = {
+  ok: true,
+  env: {
+    supabaseUrl: 'http://10.0.2.2:54321',
+    supabasePublishableKey: 'sb_publishable_test',
+    appEnv: 'local',
+  },
+};
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const OPEN = {
+  id: ID(1),
+  name: 'Morning Psalms',
+  description: 'We read the day’s study before work.',
+  has_password: false,
+  member_count: 2,
+};
+const LOCKED = {
+  id: ID(2),
+  name: 'Romans Reading Circle',
+  description: 'Ask Bob for the password.',
+  has_password: true,
+  member_count: 1,
+};
+const MINE = {
+  id: ID(3),
+  name: 'Family Study',
+  description: '',
+  has_password: false,
+  member_count: 1,
+};
+const OFFLINE = { message: 'TypeError: Network request failed', code: '', details: '', hint: '' };
+const serverError = (message: string) => ({ message, code: 'P0001', details: '', hint: '' });
+
+let fake: ReturnType<typeof createFakeSupabase>;
+/** The caller's memberships, as group_members rows with the group embedded. */
+let memberships: { role: 'owner' | 'member'; joined_at: string; group: typeof OPEN }[];
+let groups: (typeof OPEN)[];
+
+const singleGroup = (call: SelectCall) => {
+  const id = call.filters.find(([method, column]) => method === 'eq' && column === 'id')?.[2];
+  return { data: groups.filter((g) => g.id === id), error: null };
+};
+const groupSelects = () =>
+  fake.selects.mock.calls.map(([call]) => call).filter((call) => call.table === 'groups');
+
+beforeEach(() => {
+  jest.mocked(getEnv).mockReturnValue(VALID_ENV);
+  if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
+  jest.spyOn(dates, 'deviceTimeZone').mockReturnValue('UTC');
+  jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-11-30T12:00:00Z'));
+  fake = createFakeSupabase(fakeSession('alice@test.local'));
+  memberships = [{ role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE }];
+  groups = [OPEN, LOCKED, MINE];
+  fake.selectResults.group_members = () => ({ data: memberships, error: null });
+  fake.selectResults.groups = (call) =>
+    call.single ? singleGroup(call) : { data: groups, error: null };
+  jest.mocked(getSupabase).mockReturnValue(fake.client);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+async function openGroups() {
+  await renderRouter(APP_ROUTES, { initialUrl: '/groups' });
+  return screen.findByTestId('groups-screen');
+}
+
+async function openDiscover() {
+  const tab = await openGroups();
+  await fireEvent.press(within(tab).getByRole('tab', { name: 'Discover' }));
+  await within(tab).findByTestId('groups-discover-list');
+  return tab;
+}
+
+describe('the Groups tab', () => {
+  it('opens on My groups, listing the person’s groups from their own memberships', async () => {
+    const tab = within(await openGroups());
+    expect(tab.getByRole('tab', { name: 'My groups' })).toBeSelected();
+    expect(tab.getByRole('tab', { name: 'Discover' })).not.toBeSelected();
+    expect(await tab.findByTestId('groups-mine-0')).toHaveAccessibleName(
+      'Family Study. 1 member. You started this group',
+    );
+    const call = fake.selects.mock.calls.map(([c]) => c).find((c) => c.table === 'group_members');
+    expect(call?.filters).toContainEqual(['eq', 'user_id', fakeSession().user.id]);
+    expect(call?.columns).toContain('group:groups!inner(');
+  });
+
+  it('doesn’t say “Joined” in My groups, where every group is joined', async () => {
+    memberships = [{ role: 'member', joined_at: '2026-11-20T08:00:00+00:00', group: OPEN }];
+    const tab = within(await openGroups());
+    expect(await tab.findByTestId('groups-mine-0')).toHaveAccessibleName(
+      'Morning Psalms. 2 members',
+    );
+    expect(tab.queryByTestId('groups-mine-0-joined')).toBeNull();
+    await fireEvent.press(tab.getByRole('tab', { name: 'Discover' }));
+    expect(await tab.findByTestId('groups-discover-0-joined')).toHaveTextContent('Joined');
+  });
+
+  it('invites someone with no groups to find one or start one', async () => {
+    memberships = [];
+    const tab = within(await openGroups());
+    expect(await tab.findByTestId('groups-mine-empty')).toBeOnTheScreen();
+    expect(tab.getByRole('button', { name: 'Start a group' })).toBeOnTheScreen();
+    await fireEvent.press(tab.getByRole('button', { name: 'Find a group' }));
+    expect(tab.getByRole('tab', { name: 'Discover' })).toBeSelected();
+    expect(await tab.findByTestId('groups-discover-list')).toBeOnTheScreen();
+  });
+
+  it('says when it can’t load the groups offline, and tries again', async () => {
+    fake.selectResults.group_members = { data: null, error: OFFLINE };
+    const tab = within(await openGroups());
+    expect(
+      await tab.findByText('You’re offline. Connect to the internet to see your groups.'),
+    ).toBeOnTheScreen();
+    fake.selectResults.group_members = () => ({ data: memberships, error: null });
+    await fireEvent.press(tab.getByRole('button', { name: 'Try again' }));
+    expect(await tab.findByTestId('groups-mine-0')).toBeOnTheScreen();
+  });
+
+  it('Discover lists every group, largest first, with a lock and the person’s own groups marked', async () => {
+    const tab = within(await openDiscover());
+    expect(await tab.findByTestId('groups-discover-0')).toHaveAccessibleName(
+      'Morning Psalms. 2 members',
+    );
+    expect(tab.getByTestId('groups-discover-1')).toHaveAccessibleName(
+      'Romans Reading Circle. Asks for a password. 1 member',
+    );
+    expect(
+      tab.getByTestId('groups-discover-1-locked', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+    expect(
+      tab.queryByTestId('groups-discover-0-locked', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(tab.getByTestId('groups-discover-2-joined')).toHaveTextContent('You started this group');
+    const [list] = groupSelects();
+    expect(list.filters).toEqual([
+      ['order', 'member_count', { ascending: false }],
+      ['order', 'name'],
+      ['order', 'id'],
+      ['range', 0, 29],
+    ]);
+  });
+
+  it('searches name and description on the server once typing pauses', async () => {
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    fake.selectResults.groups = (call) => ({
+      data: call.filters.some(([m]) => m === 'or') ? [OPEN] : groups,
+      error: null,
+    });
+    await fireEvent.changeText(tab.getByLabelText('Search groups'), '  Morning ');
+    await waitFor(() =>
+      expect(groupSelects().some((c) => c.filters.some(([m]) => m === 'or'))).toBe(true),
+    );
+    const search = groupSelects().find((c) => c.filters.some(([m]) => m === 'or'));
+    expect(search?.filters[0]).toEqual([
+      'or',
+      'name.ilike."*Morning*",description.ilike."*Morning*"',
+    ]);
+    await waitFor(() => expect(tab.queryByTestId('groups-discover-1')).toBeNull());
+    expect(await tab.findByTestId('groups-discover-0')).toHaveAccessibleName(
+      'Morning Psalms. 2 members',
+    );
+  });
+
+  it('says plainly when nothing matches, and offers to start a group', async () => {
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    fake.selectResults.groups = { data: [], error: null };
+    await fireEvent.changeText(tab.getByLabelText('Search groups'), 'Ephesians');
+    expect(await tab.findByText('No groups match “Ephesians”')).toBeOnTheScreen();
+    await fireEvent.press(tab.getByRole('button', { name: 'Start a group' }));
+    expect(await screen.findByTestId('create-group-screen')).toBeOnTheScreen();
+  });
+
+  it('Discover invites the first group when there are none', async () => {
+    groups = [];
+    memberships = [];
+    const tab = within(await openDiscover());
+    expect(await tab.findByTestId('groups-discover-empty')).toBeOnTheScreen();
+  });
+});
+
+describe('a group’s screen', () => {
+  it('shows a group the person isn’t in, with Join and Report', async () => {
+    const tab = within(await openDiscover());
+    await fireEvent.press(await tab.findByTestId('groups-discover-0'));
+    expect(await screen.findByTestId('group-screen')).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/groups/${ID(1)}`);
+    expect(await screen.findByRole('header', { name: 'Morning Psalms' })).toBeOnTheScreen();
+    expect(screen.getByText('2 members')).toBeOnTheScreen();
+    expect(screen.getByText('Open to everyone')).toBeOnTheScreen();
+    expect(screen.getByText('We read the day’s study before work.')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Join group' })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('group-member')).toBeNull();
+  });
+
+  it('joins an open group in one tap and then shows the person as a member', async () => {
+    fake.rpcResults.join_group = { data: 'JOINED', error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    const join = await screen.findByRole('button', { name: 'Join group' });
+    memberships = [
+      ...memberships,
+      { role: 'member', joined_at: '2026-11-30T12:00:00+00:00', group: OPEN },
+    ];
+    await fireEvent.press(join);
+    expect(fake.rpc).toHaveBeenCalledWith('join_group', {
+      p_group_id: ID(1),
+      p_password: undefined,
+    });
+    expect(await screen.findByTestId('group-member')).toHaveTextContent(/You’re in this group/);
+    expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
+    // Members can still report the group.
+    expect(screen.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
+  });
+
+  it('treats “already a member” as joined', async () => {
+    fake.rpcResults.join_group = { data: null, error: serverError('ALREADY_MEMBER') };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    const join = await screen.findByRole('button', { name: 'Join group' });
+    memberships = [
+      ...memberships,
+      { role: 'member', joined_at: '2026-11-30T12:00:00+00:00', group: OPEN },
+    ];
+    await fireEvent.press(join);
+    expect(await screen.findByTestId('group-member')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says when a group filled up before the person joined', async () => {
+    fake.rpcResults.join_group = { data: null, error: serverError('GROUP_FULL') };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Join group' }));
+    expect(
+      await screen.findByText('This group is full. Groups hold up to 200 members.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('offers no Join on a full group', async () => {
+    groups = [{ ...OPEN, member_count: 200 }];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    expect(await screen.findByTestId('group-full')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Join group' })).toBeNull();
+  });
+
+  it('shows the owner their group without Join or Report', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(3)}` });
+    expect(await screen.findByTestId('group-member')).toHaveTextContent(/You started this group/);
+    expect(screen.queryByRole('link', { name: /Report/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Join/ })).toBeNull();
+  });
+
+  it('says when a group no longer exists', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(9)}` });
+    expect(await screen.findByRole('header', { name: 'Group not found' })).toBeOnTheScreen();
+  });
+
+  it('says a link that isn’t a group id isn’t a group, without asking the server', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/groups/not-a-group' });
+    expect(await screen.findByRole('header', { name: 'Group not found' })).toBeOnTheScreen();
+    expect(groupSelects().filter((c) => c.single)).toEqual([]);
+  });
+
+  it('says when the group can’t load offline', async () => {
+    fake.selectResults.groups = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see this group.'),
+    ).toBeOnTheScreen();
+  });
+});
+
+describe('the password sheet (locked groups)', () => {
+  async function openSheet() {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(2)}` });
+    expect(await screen.findByText('Asks for a password to join')).toBeOnTheScreen();
+    expect(screen.getByTestId('group-locked', { includeHiddenElements: true })).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Join with password' }));
+    expect(await screen.findByTestId('join-sheet')).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/groups/join/${ID(2)}`);
+    expect(
+      await screen.findByRole('header', { name: 'Join Romans Reading Circle' }),
+    ).toBeOnTheScreen();
+  }
+
+  it('asks for the password before sending anything', async () => {
+    await openSheet();
+    await fireEvent.press(screen.getByRole('button', { name: 'Join group' }));
+    expect(await screen.findByText('Enter the group’s password.')).toBeOnTheScreen();
+    expect(fake.rpc).not.toHaveBeenCalledWith('join_group', expect.anything());
+  });
+
+  it('says a wrong password plainly, then joins with the right one and closes', async () => {
+    await openSheet();
+    fake.rpc.mockResolvedValueOnce({ data: 'WRONG_PASSWORD', error: null });
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'guess1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Join group' }));
+    expect(
+      await screen.findByText(
+        'That password isn’t right. Check it with the person who started the group.',
+      ),
+    ).toBeOnTheScreen();
+    expect(fake.rpc).toHaveBeenLastCalledWith('join_group', {
+      p_group_id: ID(2),
+      p_password: 'guess1',
+    });
+
+    fake.rpcResults.join_group = { data: 'JOINED', error: null };
+    memberships = [
+      ...memberships,
+      { role: 'member', joined_at: '2026-11-30T12:00:00+00:00', group: LOCKED },
+    ];
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'grow365-test');
+    await fireEvent.press(screen.getByRole('button', { name: 'Join group' }));
+    expect(await screen.findByTestId('group-member')).toBeOnTheScreen();
+    expect(screen.queryByTestId('join-sheet')).toBeNull();
+    expect(screen).toHavePathname(`/groups/${ID(2)}`);
+  });
+
+  it('says when too many wrong passwords have blocked joining for 15 minutes', async () => {
+    await openSheet();
+    fake.rpcResults.join_group = { data: 'RATE_LIMITED', error: null };
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'grow365-test');
+    await fireEvent.press(screen.getByRole('button', { name: 'Join group' }));
+    expect(
+      await screen.findByText('Too many wrong passwords. Wait 15 minutes, then try again.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId('join-sheet')).toBeOnTheScreen();
+  });
+
+  it('Cancel closes the sheet without joining', async () => {
+    await openSheet();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('join-sheet')).toBeNull());
+    expect(screen).toHavePathname(`/groups/${ID(2)}`);
+    expect(fake.rpc).not.toHaveBeenCalledWith('join_group', expect.anything());
+  });
+});
+
+describe('New group', () => {
+  async function openForm() {
+    const tab = within(await openGroups());
+    await fireEvent.press(tab.getByRole('button', { name: 'New group' }));
+    expect(await screen.findByTestId('create-group-screen')).toBeOnTheScreen();
+    expect(screen).toHavePathname('/groups/new');
+  }
+
+  it('checks the name before sending, and shows no password fields until asked', async () => {
+    await openForm();
+    expect(screen.queryByLabelText('Group password')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'ab');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(await screen.findByText('Use at least 3 characters.')).toBeOnTheScreen();
+    expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  });
+
+  it('counts the description against its 500 characters', async () => {
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Description (optional)'), 'x'.repeat(501));
+    expect(screen.getByLabelText('501 of 500 characters')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'Morning Psalms');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(await screen.findByText('Use 500 characters or fewer.')).toBeOnTheScreen();
+    expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  });
+
+  it('needs the password typed twice the same', async () => {
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'Romans Circle');
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ask for a password to join' }));
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'grow365-test');
+    await fireEvent.changeText(screen.getByLabelText('Confirm group password'), 'grow365-tset');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(await screen.findByText('The passwords don’t match.')).toBeOnTheScreen();
+    expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  });
+
+  it('creates an open group with trimmed text and opens it', async () => {
+    const NEW = { ...MINE, id: ID(4), name: 'Morning Psalms 2' };
+    fake.rpcResults.create_group = { data: ID(4), error: null };
+    await openForm();
+    groups = [...groups, NEW];
+    memberships = [
+      ...memberships,
+      { role: 'owner', joined_at: '2026-11-30T12:00:00+00:00', group: NEW },
+    ];
+    await fireEvent.changeText(screen.getByLabelText('Group name'), '  Morning Psalms 2 ');
+    await fireEvent.changeText(screen.getByLabelText('Description (optional)'), ' Before work. ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    await waitFor(() => expect(screen).toHavePathname(`/groups/${ID(4)}`));
+    expect(fake.rpc).toHaveBeenCalledWith('create_group', {
+      p_name: 'Morning Psalms 2',
+      p_description: 'Before work.',
+      p_password: undefined,
+    });
+    expect(await screen.findByTestId('group-member')).toHaveTextContent(/You started this group/);
+  });
+
+  it('sends the password when one is asked for, and forgets it if unticked', async () => {
+    fake.rpcResults.create_group = { data: ID(4), error: null };
+    groups = [...groups, { ...LOCKED, id: ID(4) }];
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'Romans Circle');
+    const ask = screen.getByRole('checkbox', { name: 'Ask for a password to join' });
+    await fireEvent.press(ask);
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'grow365-test');
+    await fireEvent.press(ask);
+    expect(screen.queryByLabelText('Group password')).toBeNull();
+    await fireEvent.press(ask);
+    expect(screen.getByLabelText('Group password')).toHaveDisplayValue('');
+    await fireEvent.changeText(screen.getByLabelText('Group password'), 'grow365-test');
+    await fireEvent.changeText(screen.getByLabelText('Confirm group password'), 'grow365-test');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('create_group', {
+        p_name: 'Romans Circle',
+        p_description: '',
+        p_password: 'grow365-test',
+      }),
+    );
+  });
+
+  it('explains the 10-group limit', async () => {
+    fake.rpcResults.create_group = { data: null, error: serverError('GROUP_LIMIT') };
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'One more');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(
+      await screen.findByText(
+        'You already have 10 groups, the most one person can start. Delete one to start another.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen).toHavePathname('/groups/new');
+  });
+});
+
+describe('Report group', () => {
+  async function openReport() {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Report Morning Psalms' }));
+    expect(await screen.findByTestId('report-sheet')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
+  }
+
+  it('asks what’s wrong before sending', async () => {
+    await openReport();
+    await fireEvent.changeText(screen.getByLabelText('What’s wrong?'), '   ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText('Say briefly what’s wrong.')).toBeOnTheScreen();
+    expect(fake.rpc).not.toHaveBeenCalledWith('report_content', expect.anything());
+  });
+
+  it('sends the report to the moderators and says so', async () => {
+    fake.rpcResults.report_content = { data: ID(7), error: null };
+    await openReport();
+    await fireEvent.changeText(screen.getByLabelText('What’s wrong?'), '  Spam links  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByRole('header', { name: 'Report sent' })).toBeOnTheScreen();
+    expect(fake.rpc).toHaveBeenCalledWith('report_content', {
+      p_target_type: 'group',
+      p_target_id: ID(1),
+      p_reason: 'Spam links',
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen).toHavePathname(`/groups/${ID(1)}`));
+  });
+
+  it('says when the group was already removed', async () => {
+    fake.rpcResults.report_content = { data: null, error: serverError('NOT_FOUND') };
+    await openReport();
+    await fireEvent.changeText(screen.getByLabelText('What’s wrong?'), 'Spam');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText('This has already been removed.')).toBeOnTheScreen();
+  });
+
+  it('refuses a report link without a valid target', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/report?type=thing&id=x' });
+    expect(await screen.findByText('This can’t be reported from here.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send report' })).toBeDisabled();
+  });
+});

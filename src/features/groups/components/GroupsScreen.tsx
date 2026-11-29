@@ -1,0 +1,397 @@
+import { useRouter } from 'expo-router';
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button } from '@/components/form/Button';
+import { TextField } from '@/components/form/TextField';
+import { Notice } from '@/components/Notice';
+import { Segments, type Segment } from '@/components/Segments';
+import {
+  useDiscoverGroups,
+  useMyGroups,
+  type Group,
+  type GroupRole,
+  type MyGroup,
+} from '@/features/groups/api/groups';
+import { GroupRow } from '@/features/groups/components/GroupRow';
+import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
+import { isOfflineError } from '@/lib/errors';
+import { useTheme } from '@/theme';
+
+export type GroupsSegment = 'mine' | 'discover';
+
+const SEGMENTS: Segment<GroupsSegment>[] = [
+  { value: 'mine', label: 'My groups', testID: 'groups-segment-mine' },
+  { value: 'discover', label: 'Discover', testID: 'groups-segment-discover' },
+];
+
+/** How long the search waits after the last keystroke before asking the server. */
+export const SEARCH_DELAY_MS = 300;
+
+/**
+ * The Groups tab (task 4.2, SPEC §2, R5). My groups: the groups the person is in. Discover: every
+ * group, largest first, with a search on name and description; a lock marks groups that ask for
+ * a password. "New group" starts one. Loading, empty, error and offline states; pull to refresh.
+ */
+export function GroupsScreen() {
+  const { colors, spacing, typography } = useTheme();
+  const router = useRouter();
+  const [segment, setSegment] = useState<GroupsSegment>('mine');
+  const newGroup = () => router.push('/groups/new');
+  const openGroup = (id: string) => router.push({ pathname: '/groups/[id]', params: { id } });
+
+  return (
+    <SafeAreaView
+      testID="groups-screen"
+      edges={['top', 'left', 'right']}
+      style={[styles.fill, { backgroundColor: colors.background }]}
+    >
+      <View
+        style={[
+          styles.header,
+          { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
+        ]}
+      >
+        <View style={[styles.fill, { gap: spacing.xxs }]}>
+          <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
+            Groups
+          </Text>
+          <Text style={[typography.caption, { color: colors.textMuted }]}>
+            Read the daily study together.
+          </Text>
+        </View>
+        <Button testID="groups-new" label="New group" onPress={newGroup} />
+      </View>
+      <Segments segments={SEGMENTS} value={segment} onChange={setSegment} />
+      {segment === 'mine' ? (
+        <MyGroupsList
+          onOpen={openGroup}
+          onDiscover={() => setSegment('discover')}
+          onCreate={newGroup}
+        />
+      ) : (
+        <DiscoverList onOpen={openGroup} onCreate={newGroup} />
+      )}
+    </SafeAreaView>
+  );
+}
+
+function MyGroupsList({
+  onOpen,
+  onDiscover,
+  onCreate,
+}: {
+  onOpen: (id: string) => void;
+  onDiscover: () => void;
+  onCreate: () => void;
+}) {
+  const mine = useMyGroups();
+  const offline = mine.isError && isOfflineError(mine.error);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await mine.refetch();
+    setRefreshing(false);
+  };
+
+  if (!mine.data) {
+    return (
+      <LoadState
+        pending={mine.isPending}
+        loadingLabel="Loading your groups"
+        message={
+          offline
+            ? 'You’re offline. Connect to the internet to see your groups.'
+            : 'We couldn’t load your groups.'
+        }
+        onRetry={() => void mine.refetch()}
+        retryTestID="groups-mine-retry"
+      />
+    );
+  }
+  return (
+    <GroupList<MyGroup>
+      testID="groups-mine-list"
+      rowPrefix="groups-mine"
+      groups={mine.data}
+      roleOf={(group) => group.role}
+      markJoined={false}
+      onOpen={onOpen}
+      notice={
+        mine.isError
+          ? offline
+            ? 'You’re offline. Showing the groups loaded earlier.'
+            : 'We couldn’t refresh. Showing the groups loaded earlier.'
+          : null
+      }
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      empty={
+        <Empty
+          testID="groups-mine-empty"
+          title="Read along with others"
+          body="Join a group to talk about each day’s study with people reading it too, or start one for your church, family or friends."
+        >
+          <Button testID="groups-find" label="Find a group" onPress={onDiscover} />
+          <Button
+            testID="groups-start"
+            variant="secondary"
+            label="Start a group"
+            onPress={onCreate}
+          />
+        </Empty>
+      }
+    />
+  );
+}
+
+function DiscoverList({
+  onOpen,
+  onCreate,
+}: {
+  onOpen: (id: string) => void;
+  onCreate: () => void;
+}) {
+  const { colors, spacing } = useTheme();
+  const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search.trim(), SEARCH_DELAY_MS);
+  const discover = useDiscoverGroups(query);
+  const mine = useMyGroups();
+  const offline = discover.isError && isOfflineError(discover.error);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const groups = useMemo(() => discover.data?.pages.flat() ?? [], [discover.data]);
+  const roles = useMemo(
+    () => new Map((mine.data ?? []).map((group) => [group.id, group.role] as const)),
+    [mine.data],
+  );
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all([discover.refetch(), mine.refetch()]);
+    setRefreshing(false);
+  };
+
+  return (
+    <View style={styles.fill}>
+      <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md }}>
+        <TextField
+          testID="groups-search"
+          label="Search groups"
+          placeholder="Name or description"
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          inputMode="search"
+        />
+      </View>
+      {discover.data ? (
+        <GroupList<Group>
+          testID="groups-discover-list"
+          rowPrefix="groups-discover"
+          groups={groups}
+          roleOf={(group) => roles.get(group.id) ?? null}
+          onOpen={onOpen}
+          notice={
+            discover.isError
+              ? offline
+                ? 'You’re offline. Showing the groups loaded earlier.'
+                : 'We couldn’t refresh. Showing the groups loaded earlier.'
+              : null
+          }
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          onEndReached={() => {
+            if (discover.hasNextPage && !discover.isFetchingNextPage) {
+              void discover.fetchNextPage();
+            }
+          }}
+          footer={
+            discover.isFetchingNextPage ? (
+              <ActivityIndicator
+                accessibilityLabel="Loading more groups"
+                color={colors.primary}
+                style={{ marginTop: spacing.lg }}
+              />
+            ) : null
+          }
+          empty={
+            query === '' ? (
+              <Empty
+                testID="groups-discover-empty"
+                title="No groups yet"
+                body="Start the first one and invite people to read with you."
+              >
+                <Button testID="groups-start-first" label="Start a group" onPress={onCreate} />
+              </Empty>
+            ) : (
+              <Empty
+                testID="groups-discover-no-match"
+                title={`No groups match “${query}”`}
+                body="Check the spelling, try a shorter word, or start a group with that name."
+              >
+                <Button
+                  testID="groups-start-match"
+                  variant="secondary"
+                  label="Start a group"
+                  onPress={onCreate}
+                />
+              </Empty>
+            )
+          }
+        />
+      ) : (
+        <LoadState
+          pending={discover.isPending}
+          loadingLabel="Loading groups"
+          message={
+            offline
+              ? 'You’re offline. Connect to the internet to find groups.'
+              : 'We couldn’t load the groups.'
+          }
+          onRetry={() => void discover.refetch()}
+          retryTestID="groups-discover-retry"
+        />
+      )}
+    </View>
+  );
+}
+
+function GroupList<T extends Group>({
+  testID,
+  rowPrefix,
+  groups,
+  roleOf,
+  markJoined = true,
+  onOpen,
+  notice,
+  refreshing,
+  onRefresh,
+  onEndReached,
+  footer,
+  empty,
+}: {
+  testID: string;
+  rowPrefix: string;
+  groups: T[];
+  roleOf: (group: T) => GroupRole | null;
+  markJoined?: boolean;
+  onOpen: (id: string) => void;
+  notice: string | null;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onEndReached?: () => void;
+  footer?: ReactElement | null;
+  empty: ReactElement;
+}) {
+  const { colors, spacing } = useTheme();
+  return (
+    <FlatList
+      testID={testID}
+      data={groups}
+      keyExtractor={(group) => group.id}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[
+        styles.grow,
+        { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+      ]}
+      ListHeaderComponent={
+        notice ? <Notice style={{ marginVertical: spacing.sm }} text={notice} /> : undefined
+      }
+      renderItem={({ item, index }) => (
+        <GroupRow
+          group={item}
+          testID={`${rowPrefix}-${index}`}
+          role={roleOf(item)}
+          markJoined={markJoined}
+          onPress={() => onOpen(item.id)}
+        />
+      )}
+      ItemSeparatorComponent={() => (
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+      )}
+      ListEmptyComponent={empty}
+      onEndReachedThreshold={0.5}
+      onEndReached={onEndReached}
+      ListFooterComponent={footer ?? undefined}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.surface}
+        />
+      }
+    />
+  );
+}
+
+function LoadState({
+  pending,
+  loadingLabel,
+  message,
+  onRetry,
+  retryTestID,
+}: {
+  pending: boolean;
+  loadingLabel: string;
+  message: string;
+  onRetry: () => void;
+  retryTestID: string;
+}) {
+  const { colors, spacing, typography } = useTheme();
+  if (pending) {
+    return (
+      <View accessible accessibilityLabel={loadingLabel} style={[styles.fill, styles.centered]}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}>
+      <Text
+        accessibilityRole="alert"
+        style={[typography.body, styles.centeredText, { color: colors.text }]}
+      >
+        {message}
+      </Text>
+      <Button testID={retryTestID} variant="secondary" label="Try again" onPress={onRetry} />
+    </View>
+  );
+}
+
+function Empty({
+  testID,
+  title,
+  body,
+  children,
+}: {
+  testID: string;
+  title: string;
+  body: string;
+  children: ReactNode;
+}) {
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View testID={testID} style={{ paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 420 }}>
+      <View style={[styles.emptyRule, { backgroundColor: colors.accent }]} />
+      <Text style={[typography.heading, { color: colors.heading }]}>{title}</Text>
+      <Text style={[typography.body, { color: colors.text }]}>{body}</Text>
+      <View style={[styles.actions, { gap: spacing.md }]}>{children}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  grow: { flexGrow: 1 },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  centeredText: { textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center' },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 56 },
+  emptyRule: { width: 40, height: 3, borderRadius: 2 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap' },
+});

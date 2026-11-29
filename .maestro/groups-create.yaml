@@ -1,0 +1,130 @@
+# Task 4.2: start a group. A brand-new account (so My groups starts empty) → the Groups tab's
+# empty state → New group: a too-short name and mismatched passwords are caught before sending →
+# a locked group is created and opens with the person as its owner → it's in My groups, and
+# Discover finds it by name.
+# Needs the local stack and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups create
+tags:
+  - groups
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# The tab bar: Groups. A new account is in no groups yet.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-empty
+    timeout: 15000
+    label: A new account has no groups
+- takeScreenshot: screens/groups-empty-light
+
+# New group: the form checks the name and the password before sending.
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-screen
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: ab
+- hideKeyboard
+- tapOn:
+    id: create-group-submit
+- assertVisible: Use at least 3 characters.
+- tapOn:
+    id: create-group-name
+- eraseText
+- inputText: Evening Gospel Readers
+- tapOn:
+    id: create-group-description
+- inputText: We read the study after dinner and pray for each other.
+- hideKeyboard
+- tapOn:
+    id: create-group-use-password
+- tapOn:
+    id: create-group-password
+- inputText: grow365-e2e
+- scrollUntilVisible:
+    element:
+      id: create-group-confirm
+- tapOn:
+    id: create-group-confirm
+- inputText: grow365-e2x
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible: The passwords don’t match.
+    timeout: 5000
+- takeScreenshot: screens/group-create-form-light
+- tapOn:
+    id: create-group-confirm
+- eraseText
+- inputText: grow365-e2e
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+
+# The new group opens, owned by this person.
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: The new group opened with its owner
+- assertVisible: You started this group
+- assertVisible: Asks for a password to join
+- assertVisible: 1 member
+- assertNotVisible:
+    id: group-report
+- takeScreenshot: screens/group-owner-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-owner-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Back (not to the form): it's in My groups.
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-0
+    timeout: 15000
+    label: The new group is in My groups
+- assertVisible: Evening Gospel Readers
+- assertVisible:
+    id: groups-mine-0-joined
+    text: You started this group
+- takeScreenshot: screens/groups-mine-light
+
+# Discover finds it by name.
+- tapOn:
+    id: groups-segment-discover
+- tapOn:
+    id: groups-search
+- inputText: evening gospel
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: groups-discover-0
+      text: '.*Evening Gospel Readers.*'
+    timeout: 15000
+    label: Discover finds the new group
+- assertNotVisible: Morning Psalms
+- takeScreenshot: screens/groups-discover-search-light

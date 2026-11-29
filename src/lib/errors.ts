@@ -183,3 +183,39 @@ export function bookmarkErrorMessage(error: unknown): string {
   if (message === 'STUDY_NOT_ACCESSIBLE') return BOOKMARK_NOT_ACCESSIBLE;
   return BOOKMARK_FAILED;
 }
+
+function rpcMessage(error: unknown): unknown {
+  return typeof error === 'object' && error !== null ? field(error, 'message') : undefined;
+}
+
+export const GROUPS_OFFLINE = 'You’re offline. Connect to the internet and try again.';
+const GROUP_NOT_FOUND = 'This group no longer exists.';
+
+/** create_group failures (task 4.2, SPEC §6). */
+export function createGroupErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'GROUP_LIMIT')
+    return 'You already have 10 groups, the most one person can start. Delete one to start another.';
+  if (message === 'INVALID_INPUT')
+    return 'Check the name, description and password, then try again.';
+  return 'We couldn’t create the group. Try again.';
+}
+
+/** join_group failures that are errors (task 4.2). WRONG_PASSWORD and RATE_LIMITED are results. */
+export function joinGroupErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'GROUP_FULL') return 'This group is full. Groups hold up to 200 members.';
+  if (message === 'NOT_FOUND') return GROUP_NOT_FOUND;
+  return 'We couldn’t join the group. Try again.';
+}
+
+/** report_content failures (task 4.2; posts and people from 4.3). */
+export function reportErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'NOT_FOUND') return 'This has already been removed.';
+  if (message === 'INVALID_INPUT') return 'Say briefly what’s wrong, in up to 500 characters.';
+  return 'We couldn’t send your report. Try again.';
+}

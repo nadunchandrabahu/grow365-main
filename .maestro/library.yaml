@@ -44,6 +44,12 @@ onFlowComplete:
     label: The study is bookmarked
 - takeScreenshot: screens/reader-bookmarked-light
 - back
+# Wait for Home: tapping "Journal" while the reader is still closing can match the reader's own
+# Journal button, and the tap then lands on whatever Home has in that spot (seen 2026-11-30).
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
 
 # It's in My Studies.
 - tapOn: Journal

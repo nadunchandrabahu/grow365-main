@@ -5,6 +5,10 @@
 begin;
 select plan(61);
 
+-- Start from no reports: the counts below cover every open report, and the local stack may hold
+-- some from Maestro's report flow (task 4.2). Rolled back with everything else at the end.
+delete from public.reports;
+
 select tests.create_grow365_user('rae', 'Rae', 'UTC');
 select tests.create_grow365_user('sid', 'Sid', 'UTC');
 select tests.create_grow365_user('olive', 'Olive', 'UTC');

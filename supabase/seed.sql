@@ -58,3 +58,23 @@ select d::date,
        'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
        'Psalm 1'
   from generate_series(current_date - 10, current_date + 3, interval '1 day') as d;
+
+-- Task 4.2: one open group and one locked group (password 'grow365-test', local only), both
+-- started by Bob (SPEC §11). Carol is in the open one, so it shows 2 members; Alice is in neither,
+-- so Maestro can join both. member_count is kept by its trigger. Posts arrive with 4.3.
+insert into public.groups (id, name, description, owner_id, has_password)
+values
+  ('00000000-0000-4000-8000-00000000f001', 'Morning Psalms',
+   'We read the day’s study before work and share one thing that stood out.',
+   '00000000-0000-4000-8000-000000000b0b', false),
+  ('00000000-0000-4000-8000-00000000f002', 'Romans Reading Circle',
+   'A small group from church reading through the studies together. Ask Bob for the password.',
+   '00000000-0000-4000-8000-000000000b0b', true);
+insert into public.group_secrets (group_id, password_hash)
+values ('00000000-0000-4000-8000-00000000f002',
+        extensions.crypt('grow365-test', extensions.gen_salt('bf', 10)));
+insert into public.group_members (group_id, user_id, role)
+values
+  ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-000000000b0b', 'owner'),
+  ('00000000-0000-4000-8000-00000000f001', '00000000-0000-4000-8000-00000000ca10', 'member'),
+  ('00000000-0000-4000-8000-00000000f002', '00000000-0000-4000-8000-000000000b0b', 'owner');

@@ -1,0 +1,269 @@
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { z } from 'zod';
+
+import { useAuth } from '@/features/auth/components/AuthProvider';
+import { isOfflineError } from '@/lib/errors';
+import type { AppSupabaseClient } from '@/lib/supabase';
+
+/** One query-key factory per feature (CLAUDE.md). */
+export const groupsKeys = {
+  all: ['groups'] as const,
+  mine: (userId: string) => [...groupsKeys.all, 'mine', userId] as const,
+  discover: (userId: string, search: string) =>
+    [...groupsKeys.all, 'discover', userId, search] as const,
+  group: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'group', userId, groupId] as const,
+};
+
+/** R5 limits. The server checks every one of them too (SPEC §6). */
+export const GROUP_LIMITS = {
+  nameMin: 3,
+  nameMax: 50,
+  descriptionMax: 500,
+  passwordMin: 6,
+  // bcrypt reads only 72 bytes, so the server refuses longer passwords.
+  passwordMax: 72,
+  ownedMax: 10,
+  membersMax: 200,
+  reasonMax: 500,
+} as const;
+export const DISCOVER_PAGE_SIZE = 30;
+const GROUP_COLUMNS = 'id, name, description, has_password, member_count';
+
+const groupRow = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  description: z.string(),
+  has_password: z.boolean(),
+  member_count: z.number().int(),
+});
+const membershipRow = z.object({
+  role: z.enum(['owner', 'member']),
+  joined_at: z.string(),
+  group: groupRow,
+});
+
+export type Group = {
+  id: string;
+  name: string;
+  description: string;
+  hasPassword: boolean;
+  memberCount: number;
+};
+export type GroupRole = 'owner' | 'member';
+export type MyGroup = Group & { role: GroupRole; joinedAt: string };
+
+function toGroup(row: z.infer<typeof groupRow>): Group {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    hasPassword: row.has_password,
+    memberCount: row.member_count,
+  };
+}
+
+export function toGroups(rows: unknown): Group[] {
+  return z.array(groupRow).parse(rows).map(toGroup);
+}
+
+export function toMyGroups(rows: unknown): MyGroup[] {
+  return z
+    .array(membershipRow)
+    .parse(rows)
+    .map((row) => ({ ...toGroup(row.group), role: row.role, joinedAt: row.joined_at }));
+}
+
+/** "1 member", "12 members". */
+export function memberCountLabel(count: number): string {
+  return count === 1 ? '1 member' : `${count} members`;
+}
+
+/**
+ * The Discover search as a PostgREST `or` filter on name and description, or null for no search.
+ * Two layers of escaping: LIKE's own wildcards (`%`, `_`, `\`) so they match literally, then
+ * PostgREST's quoting (`"` and `\`) so commas, dots and brackets can't end the filter early.
+ * `*` is PostgREST's wildcard and can't be escaped, so it's dropped from the search.
+ */
+export function discoverFilter(search: string): string | null {
+  const term = search.replace(/\*/g, ' ').trim().replace(/\s+/g, ' ');
+  if (term === '') return null;
+  const like = `*${term.replace(/[\\%_]/g, (c) => `\\${c}`)}*`;
+  const quoted = `"${like.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+  return `name.ilike.${quoted},description.ilike.${quoted}`;
+}
+
+/** Offline won't fix itself in a second, so don't retry it; other failures get one retry. */
+export function shouldRetryGroups(failures: number, error: unknown): boolean {
+  return !isOfflineError(error) && failures < 1;
+}
+
+function useUserId() {
+  const { session } = useAuth();
+  return session?.user.id ?? 'signed-out';
+}
+
+async function fetchMyGroups(client: AppSupabaseClient, userId: string): Promise<MyGroup[]> {
+  // group_members RLS shows the members of the caller's groups; the filter keeps their own rows.
+  const { data, error } = await client
+    .from('group_members')
+    .select(`role, joined_at, group:groups!inner(${GROUP_COLUMNS})`)
+    .eq('user_id', userId)
+    .order('joined_at', { ascending: false });
+  if (error) throw error;
+  return toMyGroups(data);
+}
+
+async function fetchDiscoverPage(
+  client: AppSupabaseClient,
+  search: string,
+  page: number,
+): Promise<Group[]> {
+  let query = client.from('groups').select(GROUP_COLUMNS);
+  const filter = discoverFilter(search);
+  if (filter) query = query.or(filter);
+  const from = page * DISCOVER_PAGE_SIZE;
+  const { data, error } = await query
+    .order('member_count', { ascending: false })
+    .order('name')
+    .order('id')
+    .range(from, from + DISCOVER_PAGE_SIZE - 1);
+  if (error) throw error;
+  return toGroups(data);
+}
+
+async function fetchGroup(client: AppSupabaseClient, groupId: string): Promise<Group | null> {
+  const { data, error } = await client
+    .from('groups')
+    .select(GROUP_COLUMNS)
+    .eq('id', groupId)
+    .maybeSingle();
+  if (error) throw error;
+  return data === null ? null : toGroups([data])[0];
+}
+
+/** The groups the caller belongs to, most recently joined first. */
+export function useMyGroups() {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: groupsKeys.mine(userId),
+    queryFn: () => fetchMyGroups(client, userId),
+    retry: shouldRetryGroups,
+  });
+}
+
+/** Every group (R5), largest first, a page at a time; `search` matches name or description. */
+export function useDiscoverGroups(search: string) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useInfiniteQuery({
+    queryKey: groupsKeys.discover(userId, search.trim()),
+    queryFn: ({ pageParam }) => fetchDiscoverPage(client, search, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length < DISCOVER_PAGE_SIZE ? undefined : pages.length,
+    // Keep the last results on screen while a new search loads, so typing doesn't flash a spinner.
+    placeholderData: keepPreviousData,
+    retry: shouldRetryGroups,
+  });
+}
+
+/** One group; `null` when it doesn't exist (any signed-in user can read groups). */
+export function useGroup(groupId: string) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: groupsKeys.group(userId, groupId),
+    queryFn: () => fetchGroup(client, groupId),
+    retry: shouldRetryGroups,
+  });
+}
+
+function invalidateGroups(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: groupsKeys.all });
+}
+
+export type CreateGroupInput = { name: string; description: string; password: string | null };
+
+/** create_group (SPEC §6). Resolves with the new group's id; the caller becomes its owner. */
+export function useCreateGroup() {
+  const { client } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ name, description, password }: CreateGroupInput): Promise<string> => {
+      const { data, error } = await client.rpc('create_group', {
+        p_name: name,
+        p_description: description,
+        p_password: password ?? undefined,
+      });
+      if (error) throw error;
+      return z.string().uuid().parse(data);
+    },
+    onSuccess: () => invalidateGroups(queryClient),
+  });
+}
+
+const joinResult = z.enum(['JOINED', 'WRONG_PASSWORD', 'RATE_LIMITED']);
+export type JoinResult = z.infer<typeof joinResult>;
+
+/**
+ * join_group (SPEC §6). A wrong password and the rate limit are results, not errors (the server
+ * keeps the failed attempt). Already a member counts as joined.
+ */
+export function useJoinGroup() {
+  const { client } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      groupId,
+      password,
+    }: {
+      groupId: string;
+      password: string | null;
+    }): Promise<JoinResult> => {
+      const { data, error } = await client.rpc('join_group', {
+        p_group_id: groupId,
+        p_password: password ?? undefined,
+      });
+      if (error) {
+        if (error.message === 'ALREADY_MEMBER') return 'JOINED';
+        throw error;
+      }
+      return joinResult.parse(data);
+    },
+    onSuccess: (result) => (result === 'JOINED' ? invalidateGroups(queryClient) : undefined),
+  });
+}
+
+export type ReportTarget = 'group' | 'post' | 'user';
+
+/** report_content (SPEC §6). Reporting the same thing again while it's open is fine. */
+export function useReport() {
+  const { client } = useAuth();
+  return useMutation({
+    mutationFn: async ({
+      targetType,
+      targetId,
+      reason,
+    }: {
+      targetType: ReportTarget;
+      targetId: string;
+      reason: string;
+    }) => {
+      const { error } = await client.rpc('report_content', {
+        p_target_type: targetType,
+        p_target_id: targetId,
+        p_reason: reason,
+      });
+      if (error) throw error;
+    },
+  });
+}

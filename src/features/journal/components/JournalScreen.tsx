@@ -12,11 +12,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
+import { Notice } from '@/components/Notice';
+import { Segments, type Segment } from '@/components/Segments';
 import { useJournalEntries, type JournalEntry } from '@/features/journal/api/journal';
 import { MyStudiesList } from '@/features/library/components/MyStudiesList';
 import { deviceTimeZone, entryDay, type EntryDay } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { fontFamilies, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 
 type Row = { entry: JournalEntry; day: EntryDay; index: number };
 type Section = { key: string; title: string; data: Row[] };
@@ -84,7 +86,7 @@ export function JournalScreen() {
           <Button testID="journal-new" label="New entry" onPress={newEntry} />
         ) : null}
       </View>
-      <Segments value={segment} onChange={setSegment} />
+      <Segments segments={SEGMENTS} value={segment} onChange={setSegment} />
 
       {segment === 'library' ? (
         <MyStudiesList />
@@ -101,6 +103,7 @@ export function JournalScreen() {
           ListHeaderComponent={
             journal.isError ? (
               <Notice
+                style={{ marginTop: spacing.md }}
                 text={
                   offline
                     ? 'You’re offline. Showing the entries loaded earlier.'
@@ -183,75 +186,10 @@ export function JournalScreen() {
   );
 }
 
-const SEGMENTS: { value: JournalSegment; label: string; testID: string }[] = [
+const SEGMENTS: Segment<JournalSegment>[] = [
   { value: 'entries', label: 'Entries', testID: 'journal-segment-entries' },
   { value: 'library', label: 'My Studies', testID: 'journal-segment-library' },
 ];
-
-/**
- * Entries | My Studies. Peers, so switching is instant (no slide); the selected one is marked by
- * weight, colour and an underline, not colour alone.
- */
-function Segments({
-  value,
-  onChange,
-}: {
-  value: JournalSegment;
-  onChange: (value: JournalSegment) => void;
-}) {
-  const { colors, spacing, typography, minTouchTarget } = useTheme();
-  return (
-    <View
-      accessibilityRole="tablist"
-      style={[
-        styles.segments,
-        {
-          marginHorizontal: spacing.xl,
-          marginTop: spacing.md,
-          gap: spacing.xl,
-          borderColor: colors.border,
-        },
-      ]}
-    >
-      {SEGMENTS.map((segment) => {
-        const selected = segment.value === value;
-        return (
-          <Pressable
-            key={segment.value}
-            testID={segment.testID}
-            accessibilityRole="tab"
-            accessibilityLabel={segment.label}
-            accessibilityState={{ selected }}
-            onPress={() => onChange(segment.value)}
-            style={({ pressed }) => [
-              styles.segment,
-              { minHeight: minTouchTarget, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Text
-              style={[
-                // Same size either way, so the two sit on one baseline; weight marks the choice.
-                typography.body,
-                {
-                  fontFamily: selected ? fontFamilies.medium : fontFamilies.regular,
-                  color: selected ? colors.link : colors.textMuted,
-                },
-              ]}
-            >
-              {segment.label}
-            </Text>
-            <View
-              style={[
-                styles.segmentMark,
-                { backgroundColor: selected ? colors.primary : 'transparent' },
-              ]}
-            />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 function EntryRow({ row, onPress }: { row: Row; onPress: () => void }) {
   const { colors, spacing, typography } = useTheme();
@@ -309,27 +247,6 @@ function EmptyJournal({ onWrite }: { onWrite: () => void }) {
   );
 }
 
-function Notice({ text }: { text: string }) {
-  const { colors, spacing, radii, typography } = useTheme();
-  return (
-    <View
-      accessible
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-      style={{
-        marginTop: spacing.md,
-        padding: spacing.md,
-        borderRadius: radii.md,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-        borderWidth: StyleSheet.hairlineWidth,
-      }}
-    >
-      <Text style={[typography.caption, { color: colors.text }]}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
@@ -343,7 +260,4 @@ const styles = StyleSheet.create({
   // The notebook's margin line.
   rule: { width: 2, borderRadius: 1 },
   emptyRule: { width: 40, height: 3, borderRadius: 2 },
-  segments: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  segment: { justifyContent: 'flex-end' },
-  segmentMark: { height: 2, borderRadius: 1, marginTop: 10 },
 });

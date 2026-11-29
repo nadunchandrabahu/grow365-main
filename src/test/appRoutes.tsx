@@ -1,10 +1,15 @@
 import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/(tabs)/index';
+import ReportRoute from '@/app/(app)/report';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
 import ProfileRoute from '@/app/(app)/(tabs)/profile';
 import TabsLayout from '@/app/(app)/(tabs)/_layout';
+import GroupsRoute from '@/app/(app)/(tabs)/groups';
 import JournalRoute from '@/app/(app)/(tabs)/journal';
+import GroupRoute from '@/app/(app)/groups/[id]';
+import JoinGroupRoute from '@/app/(app)/groups/join/[id]';
+import NewGroupRoute from '@/app/(app)/groups/new';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
 import AuthLayout from '@/app/(auth)/_layout';
@@ -24,6 +29,11 @@ export const APP_ROUTES = {
   '(app)/(tabs)/index': HomeScreen,
   '(app)/(tabs)/journal': JournalRoute,
   '(app)/journal/[id]': JournalEntryRoute,
+  '(app)/(tabs)/groups': GroupsRoute,
+  '(app)/groups/new': NewGroupRoute,
+  '(app)/groups/[id]': GroupRoute,
+  '(app)/groups/join/[id]': JoinGroupRoute,
+  '(app)/report': ReportRoute,
   '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/change-password': ChangePasswordRoute,

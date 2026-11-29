@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { useContext, type ReactNode } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme';
@@ -18,15 +19,23 @@ type Props = {
  */
 export function AuthScreenLayout({ testID, title, subtitle, children }: Props) {
   const { colors, spacing, typography } = useTheme();
+  // The native header sits above this view, so the keyboard's overlap is measured from below it
+  // (Expo's keyboard guide). 0 where there's no header.
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   return (
     <SafeAreaView
       testID={testID}
       edges={['bottom', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
+      {/* Both platforms: Android draws edge to edge (SDK 58), so the window no longer shrinks
+          for the keyboard and fields low on a long form (New group's passwords, task 4.2) would
+          sit under it. Padding shrinks the scroll view instead, which keeps the focused field in
+          view. */}
       <KeyboardAvoidingView
         style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}
       >
         <ScrollView
           contentContainerStyle={[styles.content, { padding: spacing.xl, gap: spacing.lg }]}

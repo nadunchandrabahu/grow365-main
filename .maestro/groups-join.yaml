@@ -1,0 +1,172 @@
+# Task 4.2: find and join groups. A brand-new account → My groups is empty → Find a group opens
+# Discover (the seed's open and locked groups, SPEC §11) → join the open group in one tap →
+# report it → join the locked group: a wrong password is refused in the sheet, then the right one
+# (grow365-test, local only) joins → both are in My groups.
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups join
+tags:
+  - groups
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-find
+    timeout: 15000
+- tapOn:
+    id: groups-find
+- extendedWaitUntil:
+    visible:
+      id: groups-discover-list
+    timeout: 15000
+    label: Discover lists the groups
+- assertVisible: Morning Psalms
+- assertVisible: Romans Reading Circle
+- takeScreenshot: screens/groups-discover-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-discover-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# The open group: one tap.
+- tapOn:
+    id: groups-search
+- inputText: morning psalms
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: groups-discover-0
+      text: '.*Morning Psalms.*'
+    timeout: 15000
+- tapOn:
+    id: groups-discover-0
+- extendedWaitUntil:
+    visible:
+      id: group-join
+    timeout: 15000
+    label: The open group offers Join
+- assertVisible: Open to everyone
+- takeScreenshot: screens/group-preview-light
+- tapOn:
+    id: group-join
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: Joined the open group
+- assertVisible: You’re in this group
+- assertVisible: '[0-9]+ members'
+- takeScreenshot: screens/group-joined-light
+
+# Report the group (R6): a reason, sent to the moderators.
+- tapOn:
+    id: group-report
+- extendedWaitUntil:
+    visible:
+      id: report-sheet
+    timeout: 10000
+- tapOn:
+    id: report-reason
+- inputText: Testing the report sheet from Maestro.
+- hideKeyboard
+- takeScreenshot: screens/report-sheet-light
+- tapOn:
+    id: report-submit
+- extendedWaitUntil:
+    visible: Report sent
+    timeout: 15000
+- takeScreenshot: screens/report-sent-light
+- tapOn:
+    id: report-done
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 10000
+- back
+
+# The locked group: the password sheet.
+- extendedWaitUntil:
+    visible:
+      id: groups-search
+    timeout: 10000
+- tapOn:
+    id: groups-search
+- eraseText
+- inputText: romans reading
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: groups-discover-0
+      text: '.*Romans Reading Circle.*'
+    timeout: 15000
+- tapOn:
+    id: groups-discover-0
+- extendedWaitUntil:
+    visible:
+      id: group-join-password
+    timeout: 15000
+    label: The locked group asks for a password
+- assertVisible: Asks for a password to join
+- takeScreenshot: screens/group-locked-light
+- tapOn:
+    id: group-join-password
+- extendedWaitUntil:
+    visible:
+      id: join-sheet
+    timeout: 10000
+- tapOn:
+    id: join-password
+- inputText: not-the-password
+- hideKeyboard
+- tapOn:
+    id: join-submit
+- extendedWaitUntil:
+    visible: That password isn’t right. Check it with the person who started the group.
+    timeout: 15000
+    label: A wrong password is refused
+- takeScreenshot: screens/join-wrong-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/join-wrong-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: join-password
+- eraseText
+- inputText: grow365-test
+- hideKeyboard
+- tapOn:
+    id: join-submit
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: The right password joins, and the sheet closes
+- assertNotVisible:
+    id: join-sheet
+- assertVisible: '[0-9]+ members'
+- takeScreenshot: screens/group-locked-joined-light
+- back
+
+# Both are in My groups.
+- tapOn:
+    id: groups-segment-mine
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-1
+    timeout: 15000
+- assertVisible: Morning Psalms
+- assertVisible: Romans Reading Circle
+- takeScreenshot: screens/groups-mine-joined-light

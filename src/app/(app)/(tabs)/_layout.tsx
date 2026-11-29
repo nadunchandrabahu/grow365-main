@@ -3,8 +3,7 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { fontFamilies, useTheme } from '@/theme';
 
 /**
- * The signed-in tabs (SPEC §2): Home, Journal, Profile. Groups joins in Phase 4 (4.2); no tab
- * shows before it does something. The platform's own tab bar (decided with the human,
+ * The signed-in tabs (SPEC §2): Home, Journal, Groups (task 4.2), Profile. The platform's own tab bar (decided with the human,
  * 2026-11-29): Material 3 on Android, the system bar on iOS (Liquid Glass on iOS 26, which
  * draws its own background). Brand colours and Lexend where the platform allows them.
  */
@@ -17,6 +16,8 @@ export default function TabsLayout() {
       tintColor={colors.link}
       iconColor={{ default: colors.textMuted, selected: colors.link }}
       indicatorColor={colors.surface}
+      // Four tabs: Material would otherwise label only the selected one (Android).
+      labelVisibilityMode="labeled"
       labelStyle={{
         default: { fontFamily: fontFamilies.regular, color: colors.textMuted },
         selected: { fontFamily: fontFamilies.medium, color: colors.link },
@@ -29,6 +30,13 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="journal" contentStyle={contentStyle}>
         <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="groups" contentStyle={contentStyle}>
+        <NativeTabs.Trigger.Label>Groups</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'person.3', selected: 'person.3.fill' }}
+          md="groups"
+        />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile" contentStyle={contentStyle}>
         <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
