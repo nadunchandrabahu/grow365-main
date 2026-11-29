@@ -18,6 +18,27 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Phase 2 complete (Android) · DONE
+Human, after the gate checklist (steps 1–8 on the Pixel against cloud dev) and the content-team trial: "everything is ok".
+- Verifier: **PASS** on the second run (HEAD 2035d9d). The first run's FAIL, a false screenshot claim, was corrected and fixed (entry below).
+- Checks:
+  - `npm run verify`: Jest 40 suites / 567; pgTAP 13 files / 247; Deno 62; 0 failed.
+  - `npm run doctor`: 20/20; dependencies up to date (Expo 58.1.0).
+  - Full `npm run e2e`: 13/13. After the flow fixes, `streak,reader,smoke` 5/5 and Reader 1/1.
+- Device sign-off: Android (Pixel) confirmed. iOS is **BLOCKED: Apple Developer account** (expected around 2026-12-05) for 0.3, 0.7, 1.3, 2.4, 2.5 and 2.6. Android-only gate sign-off was approved by the human until then; changes stay iOS-compatible.
+Carried forward:
+- SPEC §12 questions marked "(Phase 2)" are still open with defaults in place; the ministry should confirm them:
+  - Q1: the R4 streak definition, including catching up on yesterday's study;
+  - Q2: tomorrow unlocking at local midnight;
+  - Q9: whether the reader may hide parts of Adobe's page (not done; nothing is hidden).
+- For Phase 3: no §12 question blocks it. Q8 (studies edited after publishing) and Q10 (English only) stay general.
+- Still deferred:
+  - 1.6 legal pages before publishing;
+  - Google pipeline and Expo account migration to the ministry (D14, 6.5);
+  - the Pixel delete-account check on cloud;
+  - the streak not refreshing at local midnight (pull to refresh works).
+Next: Phase 3 starts with **3.1 Tables and rules** `[plan-first]`.
+
 ### 2026-11-29 · Phase 2 gate · AWAITING DEVICE SIGN-OFF + CONTENT-TEAM TRIAL
 Verifier (second run, HEAD 2035d9d): **PASS**.
 - Re-ran `npm run verify`: Jest 40/567, pgTAP 13/247, Deno 62, lint and typecheck clean. Doctor 20/20.

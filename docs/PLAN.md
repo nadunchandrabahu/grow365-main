@@ -158,7 +158,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: pgTAP running every row of SPEC §10.3; RNTL test for the chip states.
   - Status (2026-11-29): Android `DONE`. Proof: 247 pgTAP (`streak.test.sql` runs every §10.3 row plus timezone, DST and edge cases), 552 unit tests, 18/18 app and 9/9 SQL mutants, and the Streak, Home, Reader and smoke flows. Deployed to cloud dev, and the human's 5-step Pixel check passed. `expo-haptics` added with the human's approval. iOS `BLOCKED: Apple Developer account`.
 
-**Phase 2 gate:** `/phase-gate`, plus a content-team trial: someone at the ministry adds a study through the Form and sees it appear in the app.
+**Phase 2 gate:** `/phase-gate`, plus a content-team trial: someone at the ministry adds a study through the Form and sees it appear in the app. **Passed 2026-11-29 (Android):** verifier PASS, full checks green, the human confirmed the device checklist and the trial. iOS waits for the Apple account.
 
 ---
 
