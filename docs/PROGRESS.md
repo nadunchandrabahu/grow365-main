@@ -18,7 +18,8 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-11-30 · Task 4.3 Group home and discussion · AWAITING DEVICE CHECK (two accounts on two phones, cloud dev)
+### 2026-11-30 · Task 4.3 Group home and discussion · DONE (Android; iOS blocked on the Apple account)
+Device check (human, 2026-11-30, two accounts on two phones, cloud dev): "I did the 4.3 checks, it works well." Recorded as steps 1–10 confirmed.
 Not plan-first. No migration and nothing pushed: everything uses the 4.1 RPCs, RLS and Realtime publication already on cloud dev. SPEC §2 has a "Built in 4.3" paragraph.
 Changed:
 - **Group home** (`GroupHome.tsx`; what a member sees at `groups/[id]`, which replaces 4.2's "You're in this group" note):
@@ -66,16 +67,16 @@ Proof:
   Brand colours; orange only as `textAccent` ("Today's study", "Question"); dark contrast fine; Edit only on the viewer's own recent posts; the reply rule and indentation are clear.
   - Change made after checking: the owner's "Delete group" sat beside "Ask for a password" on one row, so the settings are now one per line (rechecked in the final run's `group-info-owner-dark`).
 Device check (two accounts on two phones, cloud dev, `npm run start:cloud`; cloud dev has no posts yet; iPhone is still blocked, so use the Pixel plus a second Android phone or the emulator against cloud):
-1. Phone A (your account): open "Pixel test" (from 4.2) → the group home shows today's study and "0 of 1 member read today" (or 1 of 1 if you've read it). Tapping the card opens the study.   [ ] Android
-2. Phone B: sign up with a second address → Groups → Discover → "Pixel test" → Join with password → a wrong one, then the right one → the group home opens.   [ ] Android
-3. Phone A: write a message linked to today's study. Phone B sees it **without refreshing** within a few seconds.   [ ] Android
-4. Phone B: reply to it. Phone A sees the reply under the message. Phone B: ask a question → Phone A sees the "Question" label.   [ ] Android
-5. Phone A: Edit your message within 15 minutes → "Edited" on both phones (pull down on B if needed). After 15 minutes, Edit is gone.   [ ] Android
-6. Phone B: More on A's message → Report post → "Report sent". Then More → Block {A} → A's posts vanish on B. Group info → tap A → Unblock → they come back.   [ ] Android
-7. Phone A (owner): More on B's question → Delete post → gone on A, and gone on B after pull to refresh or reopening the group (deletes don't arrive live; by design, see risks).   [ ] Android
-8. Phone A: Group info → Edit name and description, then Change or remove password, then tap B → Make owner → A can now Leave group. (Or Remove from group instead.)   [ ] Android
-9. Phone B (now the owner): Delete group → back on Groups, and it's gone from Discover on both phones.   [ ] Android
-10. Feel: posts slide into place smoothly when one arrives or is deleted, the sheets slide up, and with Reduce Motion on (Remove animations) nothing slides.   [ ] Android
+1. Phone A (your account): open "Pixel test" (from 4.2) → the group home shows today's study and "0 of 1 member read today" (or 1 of 1 if you've read it). Tapping the card opens the study.   [x] Android
+2. Phone B: sign up with a second address → Groups → Discover → "Pixel test" → Join with password → a wrong one, then the right one → the group home opens.   [x] Android
+3. Phone A: write a message linked to today's study. Phone B sees it **without refreshing** within a few seconds.   [x] Android
+4. Phone B: reply to it. Phone A sees the reply under the message. Phone B: ask a question → Phone A sees the "Question" label.   [x] Android
+5. Phone A: Edit your message within 15 minutes → "Edited" on both phones (pull down on B if needed). After 15 minutes, Edit is gone.   [x] Android
+6. Phone B: More on A's message → Report post → "Report sent". Then More → Block {A} → A's posts vanish on B. Group info → tap A → Unblock → they come back.   [x] Android
+7. Phone A (owner): More on B's question → Delete post → gone on A, and gone on B after pull to refresh or reopening the group (deletes don't arrive live; by design, see risks).   [x] Android
+8. Phone A: Group info → Edit name and description, then Change or remove password, then tap B → Make owner → A can now Leave group. (Or Remove from group instead.)   [x] Android
+9. Phone B (now the owner): Delete group → back on Groups, and it's gone from Discover on both phones.   [x] Android
+10. Feel: posts slide into place smoothly when one arrives or is deleted, the sheets slide up, and with Reduce Motion on (Remove animations) nothing slides.   [x] Android
 Not verified / risks:
 - iPhone: `BLOCKED: Apple Developer account`.
 - **Deletes and hides by others** reach an open feed only on its next refetch (focus, pull to refresh, or any new post), because Realtime checks RLS against the new row. A Broadcast-from-database design could push them; I've noted it as a follow-up rather than adding a migration.
@@ -85,7 +86,7 @@ Not verified / risks:
 - Typed posts aren't kept as drafts (unlike journal entries); a failed send keeps the text on screen.
 - The Leave and Delete navigation fix has no failing unit test (timing that Jest doesn't reproduce); Maestro covers it.
 - Carried over: the header behind an open sheet keeps its old colour after a theme change (seen again in `join-wrong-dark`).
-Next: the human's two-phone check (above). Then tick 4.3; next task 4.4 Moderation operations when asked.
+Next: 4.4 Moderation operations (started 2026-11-30 at the human's request).
 
 ### 2026-11-30 · Task 4.2 Discover, join and create · DONE (Android; iOS blocked on the Apple account)
 Device check (human, 2026-11-30, Pixel on cloud dev): "everything works, tick 4.2". Steps 1–5 and 7 below are confirmed by that; the human didn't say whether optional step 6 (a second account) was done, so the join and report path on a phone is covered again by the two-phone check in 4.3.

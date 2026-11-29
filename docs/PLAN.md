@@ -198,11 +198,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: RNTL tests; Maestro flows for create, join an open group, join a locked group with wrong then right password.
   - Status (2026-11-30): Android `DONE` (the human's Pixel check on cloud dev: "everything works"). iOS `BLOCKED: Apple Developer account`. Built: a Groups tab (Home, Journal, Groups, Profile, every label shown), My groups and Discover with a server-side search, a group screen with Join, a native password sheet and Report group, and New group with an optional confirmed password. No migration: reads go through the 4.1 RLS and writes through the 4.1 RPCs; the local seed gained the open and locked groups from SPEC §11. Also fixed the shared form frame so the keyboard no longer covers lower fields on Android (edge to edge). Proof: Jest 703 (groups 52), pgTAP 673, Deno 62, Maestro groups 2/2 and the full suite (15/17, then the 3 flows fixed for ordering and timing 3/3), 11/12 app mutants (the 12th can't happen through the UI).
 
-- [ ] **4.3 Group home and discussion**
+- [x] **4.3 Group home and discussion**
   - Acceptance: today's study card, "N of M members read today" (R5), discussion feed with live updates, composer (message or question, optional link to an accessible study), one level of replies, edit within 15 minutes, delete, Report and Block on every post and profile, owner tools (edit, password, remove member, delete group), leave group.
   - Proof: RNTL tests; Maestro flow with two seeded users (`alice`, `bob`) posting and seeing each other's messages; screenshots.
   - Human: device check with two accounts on two phones.
-  - Status (2026-11-30): `AWAITING DEVICE CHECK` (two accounts on two phones, cloud dev). Jest, pgTAP, Deno and the groups Maestro flows pass (PROGRESS). iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-11-30): Android `DONE` (the human's two-phone check on cloud dev: "it works well"). iOS: `BLOCKED: Apple Developer account`.
 
 - [ ] **4.4 Moderation operations** `[human]`
   - Acceptance: new reports notify moderators (`profiles.is_moderator`) by email or push; moderators can hide posts and resolve reports from a simple in-app screen; the target response time (24 hours) and the moderator list are written in SPEC.
