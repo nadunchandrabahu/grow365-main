@@ -153,3 +153,21 @@ export function studyErrorMessage(error: unknown): string {
   }
   return STUDY_FAILED;
 }
+
+export const JOURNAL_OFFLINE =
+  'You’re offline. Your writing is kept on this phone. Save again when you’re connected.';
+const JOURNAL_STUDY_NOT_ACCESSIBLE =
+  'That study can’t be linked now. Choose another study or remove the link.';
+const JOURNAL_INVALID = 'Write something first. An entry can be up to 10,000 characters.';
+const JOURNAL_NOT_FOUND = 'This entry no longer exists.';
+const JOURNAL_FAILED = 'We couldn’t save your entry. Try again.';
+
+/** create_journal_entry / update_journal_entry / delete failures (task 3.2, SPEC §6). */
+export function journalErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return JOURNAL_OFFLINE;
+  const message = typeof error === 'object' && error !== null ? field(error, 'message') : undefined;
+  if (message === 'STUDY_NOT_ACCESSIBLE') return JOURNAL_STUDY_NOT_ACCESSIBLE;
+  if (message === 'INVALID_INPUT') return JOURNAL_INVALID;
+  if (message === 'NOT_FOUND') return JOURNAL_NOT_FOUND;
+  return JOURNAL_FAILED;
+}

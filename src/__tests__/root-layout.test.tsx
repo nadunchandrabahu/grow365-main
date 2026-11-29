@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import HomeScreen from '@/app/(app)/index';
+import HomeScreen from '@/app/(app)/(tabs)/index';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { useEffect } from 'react';
 

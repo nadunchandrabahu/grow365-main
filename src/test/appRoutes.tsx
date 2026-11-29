@@ -1,8 +1,11 @@
 import AppLayout from '@/app/(app)/_layout';
-import HomeScreen from '@/app/(app)/index';
+import HomeScreen from '@/app/(app)/(tabs)/index';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
-import ProfileRoute from '@/app/(app)/profile/index';
+import ProfileRoute from '@/app/(app)/(tabs)/profile';
+import TabsLayout from '@/app/(app)/(tabs)/_layout';
+import JournalRoute from '@/app/(app)/(tabs)/journal';
+import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
 import AuthLayout from '@/app/(auth)/_layout';
 import ForgotPasswordRoute from '@/app/(auth)/forgot-password';
@@ -17,9 +20,12 @@ import RootLayout from '@/app/_layout';
 export const APP_ROUTES = {
   _layout: RootLayout,
   '(app)/_layout': AppLayout,
-  '(app)/index': HomeScreen,
+  '(app)/(tabs)/_layout': TabsLayout,
+  '(app)/(tabs)/index': HomeScreen,
+  '(app)/(tabs)/journal': JournalRoute,
+  '(app)/journal/[id]': JournalEntryRoute,
   '(app)/spike-reader': () => null,
-  '(app)/profile/index': ProfileRoute,
+  '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
   '(app)/study/[id]': StudyRoute,

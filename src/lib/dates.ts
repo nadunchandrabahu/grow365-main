@@ -78,3 +78,34 @@ export function greetingFor(instant: Date, timeZone: string | undefined): string
   const { hour } = partsIn(instant, timeZone);
   return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
+
+/** The parts of a journal entry's date the list shows, in the phone's zone (task 3.2). */
+export type EntryDay = {
+  /** 'YYYY-MM-DD' in the zone. */
+  date: string;
+  /** '2026-11': groups entries by month. */
+  monthKey: string;
+  /** 'November 2026'. */
+  monthLabel: string;
+  /** '29'. */
+  dayOfMonth: string;
+  /** 'Sun'. */
+  weekdayShort: string;
+  /** 'Sunday 29 November', as on Home. */
+  full: string;
+};
+
+export function entryDay(instant: Date, timeZone: string | undefined, locale?: string): EntryDay {
+  const date = localDate(instant, timeZone);
+  const noon = new Date(`${date}T12:00:00Z`);
+  const fmt = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(noon);
+  return {
+    date,
+    monthKey: date.slice(0, 7),
+    monthLabel: `${fmt({ month: 'long' })} ${date.slice(0, 4)}`,
+    dayOfMonth: String(Number(date.slice(8, 10))),
+    weekdayShort: fmt({ weekday: 'short' }),
+    full: formatStudyDate(date, locale),
+  };
+}

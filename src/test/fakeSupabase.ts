@@ -101,6 +101,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
   const rpcResults: Record<string, { data: unknown; error: unknown }> = {
     health: { data: 'ok', error: null },
     home_studies: { data: [], error: null },
+    // Every tab mounts at once (native tabs, task 3.2), so the Journal tab always asks.
+    list_journal_entries: { data: [], error: null },
   };
   const rpc = jest.fn(
     async (name: string, _args?: Record<string, unknown>) =>
@@ -127,12 +129,21 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     })),
   };
 
+  // Table deletes (owner-only RLS on the server): `from(table).delete().eq(column, value)`.
+  const deletes = jest.fn(async (_table: string, _column: string, _value: unknown) => ({
+    error: null as unknown,
+  }));
+  const from = (table: string) => ({
+    delete: () => ({ eq: (column: string, value: unknown) => deletes(table, column, value) }),
+  });
+
   return {
-    client: { auth, rpc, functions, storage } as unknown as AppSupabaseClient,
+    client: { auth, rpc, functions, storage, from } as unknown as AppSupabaseClient,
     auth,
     rpc,
     rpcResults,
     functions,
+    deletes,
     emit,
     listenerCount: () => listeners.size,
   };

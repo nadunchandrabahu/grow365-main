@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -44,7 +44,8 @@ function useHomePreview(studyId: string): Preview | null {
  * study opens (get_study, R1/R2). The page loads in the hardened WebView in the server's reader
  * mode; only the study itself may load there, every other link leaves the app. The cover stays
  * up until the page paints, then fades away. Reading time is reported per R3.
- * Bookmark and journal buttons join the header with tasks 3.2 and 3.3.
+ * The header's Journal button (task 3.2) opens a new entry linked to this study once the server
+ * has opened it; the bookmark toggle joins with 3.3.
  */
 export function StudyReaderScreen() {
   const { colors, typography } = useTheme();
@@ -64,6 +65,7 @@ export function StudyReaderScreen() {
         options={{
           headerTitle: title,
           headerTitleStyle: { fontFamily: typography.heading.fontFamily, color: colors.heading },
+          headerRight: study.data ? () => <JournalButton studyId={studyId} /> : undefined,
         }}
       />
       {study.data ? (
@@ -74,6 +76,30 @@ export function StudyReaderScreen() {
         <CoverSkeleton coverUrl={preview?.coverUrl ?? null} />
       )}
     </SafeAreaView>
+  );
+}
+
+/** Opens a new journal entry about this study (task 3.2). */
+function JournalButton({ studyId }: { studyId: string }) {
+  const { colors, typography, minTouchTarget } = useTheme();
+  const router = useRouter();
+  return (
+    <Pressable
+      testID="reader-journal"
+      accessibilityRole="button"
+      accessibilityLabel="Write a journal entry about this study"
+      hitSlop={8}
+      onPress={() => router.push({ pathname: '/journal/[id]', params: { id: 'new', studyId } })}
+      style={({ pressed }) => ({
+        minWidth: minTouchTarget,
+        minHeight: minTouchTarget,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text style={[typography.label, { color: colors.link }]}>Journal</Text>
+    </Pressable>
   );
 }
 

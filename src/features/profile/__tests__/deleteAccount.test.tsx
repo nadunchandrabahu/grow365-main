@@ -2,6 +2,7 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { router } from 'expo-router';
 
+import { draftStorageKey } from '@/features/journal/lib/drafts';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
@@ -13,6 +14,15 @@ jest.mock('@/lib/env', () => ({
   ...jest.requireActual('@/lib/env'),
   getEnv: jest.fn(),
   requireEnv: jest.fn(),
+}));
+// The phone's encrypted storage (native boundary) for journal drafts.
+const mockDrafts = new Map<string, string>();
+jest.mock('@/features/journal/lib/deviceDrafts', () => ({
+  deviceDraftStorage: () => ({
+    getItem: async (key: string) => mockDrafts.get(key) ?? null,
+    setItem: async (key: string, value: string) => void mockDrafts.set(key, value),
+    removeItem: async (key: string) => void mockDrafts.delete(key),
+  }),
 }));
 jest.mock('@/lib/supabase', () => ({
   ...jest.requireActual('@/lib/supabase'),
@@ -103,6 +113,18 @@ describe('delete account', () => {
     expect(fake.functions.invoke.mock.invocationCallOrder[0]).toBeLessThan(
       fake.auth.signOut.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it('also removes unsaved journal writing kept on this phone (R10, task 3.2)', async () => {
+    const key = draftStorageKey(fakeSession().user.id);
+    mockDrafts.set(key, JSON.stringify({ new: { body: 'private', studyId: null, savedAt: 't' } }));
+    mockDrafts.set(draftStorageKey('someone-else'), '{}');
+    await openDeleteScreen();
+    await typeConfirmation('DELETE');
+    await fireEvent.press(deleteButton());
+    expect(await screen.findByText(DELETED_NOTICE)).toBeOnTheScreen();
+    expect(mockDrafts.has(key)).toBe(false);
+    expect(mockDrafts.has(draftStorageKey('someone-else'))).toBe(true);
   });
 
   it('shows the notice only once', async () => {

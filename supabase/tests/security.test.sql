@@ -101,7 +101,7 @@ select results_eq(
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       order by 1 $$,
-  $$ values ('add_bookmark'::text), ('create_journal_entry'), ('get_my_streak'), ('get_study'), ('home_studies'), ('record_study_view'), ('update_journal_entry') $$,
+  $$ values ('add_bookmark'::text), ('create_journal_entry'), ('get_my_streak'), ('get_study'), ('home_studies'), ('list_journal_entries'), ('record_study_view'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
 select is_empty(

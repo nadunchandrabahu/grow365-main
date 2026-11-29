@@ -1,4 +1,4 @@
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -171,7 +171,10 @@ describe('home', () => {
     ).toBeOnTheScreen();
 
     fake.rpcResults.home_studies = { data: THREE, error: null };
-    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    // Every tab is mounted (native tabs), so look inside Home: the Journal tab has its own retry.
+    await fireEvent.press(
+      within(screen.getByTestId('home-screen')).getByRole('button', { name: 'Try again' }),
+    );
     expect(await screen.findByText('Walking in the Light')).toBeOnTheScreen();
   });
 

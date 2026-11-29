@@ -158,6 +158,28 @@ describe('StudyReaderScreen', () => {
     );
   });
 
+  it('has a Journal button that starts an entry linked to this study (task 3.2)', async () => {
+    await openReader();
+    const button = await screen.findByRole('button', {
+      name: 'Write a journal entry about this study',
+    });
+    await fireEvent.press(button);
+    expect(await screen.findByTestId('journal-editor-screen')).toBeOnTheScreen();
+    expect(screen).toHavePathnameWithParams(`/journal/new?studyId=${STUDY_ID}`);
+  });
+
+  it('offers no Journal button for a study that didn’t open', async () => {
+    fake.rpcResults.get_study = {
+      data: null,
+      error: { code: 'P0001', message: 'STUDY_NOT_ACCESSIBLE' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
+    expect(await screen.findByText(/This study isn’t available/)).toBeOnTheScreen();
+    expect(
+      screen.queryByRole('button', { name: 'Write a journal entry about this study' }),
+    ).toBeNull();
+  });
+
   it('explains a study the person can’t open, with a way back', async () => {
     fake.rpcResults.get_study = {
       data: null,

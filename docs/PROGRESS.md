@@ -18,6 +18,75 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 3.2 Journal · AWAITING DEVICE CHECK (Pixel)
+Decided with the human: native tabs ("Native tabs (Recommended)"): the platform's own tab bar.
+Changed:
+- **Navigation:**
+  - `src/app/(app)/(tabs)/_layout.tsx`: `NativeTabs` (`expo-router/native-tabs`, SDK 58) with Home, Journal and Profile.
+  - Brand colours (link, muted and surface tokens) and Lexend labels. Icons: SF Symbols on iOS, Material Symbols on Android.
+  - Groups joins in 4.2; no empty tab before then.
+  - Home and Profile moved into `(tabs)/`. Profile now takes the top safe area itself.
+  - `(app)/_layout.tsx`: the reader, the journal editor and Profile's sub-screens push over the tabs.
+  - Home's avatar still opens Profile, now as the tab.
+- **Migration `20261129135550_journal_list.sql`:** `list_journal_entries(p_entry_id, p_before_created_at, p_before_id, p_limit)`.
+  - The caller's own entries, newest first, with the linked study's title and date (users can't read `studies`).
+  - Keyset paging on (`created_at`, `id`), so entries at the same instant aren't skipped. The limit is clamped to 1–100.
+  - Allowlisted; `security.test.sql` updated. SPEC §6 and §4 updated. Types regenerated.
+- **`src/features/journal/`:**
+  - `api/journal.ts`: query keys, zod-checked rows, infinite list (30 a page), one entry (seeded from the list cache), save (create or update RPC), delete (owner-only RLS delete).
+  - `lib/drafts.ts` and `lib/deviceDrafts.ts`: drafts kept encrypted on the phone, with the same AES-GCM and SecureStore scheme as the session.
+    - One record per account with a slot per entry. A new entry from the reader gets its own slot (`new-<studyId>`).
+    - Writes run in order; a damaged record counts as no drafts.
+  - `JournalScreen` (Journal tab):
+    - "Only you can see your journal."; entries grouped by month;
+    - the day in the margin, a thin orange margin rule, a 3-line excerpt and the linked study (orange-text token);
+    - an empty state ("A place to write it down"), loading, error and offline (with Try again), and an offline notice over cached entries;
+    - pull to refresh; the next page loads near the end.
+  - `JournalEditorScreen`:
+    - Save in the header (disabled until there's text and, for edits, a change);
+    - `maxLength` 10,000, with a counter that becomes "N characters left" below 500;
+    - a study-link picker;
+    - an encrypted draft written after a 500 ms pause and on leaving, then offered again ("Restored your unsaved writing." with Discard);
+    - Delete with a confirmation;
+    - states for a missing entry, a load error and offline;
+    - a failed save explains why and keeps the draft.
+  - `StudyLinkPicker`: radio options for the studies that can be opened now (yesterday, today, tomorrow), plus the entry's current older link so editing never drops it, and "No study".
+- **Reader:** a header "Journal" button (shown only once the study has opened) opens `/journal/new?studyId=…`, already linked.
+- **Account deletion:** also clears this account's local drafts (R10).
+- **Supporting code:**
+  - `src/lib/errors.ts`: `journalErrorMessage` (offline, STUDY_NOT_ACCESSIBLE, INVALID_INPUT, NOT_FOUND).
+  - `src/lib/dates.ts`: `entryDay` (the phone's zone).
+  - Test fake: table deletes, and an empty journal by default (every tab mounts at once).
+Proof:
+- `npm run verify` → Jest **42 suites / 602 passed**; pgTAP **15 files / 349 passed** (`journal_list.test.sql` new, 17); Deno 62; typecheck, lint and format clean.
+- New unit and RNTL tests:
+  - `journalLogic.test.ts` (16): rows, paging cursor, retry, entry dates incl. UTC+14, UTC−10 and the Chicago DST change, month grouping, link options, drafts.
+  - `JournalScreens.test.tsx` (16): list, empty, offline and retry, paging, open, create, link, from the reader, counter, draft restore and Discard, save on leaving, offline save keeps the draft, refused link, edit (keep and remove link), delete with confirmation, entry gone.
+  - Reader: Journal button present and linked, and absent for a study that didn't open.
+  - Delete account: drafts cleared.
+- App mutation checks, **12/12 caught**:
+  - drafts never differ; whitespace can be saved; draft kept after save; older link dropped; reader draft shares a slot; Journal button always shown; offline message generic; delete without confirming; leaving drops the last words; account deletion keeps drafts; no length limit; an unchanged edit can be saved.
+  - "Leaving drops the last words" first survived: the test's Back didn't leave the screen. I rewrote it with a stretched pause, and it's now caught.
+- Maestro:
+  - `--include-tags journal` → passed (2m 21s). The first run failed in the flow: typing into existing text lands mid-line under Maestro, so the edit step now changes the study link instead.
+  - Full `npm run e2e` (navigation changed) → **14/14 passed** (20m 58s).
+- Screenshots I opened:
+  - `journal-empty-light`;
+  - `journal-editor-light` (today's study linked, 47 / 10,000);
+  - `journal-list-light` and `-dark` (the margin rule, the study title in orange text);
+  - `journal-editor-from-reader-dark`;
+  - the native tab bar in each (Material 3 pill indicator, brand blue selected, Lexend labels).
+Not done yet: `list_journal_entries` isn't on cloud dev, which needs the human's OK. Then the Pixel check.
+Device check (human, Pixel, cloud dev, after the push):
+1. The bottom tab bar shows Home, Journal and Profile; switching is instant; the back gesture from Journal or Profile behaves as expected.   [ ] Android
+2. Journal → Write your first entry → type a few lines; the keyboard doesn't cover the text; link today's study; Save → listed with the date and the study.   [ ] Android
+3. Open the entry, change the text, Save → the list shows the change.   [ ] Android
+4. Drafts: start a new entry, type, then swipe the app closed. Reopen → Journal → New entry → "Restored your unsaved writing." with your text. Discard clears it.   [ ] Android
+5. Reader → Journal (top right) → a new entry already linked to that study.   [ ] Android
+6. Delete an entry → a confirmation, then it's gone.   [ ] Android
+7. Airplane mode: open the Journal tab → saved entries still show with the offline notice. Try to save → the offline message, and the text is kept.   [ ] Android
+8. Dark mode: the tab bar, list and editor all read well.   [ ] Android
+
 ### 2026-11-29 · Task 3.1 Tables and rules · DONE (local and cloud dev)
 Plan approved by the human ("yes"): writes go through server functions; reads and deletes go straight to the tables.
 Changed:

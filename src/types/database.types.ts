@@ -155,6 +155,11 @@ isOneToOne: false
               "cover_path": string,"express_url": string,"id": string,"relative_day": number,"scripture_ref": string,"study_date": string,"title": string
             }[]
                            },
+"list_journal_entries":
+{ Args: { "p_before_created_at"?: string,"p_before_id"?: string,"p_entry_id"?: string,"p_limit"?: number }; Returns: {
+              "body": string,"created_at": string,"id": string,"study_date": string,"study_id": string,"study_title": string,"updated_at": string
+            }[]
+                           },
 "record_study_view":
 { Args: { "p_seconds": number,"p_study_id": string }; Returns: {
               "completed": boolean,"current_streak": number

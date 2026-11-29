@@ -30,7 +30,7 @@ export function ProfileScreen() {
   return (
     <SafeAreaView
       testID="profile-screen"
-      edges={['bottom', 'left', 'right']}
+      edges={['top', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
       <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xl }}>

@@ -1,0 +1,145 @@
+# Task 3.2: the Journal tab. A brand-new account (so the journal starts empty) → the Journal tab's
+# empty state → write a first entry linked to today's study → it's listed → edit it → the reader's
+# Journal button starts an entry about that study → delete an entry (with confirmation).
+# Needs the local stack, Metro with the local .env, and internet on the emulator (Adobe's page).
+appId: ${APP_ID}
+name: Journal
+tags:
+  - journal
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# The tab bar: Journal.
+- tapOn: Journal
+- extendedWaitUntil:
+    visible:
+      id: journal-empty
+    timeout: 15000
+    label: A new account's journal is empty
+- assertVisible: Only you can see your journal.
+- takeScreenshot: screens/journal-empty-light
+
+# Write the first entry, linked to today's study.
+- tapOn:
+    id: journal-new-first
+- extendedWaitUntil:
+    visible:
+      id: journal-editor-screen
+    timeout: 15000
+- tapOn:
+    id: journal-body
+- inputText: God is light, and in him is no darkness at all.
+- hideKeyboard
+- tapOn:
+    id: journal-link-toggle
+- tapOn:
+    text: '.*Today, .*'
+- assertVisible:
+    id: journal-counter
+    text: '47 / 10,000'
+- takeScreenshot: screens/journal-editor-light
+- tapOn:
+    id: journal-save
+- extendedWaitUntil:
+    visible:
+      id: journal-entry-0
+    timeout: 15000
+    label: The new entry is listed
+- assertVisible: God is light, and in him is no darkness at all.
+- takeScreenshot: screens/journal-list-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/journal-list-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Edit it: remove the study link. (Typing into existing text lands wherever Maestro taps, mid-line,
+# so the edit changes the link; unit tests cover text edits.)
+- tapOn:
+    id: journal-entry-0
+- extendedWaitUntil:
+    visible:
+      id: journal-editor-screen
+    timeout: 15000
+- tapOn:
+    id: journal-link-toggle
+- tapOn:
+    id: journal-link-none
+- tapOn:
+    id: journal-save
+- extendedWaitUntil:
+    visible:
+      id: journal-entry-0
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: 'Sample study for .*'
+    timeout: 15000
+    label: The edit is saved (the entry no longer shows a study)
+
+# The reader's Journal button starts an entry about that study.
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-card-0
+    timeout: 15000
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: reader-journal
+    timeout: 30000
+- tapOn:
+    id: reader-journal
+- extendedWaitUntil:
+    visible:
+      id: journal-editor-screen
+    timeout: 15000
+- assertVisible:
+    id: journal-link-toggle
+    text: 'Linked study: .*'
+- tapOn:
+    id: journal-body
+- inputText: Written from the reader.
+- hideKeyboard
+- takeScreenshot: screens/journal-editor-from-reader-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/journal-editor-from-reader-dark
+- setDarkMode: disabled
+- tapOn:
+    id: journal-save
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- back
+- tapOn: Journal
+- extendedWaitUntil:
+    visible: Written from the reader.
+    timeout: 15000
+
+# Delete it, after confirming.
+- tapOn:
+    id: journal-entry-0
+- extendedWaitUntil:
+    visible:
+      id: journal-delete
+    timeout: 15000
+- tapOn:
+    id: journal-delete
+- tapOn: Delete
+- extendedWaitUntil:
+    notVisible: Written from the reader.
+    timeout: 15000
+    label: The entry is gone
+- assertVisible:
+    id: journal-entry-0
