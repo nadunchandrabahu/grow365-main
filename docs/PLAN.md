@@ -168,7 +168,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: `journal_entries` and `bookmarks` with owner-only RLS; a study link can only be created for a study the user can currently access (R2, R7).
   - Proof: pgTAP: owner-only access, other users get zero rows, linking to an inaccessible study fails.
   - From 2.1: replace `private.has_interaction` so bookmarks and linked journal entries count. Add the §10.2 rows "U bookmarked S, paywall off", "journal entry linked to S", "another user bookmarked S", "bookmark S without access → rejected" and "delete the only bookmark → not accessible again" to `access.test.sql`, with real tables.
-  - Status (2026-11-29): `DONE` locally. Decided with the human: writes through allowlisted RPCs (`add_bookmark`, `create_journal_entry`, `update_journal_entry`); reads and deletes are direct, owner-only RLS. pgTAP 332 (journal_bookmarks 75, access 32, account_deletion 13), 8/8 SQL mutants. Cloud dev push still needs the human's OK.
+  - Status (2026-11-29): `DONE` locally. Decided with the human: writes through allowlisted RPCs (`add_bookmark`, `create_journal_entry`, `update_journal_entry`); reads and deletes are direct, owner-only RLS. pgTAP 332 (journal_bookmarks 75, access 32, account_deletion 13), 8/8 SQL mutants. Pushed to cloud dev 2026-11-29.
 
 - [ ] **3.2 Journal**
   - Acceptance: Journal tab with entries newest first; create, edit and delete; optional link to an accessible study (picker); local draft autosave; 10,000-character limit with a counter; empty state.

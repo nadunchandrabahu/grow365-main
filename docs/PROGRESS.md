@@ -18,7 +18,7 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-11-29 · Task 3.1 Tables and rules · DONE (local; not yet on cloud dev)
+### 2026-11-29 · Task 3.1 Tables and rules · DONE (local and cloud dev)
 Plan approved by the human ("yes"): writes go through server functions; reads and deletes go straight to the tables.
 Changed:
 - Migration `20261129104723_journal_bookmarks.sql`:
@@ -54,7 +54,10 @@ Proof:
   - whitespace-only bodies allowed;
   - study delete cascades to journal entries. This one first survived (the old assertion read null for a deleted row too); the test now checks the row and its text, and it's caught.
 Device check: none (database only). The app side comes with 3.2 and 3.3.
-Not done: the migration isn't on cloud dev yet. `supabase db push` needs the human's OK; it's needed before the Pixel can use 3.2.
+Cloud dev (human: "ok go"):
+- `supabase db push --remote --dry-run` listed only `20261129104723_journal_bookmarks.sql`; then pushed.
+- Both tables are on cloud with RLS on.
+- Anon `rpc/add_bookmark` → 401 / 42501; anon read of `journal_entries` → 401.
 Next: 3.2 Journal.
 
 ### 2026-11-29 · Phase 2 complete (Android) · DONE
