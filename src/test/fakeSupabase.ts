@@ -103,6 +103,9 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     home_studies: { data: [], error: null },
     // Every tab mounts at once (native tabs, task 3.2), so the Journal tab always asks.
     list_journal_entries: { data: [], error: null },
+    // My Studies (task 3.3) feeds the Journal tab's segment and the reader's bookmark toggle.
+    my_library: { data: [], error: null },
+    add_bookmark: { data: null, error: null },
   };
   const rpc = jest.fn(
     async (name: string, _args?: Record<string, unknown>) =>

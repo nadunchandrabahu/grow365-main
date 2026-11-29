@@ -18,6 +18,70 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 3.3 Bookmarks and My Studies · AWAITING DEVICE CHECK (Android); iOS BLOCKED: Apple Developer account
+Changed:
+- **Migration `20261129151543_my_library.sql`:** `my_library()` lists every published study the caller bookmarked or linked a journal entry to, newest first, with `bookmarked`, `journal_count`, `post_count` (0 until 4.1) and `accessible`.
+  - `accessible` is the R1/R2 rule for each row (window in the caller's timezone, or the interaction with paywall off or an entitlement).
+  - Unpublished studies are left out. It's allowlisted (`security.test.sql`, now 9 bodies); types were regenerated.
+  - SPEC §6 is updated, with `cover_path` replacing `cover_url` to match `home_studies`. PLAN 4.1 now says to add group posts to `my_library`.
+- **Reader (`StudyReaderScreen`):** a bookmark toggle sits next to Journal once the server has opened the study. It uses SF Symbols `bookmark`/`bookmark.fill` and Material `bookmark`/`bookmark_added` (expo-symbols, installed since 0.2, so no new native code).
+  - Its state comes from My Studies, so the two always agree. The change shows at once and is undone if the server refuses ("Bookmark not changed" with the reason).
+  - Removing the bookmark asks first ("Remove bookmark?") only when the study is no longer on Home and nothing else keeps it, because it would then never open again.
+- **Journal tab:** an Entries | My Studies segment (`journal-segment-*`).
+  - Both labels use the same text size, with weight, colour and an underline marking the selected one. Switching is instant.
+  - "New entry" shows only on Entries.
+- **`src/features/library/`:**
+  - `api/library.ts`: query keys, zod-checked rows, `useMyLibrary`, `useSetBookmark` (`add_bookmark` RPC, or an owner-only RLS delete), and `withBookmark` (the optimistic list, copying only the library's own fields).
+  - `MyStudiesList`: a small cover, the title, the study date and why it's kept ("Bookmarked, 2 journal entries").
+    - Tapping a row opens the reader. A study that isn't accessible shows a lock and is disabled (only once the paywall exists, Phase 7).
+    - It has loading, empty ("Keep a study to come back to"), error and offline states, and pull to refresh.
+- Journal saves and deletes now also refresh My Studies.
+- `src/lib/errors.ts`: `bookmarkErrorMessage`. "Not available" now also mentions My Studies.
+- **Date shift (SPEC §11):**
+  - `scripts/shift-study-dates.js <days>` moves every local study date. It refuses unless the Supabase CLI reports the local stack as its target. It's one atomic statement that moves the dates far away and back, because `study_date` is unique.
+  - `npm run e2e` serves it to flows on 127.0.0.1 behind a random token (`.maestro/scripts/shift-study-dates.js`, `DAYS: -10` or `reset`). At the end of the run it undoes any shift that's left, pass or fail. Maestro now runs asynchronously so the helper can answer.
+  - SPEC §11 is updated (`.js`, not `.mjs`).
+- **`.maestro/library.yaml`** (tags `library` and `backend`):
+  - A new account bookmarks today's study in the reader, and it appears in My Studies.
+  - The dates then move back 10 days. Home has no study today, but My Studies still lists the study (now dated Friday 20 November) and it opens. Removing the bookmark asks first, then the study leaves My Studies.
+  - `onFlowComplete` resets the dates.
+Proof:
+- **pgTAP:** `supabase/tests/library.test.sql` → 24 passed.
+  - It covers PLAN 3.3: an old study opens with an interaction and doesn't without one, and with the paywall on and no entitlement it's locked (`accessible = false` and `get_study` refuses).
+  - It also covers: newest first; unpublished studies left out; another user's bookmarks and entries don't count; `accessible` equals `can_access_study` on every row with the paywall on and off; the UTC+14 window; removing the only bookmark closes the study; NOT_ALLOWED; anon denied.
+- `npm run verify` → Jest **651 passed** (45 suites), pgTAP **373 passed** (16 files), Deno **62 passed**.
+- **Mutants:**
+  - SQL 7/7 caught: accessible always true, unpublished included, no assert_caller, other users' entries counted, other users' bookmarks counted, window in UTC, oldest first.
+  - App 10/10 caught: no sort, remove always drops, no rollback on error, never confirm, always confirm, locked opens, no lock icon, journal save skips the library, bookmark state ignored, whole reader study copied into the cache.
+  - The "copied into the cache" mutant was a real bug found while chasing the rollback mutant, and it's fixed.
+- **Maestro** (emulator, local stack, Metro on 8082 while the cloud Metro kept 8081):
+  - `npm run e2e -- --include-tags library` → 1/1.
+  - After the segment fix: `--include-tags library,journal,smoke` → **5/5** (Auth session, Health, Journal, Launch, Bookmarks and My Studies).
+  - Study dates were checked back to normal afterwards (19 Nov–2 Dec).
+- **Screenshots checked:**
+  - `artifacts/screens/reader-bookmarked-light.png`: filled bookmark next to Journal.
+  - `library-light.png` and `library-dark.png`: the row, the reason and the segments. The first run showed the two labels on different baselines; fixed and re-shot.
+  - `library-after-10-days-light.png`: same study, now dated Friday 20 November.
+  - `reader-old-study-light.png`: the old study opened (the header only shows once `get_study` allowed it).
+  - `reader-remove-bookmark-light.png`: the dialog copy.
+  - `library-empty-light.png`.
+  - `journal-list-light.png`: the Entries segment selected, with New entry.
+Device check (human, Pixel against cloud dev, after `my_library` is pushed there):
+1. Open today's study → tap the bookmark icon next to Journal → it fills (Android: bookmark with a tick).   [ ] Android  [ ] iPhone
+2. Journal → My Studies → the study is listed, "Bookmarked" → tap it → it opens.   [ ] Android  [ ] iPhone
+3. Write a journal entry linked to yesterday's study → My Studies shows it with "1 journal entry".   [ ] Android  [ ] iPhone
+4. Tap the bookmark again on today's study → it empties at once with no question; My Studies no longer lists it (unless it has an entry).   [ ] Android  [ ] iPhone
+5. Airplane mode → tap the bookmark → "Bookmark not changed / You're offline…" and the icon goes back. My Studies shows its offline message or the list loaded earlier.   [ ] Android  [ ] iPhone
+6. Switching Entries and My Studies feels instant; TalkBack reads them as tabs, with the selected one announced.   [ ] Android  [ ] iPhone
+Not verified / risks:
+- The lock can't appear until Phase 7 (paywall off). It's covered by pgTAP and RNTL only.
+- The Remove dialog for an old study can't be reached on the cloud project without waiting days; it's covered on the emulator by the date shift.
+- **iOS:** the SF Symbol names haven't been seen on a device.
+- **Pre-existing, not from 3.3:** a full Jest run ends with "A worker process has failed to exit gracefully". It also happens on the 3.2 code (stash check, 602 tests). Follow-up: find the open handle.
+Next: push `20261129151543_my_library.sql` to cloud dev (needs the human's OK), then the device check. After that, 4.1 Group tables (plan-first).
+
+---
+
 ### 2026-11-30 · Task 3.2 Journal · DONE (Android); iOS BLOCKED: Apple Developer account
 Decided with the human: native tabs ("Native tabs (Recommended)"): the platform's own tab bar.
 Changed:

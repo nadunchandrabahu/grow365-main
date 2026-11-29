@@ -1,5 +1,5 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import * as dates from '@/lib/dates';
@@ -188,7 +188,7 @@ describe('StudyReaderScreen', () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
     expect(
       await screen.findByText(
-        'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.',
+        'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies, and the ones in My Studies.',
       ),
     ).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Back to Home' })).toBeOnTheScreen();
@@ -208,5 +208,129 @@ describe('StudyReaderScreen', () => {
     fake.rpcResults.get_study = { data: [ROW], error: null };
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByTestId('study-reader-webview')).toBeOnTheScreen();
+  });
+});
+
+// Task 3.3: the bookmark toggle. Its state is My Studies (my_library); the rules are the server's.
+describe('StudyReaderScreen bookmark', () => {
+  const LIBRARY_ROW = {
+    study_id: STUDY_ID,
+    study_date: '2026-11-29',
+    title: 'Walking in the Light',
+    cover_path: '2026-11-29.jpg',
+    bookmarked: true,
+    journal_count: 0,
+    post_count: 0,
+    accessible: true,
+  };
+  const HOME_TODAY = {
+    id: STUDY_ID,
+    study_date: '2026-11-29',
+    relative_day: 0,
+    title: 'Walking in the Light',
+    cover_path: null,
+    express_url: STUDY_URL,
+    scripture_ref: null,
+  };
+  const libraryCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'my_library').length;
+
+  it('bookmarks the study, and My Studies is asked again', async () => {
+    await openReader();
+    const button = await screen.findByRole('button', { name: 'Bookmark this study' });
+    expect(button).not.toBeSelected();
+    const before = libraryCalls();
+    // What the server lists once the bookmark exists.
+    fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
+    await fireEvent.press(button);
+    expect(fake.rpc).toHaveBeenCalledWith('add_bookmark', { p_study_id: STUDY_ID });
+    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeSelected();
+    await waitFor(() => expect(libraryCalls()).toBeGreaterThan(before));
+  });
+
+  it('shows a bookmarked study as bookmarked, and removes it straight away while it’s on Home', async () => {
+    fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
+    fake.rpcResults.home_studies = { data: [HOME_TODAY], error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await openReader();
+    const button = await screen.findByRole('button', { name: 'Remove bookmark' });
+    await waitFor(() =>
+      expect(fake.rpc.mock.calls.some(([name]) => name === 'home_studies')).toBe(true),
+    );
+    fake.rpcResults.my_library = { data: [], error: null };
+    await fireEvent.press(button);
+    expect(alert).not.toHaveBeenCalled();
+    expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
+    expect(await screen.findByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
+  });
+
+  it('asks first when removing the bookmark would close an older study for good', async () => {
+    fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
+    fake.rpcResults.home_studies = { data: [], error: null }; // 29 Nov is no longer on Home
+    jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
+    const alert = jest.spyOn(Alert, 'alert');
+    await openReader();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Remove bookmark?',
+      expect.stringContaining('won’t open again'),
+      expect.any(Array),
+    );
+    expect(fake.deletes).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0]?.[2] ?? [];
+    expect(buttons.map((b) => b.text)).toEqual(['Keep', 'Remove']);
+    await act(async () => buttons.find((b) => b.text === 'Remove')?.onPress?.());
+    expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
+  });
+
+  it('doesn’t ask when a journal entry keeps the older study in My Studies', async () => {
+    fake.rpcResults.my_library = { data: [{ ...LIBRARY_ROW, journal_count: 2 }], error: null };
+    fake.rpcResults.home_studies = { data: [], error: null };
+    jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
+    const alert = jest.spyOn(Alert, 'alert');
+    await openReader();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
+    expect(alert).not.toHaveBeenCalled();
+    expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
+  });
+
+  it('goes back and explains when the server refuses', async () => {
+    fake.rpcResults.add_bookmark = {
+      data: null,
+      error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
+    };
+    const alert = jest.spyOn(Alert, 'alert');
+    await openReader();
+    const button = await screen.findByRole('button', { name: 'Bookmark this study' });
+    // Offline: the refetch afterwards fails too, so only the rollback can undo the change.
+    fake.rpcResults.my_library = {
+      data: null,
+      error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
+    };
+    await fireEvent.press(button);
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        'Bookmark not changed',
+        'You’re offline. Connect to the internet to change the bookmark.',
+      ),
+    );
+    await waitFor(() =>
+      expect(fake.rpc.mock.calls.filter(([n]) => n === 'my_library').length).toBe(2),
+    );
+    // Let the header catch up with the cache before checking it stayed unbookmarked
+    // (a real-time wait; a sleep inside act hangs here).
+    const start = Date.now();
+    await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(300));
+    expect(screen.getByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Remove bookmark' })).toBeNull();
+  });
+
+  it('offers no bookmark for a study that didn’t open', async () => {
+    fake.rpcResults.get_study = {
+      data: null,
+      error: { code: 'P0001', message: 'STUDY_NOT_ACCESSIBLE' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
+    expect(await screen.findByText(/This study isn’t available/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('reader-bookmark')).toBeNull();
   });
 });

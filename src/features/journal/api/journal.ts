@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { libraryKeys } from '@/features/library/api/library';
 import { isOfflineError } from '@/lib/errors';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
@@ -163,7 +164,12 @@ export function useSaveJournalEntry() {
       if (error) throw error;
       return entryId;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: journalKeys.all }),
+    // Linked entries also put studies in My Studies (task 3.3).
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: journalKeys.all }),
+        queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
+      ]),
   });
 }
 
@@ -176,6 +182,11 @@ export function useDeleteJournalEntry() {
       const { error } = await client.from('journal_entries').delete().eq('id', entryId);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: journalKeys.all }),
+    // Linked entries also put studies in My Studies (task 3.3).
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: journalKeys.all }),
+        queryClient.invalidateQueries({ queryKey: libraryKeys.all }),
+      ]),
   });
 }

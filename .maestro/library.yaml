@@ -1,0 +1,129 @@
+# Task 3.3: Bookmarks and My Studies. A brand-new account bookmarks today's study in the reader →
+# it's listed in Journal → My Studies → the local study dates move back 10 days (SPEC §11), so the
+# study leaves Home → it's still listed and still opens (R2) → removing the bookmark asks first,
+# and the study leaves My Studies.
+# Needs `npm run e2e` (it serves the date shift and undoes it at the end), the local stack, Metro
+# with the local .env, and internet on the emulator (Adobe's page).
+appId: ${APP_ID}
+name: Bookmarks and My Studies
+tags:
+  - library
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+# Put the dates back even if a step fails, so the flows after this one see a normal week.
+onFlowComplete:
+  - runScript:
+      file: scripts/shift-study-dates.js
+      env:
+        DAYS: reset
+        STUDY_DATES_URL: ${STUDY_DATES_URL}
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# Bookmark today's study in the reader.
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: reader-bookmark-off
+    timeout: 30000
+    label: The reader opened today's study, not bookmarked yet
+- tapOn:
+    id: reader-bookmark
+- extendedWaitUntil:
+    visible:
+      id: reader-bookmark-on
+    timeout: 15000
+    label: The study is bookmarked
+- takeScreenshot: screens/reader-bookmarked-light
+- back
+
+# It's in My Studies.
+- tapOn: Journal
+- tapOn:
+    id: journal-segment-library
+- extendedWaitUntil:
+    visible:
+      id: library-study-0
+    timeout: 15000
+    label: The bookmarked study is listed
+- assertVisible: Bookmarked
+- assertNotVisible:
+    id: library-study-0-locked
+- takeScreenshot: screens/library-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/library-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Ten days pass: every local study date moves back 10 days.
+- runScript:
+    file: scripts/shift-study-dates.js
+    env:
+      DAYS: '-10'
+      STUDY_DATES_URL: ${STUDY_DATES_URL}
+- assertTrue: ${output.studyDateShift === -10}
+
+# Home no longer has it (no study is dated today any more).
+- tapOn: Home
+- swipe:
+    from:
+      id: home-scroll
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: home-missing-0
+    timeout: 15000
+    label: Today's study has left Home
+
+# My Studies still lists it, and it still opens.
+- tapOn: Journal
+- tapOn:
+    id: journal-segment-entries
+- tapOn:
+    id: journal-segment-library
+- extendedWaitUntil:
+    visible:
+      id: library-study-0
+    timeout: 15000
+    label: The old bookmarked study is still listed
+- assertVisible: Bookmarked
+- takeScreenshot: screens/library-after-10-days-light
+- tapOn:
+    id: library-study-0
+- extendedWaitUntil:
+    visible:
+      id: reader-bookmark-on
+    timeout: 30000
+    label: The 10-day-old study opened (the server allowed it)
+- assertNotVisible:
+    id: study-reader-unavailable
+- takeScreenshot: screens/reader-old-study-light
+
+# Removing the bookmark would close it for good, so it asks first.
+- tapOn:
+    id: reader-bookmark
+- extendedWaitUntil:
+    visible: Remove bookmark?
+    timeout: 10000
+- takeScreenshot: screens/reader-remove-bookmark-light
+- tapOn: Remove
+- extendedWaitUntil:
+    visible:
+      id: reader-bookmark-off
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: library-empty
+    timeout: 15000
+    label: The study left My Studies with its bookmark
+- takeScreenshot: screens/library-empty-light

@@ -176,7 +176,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: RNTL tests; Maestro create/edit/delete flow with screenshots.
   - Status (2026-11-30): Android `DONE`. Native tabs (Home, Journal, Profile; decided with the human), the Journal list and editor, encrypted on-device drafts, the reader's Journal button, and `list_journal_entries` (on cloud dev). Proof: 602 unit tests, 349 pgTAP, 12/12 app mutants, full Maestro 14/14 incl. the new Journal flow, and the human's 8-step Pixel check. iOS `BLOCKED: Apple Developer account`.
 
-- [ ] **3.3 Bookmarks and My Studies**
+- [ ] **3.3 Bookmarks and My Studies** (2026-11-30: built and proven on the emulator; AWAITING DEVICE CHECK and the cloud dev push)
   - Acceptance: bookmark toggle in the reader; a "My Studies" view (segment in the Journal tab) listing every study the user has interacted with, via `my_library()`, each opening in the reader when `accessible` is true and showing a lock otherwise (the lock appears only after Phase 7).
   - Proof: pgTAP proving an old study opens with an interaction and doesn't without one; with `paywall_enabled = true` and no entitlement it is locked. Maestro flow: bookmark today's study, shift the local study dates back 10 days with the script in SPEC §11, confirm it's still listed and opens.
 
@@ -187,7 +187,8 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **4.1 Group tables, RPCs and moderation** `[plan-first]`
   - Acceptance: `groups`, `group_secrets`, `group_members`, `group_posts`, `group_join_attempts`, `reports`, `user_blocks`, `blocked_terms`; RPCs from SPEC §6; RLS from SPEC §5. Password hashes are bcrypt (`extensions.crypt` with `gen_salt('bf')`) and no client role can read them. Join rate limit per R5. A blocked-terms trigger rejects posts (R6). Realtime enabled on `group_posts`.
   - Proof: pgTAP running every row of SPEC §10.4, including password hash unreadable, wrong password, rate limit, non-member can't read posts, blocked author hidden, owner and moderator delete rights.
-  - From 2.1: extend `private.has_interaction` with group messages and questions the user authored and linked to the study. Add the §10.2 row "U authored a group question linked to S, paywall off → accessible" with real tables.
+  - From 2.1: extend `private.has_interaction` with group messages and questions the user authored and linked to the study.
+  - From 3.3: extend `private.my_library` to list studies with the caller's linked group posts and fill `post_count` (0 until then), with pgTAP rows. Add the §10.2 row "U authored a group question linked to S, paywall off → accessible" with real tables.
   - Account deletion (R10, from 1.5): `groups.owner_id` has no cascading foreign key, so extend `delete-account` (before the auth user is deleted) to hand each owned group to its longest-standing member, or delete it if empty. Add Deno and pgTAP tests for the handover, and confirm `account_deletion.test.sql` still finds no rows left.
 
 - [ ] **4.2 Discover, join and create**

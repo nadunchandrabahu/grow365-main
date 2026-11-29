@@ -1,0 +1,264 @@
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { Button } from '@/components/form/Button';
+import { useMyLibrary, type LibraryStudy } from '@/features/library/api/library';
+import { formatStudyDate } from '@/lib/dates';
+import { isOfflineError } from '@/lib/errors';
+import { useTheme } from '@/theme';
+
+/** "Bookmarked", "2 journal entries": why the study is kept, in plain words. */
+export function keptBecause(study: LibraryStudy): string[] {
+  const reasons: string[] = [];
+  if (study.bookmarked) reasons.push('Bookmarked');
+  if (study.journalCount > 0) {
+    reasons.push(`${study.journalCount} journal ${study.journalCount === 1 ? 'entry' : 'entries'}`);
+  }
+  if (study.postCount > 0) {
+    reasons.push(`${study.postCount} group ${study.postCount === 1 ? 'post' : 'posts'}`);
+  }
+  return reasons;
+}
+
+/**
+ * My Studies (task 3.3, R2): the Journal tab's second segment. Every study the person bookmarked
+ * or wrote about, newest first, so it can be opened again after it leaves Home. The server
+ * decides what opens (`accessible`); a study it doesn't open shows a lock instead (only once the
+ * paywall exists, Phase 7). Loading, empty, error and offline states; pull to refresh.
+ */
+export function MyStudiesList() {
+  const { colors, spacing, typography } = useTheme();
+  const router = useRouter();
+  const library = useMyLibrary();
+  const [refreshing, setRefreshing] = useState(false);
+  const offline = library.isError && isOfflineError(library.error);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await library.refetch();
+    setRefreshing(false);
+  };
+
+  if (!library.data) {
+    if (library.isPending) {
+      return (
+        <View
+          accessible
+          accessibilityLabel="Loading your studies"
+          style={[styles.fill, styles.centered]}
+        >
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      );
+    }
+    return (
+      <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}>
+        <Text
+          accessibilityRole="alert"
+          style={[typography.body, styles.centeredText, { color: colors.text }]}
+        >
+          {offline
+            ? 'You’re offline. Connect to the internet to see your studies.'
+            : 'We couldn’t load your studies.'}
+        </Text>
+        <Button
+          testID="library-retry"
+          variant="secondary"
+          label="Try again"
+          onPress={() => void library.refetch()}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <FlatList
+      testID="library-list"
+      data={library.data}
+      keyExtractor={(study) => study.id}
+      contentContainerStyle={[
+        styles.grow,
+        { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xxl },
+      ]}
+      ListHeaderComponent={
+        library.isError ? (
+          <Notice
+            text={
+              offline
+                ? 'You’re offline. Showing the studies loaded earlier.'
+                : 'We couldn’t refresh. Showing the studies loaded earlier.'
+            }
+          />
+        ) : undefined
+      }
+      ItemSeparatorComponent={() => (
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+      )}
+      renderItem={({ item, index }) => (
+        <StudyRow
+          study={item}
+          index={index}
+          onOpen={() => router.push({ pathname: '/study/[id]', params: { id: item.id } })}
+        />
+      )}
+      ListEmptyComponent={<EmptyLibrary />}
+      refreshControl={
+        <RefreshControl
+          testID="library-refresh"
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.surface}
+        />
+      }
+    />
+  );
+}
+
+function StudyRow({
+  study,
+  index,
+  onOpen,
+}: {
+  study: LibraryStudy;
+  index: number;
+  onOpen: () => void;
+}) {
+  const { colors, spacing, radii, typography } = useTheme();
+  const date = formatStudyDate(study.date);
+  const reasons = keptBecause(study);
+  const locked = !study.accessible;
+  return (
+    <Pressable
+      testID={`library-study-${index}`}
+      accessibilityRole="button"
+      accessibilityLabel={`${study.title}, ${date}. ${reasons.join(', ')}${locked ? '. Locked' : ''}`}
+      accessibilityHint={locked ? undefined : 'Opens the study'}
+      accessibilityState={{ disabled: locked }}
+      disabled={locked}
+      onPress={onOpen}
+      style={({ pressed }) => [
+        styles.row,
+        { paddingVertical: spacing.md, gap: spacing.md, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      <View
+        style={[
+          styles.cover,
+          {
+            borderRadius: radii.sm,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            opacity: locked ? 0.5 : 1,
+          },
+        ]}
+      >
+        {study.coverUrl ? (
+          <Image
+            source={{ uri: study.coverUrl }}
+            style={styles.fill}
+            contentFit="cover"
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <View style={[styles.fill, styles.centered]}>
+            <View style={[styles.coverMark, { backgroundColor: colors.accent }]} />
+          </View>
+        )}
+      </View>
+      <View style={[styles.fill, { gap: spacing.xxs }]}>
+        <Text
+          numberOfLines={2}
+          style={[typography.label, { color: locked ? colors.textMuted : colors.heading }]}
+        >
+          {study.title}
+        </Text>
+        <Text style={[typography.caption, { color: colors.textMuted }]}>{date}</Text>
+        {reasons.length > 0 ? (
+          <Text style={[typography.caption, { color: colors.text }]}>{reasons.join(', ')}</Text>
+        ) : null}
+      </View>
+      {locked ? (
+        <View testID={`library-study-${index}-locked`} style={styles.lock}>
+          <SymbolView
+            name={{ ios: 'lock.fill', android: 'lock' }}
+            size={20}
+            tintColor={colors.textMuted}
+            fallback={<Text style={[typography.caption, { color: colors.textMuted }]}>Locked</Text>}
+          />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function EmptyLibrary() {
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View
+      testID="library-empty"
+      style={[styles.fill, { paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 420 }]}
+    >
+      <View style={[styles.emptyRule, { backgroundColor: colors.accent }]} />
+      <Text style={[typography.heading, { color: colors.heading }]}>
+        Keep a study to come back to
+      </Text>
+      <Text style={[typography.body, { color: colors.text }]}>
+        Bookmark a study in the reader, or write a journal entry about it. It stays here, and you
+        can open it again after it leaves Home.
+      </Text>
+    </View>
+  );
+}
+
+function Notice({ text }: { text: string }) {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{
+        marginBottom: spacing.md,
+        padding: spacing.md,
+        borderRadius: radii.md,
+        backgroundColor: colors.surface,
+        borderColor: colors.border,
+        borderWidth: StyleSheet.hairlineWidth,
+      }}
+    >
+      <Text style={[typography.caption, { color: colors.text }]}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  grow: { flexGrow: 1 },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  centeredText: { textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  // A small portrait of the study's cover (covers are 3:4).
+  cover: {
+    width: 48,
+    aspectRatio: 3 / 4,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  coverMark: { width: 16, height: 3, borderRadius: 2 },
+  lock: { width: 28, alignItems: 'center' },
+  separator: { height: StyleSheet.hairlineWidth },
+  emptyRule: { width: 40, height: 3, borderRadius: 2 },
+});

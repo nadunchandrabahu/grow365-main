@@ -137,7 +137,7 @@ export function isOfflineError(error: unknown): boolean {
 }
 
 const STUDY_NOT_ACCESSIBLE =
-  'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.';
+  'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies, and the ones in My Studies.';
 const STUDY_OFFLINE = 'You’re offline. Connect to the internet to open this study.';
 const STUDY_FAILED = 'We couldn’t open this study. Try again.';
 
@@ -170,4 +170,16 @@ export function journalErrorMessage(error: unknown): string {
   if (message === 'INVALID_INPUT') return JOURNAL_INVALID;
   if (message === 'NOT_FOUND') return JOURNAL_NOT_FOUND;
   return JOURNAL_FAILED;
+}
+
+const BOOKMARK_OFFLINE = 'You’re offline. Connect to the internet to change the bookmark.';
+const BOOKMARK_NOT_ACCESSIBLE = 'This study can’t be bookmarked now.';
+const BOOKMARK_FAILED = 'We couldn’t change the bookmark. Try again.';
+
+/** add_bookmark / bookmark delete failures (task 3.3, SPEC §6). */
+export function bookmarkErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return BOOKMARK_OFFLINE;
+  const message = typeof error === 'object' && error !== null ? field(error, 'message') : undefined;
+  if (message === 'STUDY_NOT_ACCESSIBLE') return BOOKMARK_NOT_ACCESSIBLE;
+  return BOOKMARK_FAILED;
 }

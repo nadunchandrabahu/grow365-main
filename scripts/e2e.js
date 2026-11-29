@@ -7,11 +7,17 @@
 // This wrapper picks the running emulator, or the serial in E2E_DEVICE, and never
 // silently picks a physical phone.
 //
+// Flows that need time to pass call a local-only helper that shifts the study dates
+// (scripts/shift-study-dates.js, SPEC §11); the shift is undone when the run ends.
+//
 // Extra arguments go to `maestro test`, e.g. `npm run e2e -- --include-tags smoke`.
 // Plain CommonJS so it runs with Node directly; types are in e2e.d.ts.
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+
+const { createShiftServer } = require('./shift-study-dates');
 
 // Maestro's run output (logs, commands, raw screenshots). Flows save screenshots as
 // `takeScreenshot: screens/<name>`; after the run they are copied to artifacts/screens/.
@@ -159,7 +165,28 @@ function describe(devices) {
   return devices.length ? devices.map((d) => `${d.serial} (${d.state})`).join(', ') : 'nothing';
 }
 
-function main() {
+/**
+ * Runs maestro and resolves with its exit code (async, so the shift server can answer flows).
+ * @param {string[]} args
+ * @returns {Promise<number>}
+ */
+function runMaestro(args) {
+  // maestro is a .bat on Windows, which Node only starts through cmd.exe.
+  const [command, commandArgs] =
+    process.platform === 'win32'
+      ? ['cmd.exe', ['/d', '/c', 'maestro', ...args]]
+      : ['maestro', args];
+  return new Promise((resolve) => {
+    const child = spawn(command, commandArgs, { stdio: 'inherit' });
+    child.once('error', (error) => {
+      console.error(`e2e: could not start maestro: ${error.message}`);
+      resolve(1);
+    });
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
+}
+
+async function main() {
   let serial;
   try {
     const adbOutput = execFileSync('adb', ['devices'], { encoding: 'utf8' });
@@ -168,26 +195,43 @@ function main() {
     console.error(`e2e: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+  // Flows that need time to pass (task 3.3) shift the local study dates through this server;
+  // whatever they leave shifted is undone when the run ends, pass or fail.
+  const token = crypto.randomBytes(16).toString('hex');
+  const shifts = createShiftServer({ token });
+  const port = await shifts.listen();
   const dotenv = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
-  const args = buildMaestroArgs(serial, process.argv.slice(2), localSupabaseEnvArgs(dotenv));
+  const envArgs = [
+    ...localSupabaseEnvArgs(dotenv),
+    '-e',
+    `STUDY_DATES_URL=http://127.0.0.1:${port}/${token}`,
+  ];
+  const args = buildMaestroArgs(serial, process.argv.slice(2), envArgs);
   console.log(`e2e: maestro ${maskArgs(args).join(' ')}`);
   const runsBefore = new Set(listRunDirs());
-  // maestro is a .bat on Windows, which Node only starts through cmd.exe.
-  const [command, commandArgs] =
-    process.platform === 'win32'
-      ? ['cmd.exe', ['/d', '/c', 'maestro', ...args]]
-      : ['maestro', args];
-  const result = spawnSync(command, commandArgs, { stdio: 'inherit' });
-  if (result.error) {
-    console.error(`e2e: could not start maestro: ${result.error.message}`);
-    return 1;
+  let status = 1;
+  try {
+    status = await runMaestro(args);
+  } finally {
+    const left = shifts.netShift();
+    try {
+      await shifts.close();
+      if (left !== 0) console.log(`e2e: moved the local study dates back by ${-left} day(s)`);
+    } catch (error) {
+      console.error(
+        `e2e: could not move the study dates back (${left} day(s) shifted): ` +
+          `${error instanceof Error ? error.message : String(error)}. ` +
+          `Run \`node scripts/shift-study-dates.js ${-left}\` or \`npx supabase db reset\`.`,
+      );
+      status = 1;
+    }
   }
   // Copy screenshots even when a flow failed: they help explain the failure.
   const newRuns = listRunDirs().filter((dir) => !runsBefore.has(dir));
   for (const file of copyScreenshots(newRuns, SCREENSHOT_ROOT)) {
     console.log(`e2e: screenshot ${file}`);
   }
-  return result.status ?? 1;
+  return status;
 }
 
 module.exports = {
@@ -201,5 +245,7 @@ module.exports = {
 };
 
 if (require.main === module) {
-  process.exitCode = main();
+  main().then((status) => {
+    process.exitCode = status;
+  });
 }

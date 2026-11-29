@@ -199,7 +199,7 @@ describe('isOfflineError (database calls)', () => {
 describe('studyErrorMessage (reader, task 2.5)', () => {
   it('explains a study the person can’t open (SPEC §6 STUDY_NOT_ACCESSIBLE)', () => {
     expect(studyErrorMessage({ message: 'STUDY_NOT_ACCESSIBLE', code: 'P0001' })).toBe(
-      'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies.',
+      'This study isn’t available. You can open yesterday’s, today’s and tomorrow’s studies, and the ones in My Studies.',
     );
   });
 

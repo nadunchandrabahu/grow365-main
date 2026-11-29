@@ -160,6 +160,11 @@ isOneToOne: false
               "body": string,"created_at": string,"id": string,"study_date": string,"study_id": string,"study_title": string,"updated_at": string
             }[]
                            },
+"my_library":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
 "record_study_view":
 { Args: { "p_seconds": number,"p_study_id": string }; Returns: {
               "completed": boolean,"current_streak": number

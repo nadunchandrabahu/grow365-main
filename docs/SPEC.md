@@ -107,7 +107,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 |---|---|---|---|---|
 | `app_config` | authenticated | – | – | – |
 | `profiles` | own | trigger only | own (not `is_moderator`) | via `delete-account` |
-| `studies` | – (RPC only: `home_studies`, later `get_study`, `my_library`; decided 2026-11-29) | – | – | – |
+| `studies` | – (RPC only: `home_studies`, `get_study`, `my_library`; decided 2026-11-29) | – | – | – |
 | `study_views` | own | via RPC | via RPC | – |
 | `bookmarks` | own | via RPC `add_bookmark` (study accessible) | – | own |
 | `journal_entries` | own | via RPC `create_journal_entry` (linked study accessible) | via RPC `update_journal_entry` (access checked only when the link moves to another study: R7 keeps entries editable) | own |
@@ -137,7 +137,7 @@ Public RPCs:
 - `create_journal_entry(p_body, p_study_id default null) → uuid` (task 3.1): errors `INVALID_INPUT` (null, empty or whitespace-only, or over 10,000 characters) and `STUDY_NOT_ACCESSIBLE` (a link to a study the caller can't access now).
 - `update_journal_entry(p_entry_id, p_body, p_study_id)` (task 3.1): replaces the text and the link (`null` removes it). Errors `NOT_FOUND` (missing, or someone else's), `INVALID_INPUT`, and `STUDY_NOT_ACCESSIBLE` only when the link moves to a different study the caller can't access. Deleting an entry is a plain delete of the caller's own row (RLS).
 - `list_journal_entries(p_entry_id default null, p_before_created_at default null, p_before_id default null, p_limit default 30) → (id, body, study_id, study_title, study_date, created_at, updated_at)` (task 3.2): the caller's own entries, newest first, with the linked study's title and date (users can't read `studies`). Keyset paging on (`created_at`, `id`); `p_limit` is clamped to 1–100; `p_entry_id` returns that one entry, or nothing if it isn't the caller's.
-- `my_library() → (study_id, study_date, title, cover_url, bookmarked, journal_count, post_count, accessible)`
+- `my_library() → (study_id, study_date, title, cover_path, bookmarked, journal_count, post_count, accessible)` (task 3.3): every published study the caller has interacted with (a bookmark or a linked journal entry; group posts join in 4.1, `post_count` is 0 until then), newest study first. `accessible` is the R1/R2 rule for each row (in the caller's window, or reached through the interaction while the paywall is off or the caller is entitled); the app shows a lock when it's false. Unpublished studies are left out. `cover_path` like `home_studies` (changed from `cover_url`, 2026-11-30). The reader's bookmark toggle reads its state from this list.
 - `set_my_timezone(p_tz)`: errors `INVALID_TIMEZONE`, `TIMEZONE_CHANGE_LIMIT`
 - Profile rules (task 1.1, raised by triggers on `profiles` and on sign-up): `INVALID_DISPLAY_NAME` (not 1–40 characters after trimming, or contains control characters), `TERMS_NOT_ACCEPTED` (sign-up metadata lacks `terms_accepted: true`). Sign-up metadata: `display_name`, `terms_accepted`, `timezone` (optional; invalid → `UTC`).
 - `delete-account` (task 1.5), JSON `{ error: { code, message } }`: `METHOD_NOT_ALLOWED` (405, anything but POST), `NOT_AUTHENTICATED` (401, no valid user session), `DELETE_FAILED` (500). Success is `200 { deleted: true }`, also when the account was already gone, so retries are safe. The account comes only from the verified JWT; the function reads no body.
@@ -318,7 +318,7 @@ UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Date
 ## 11. Seed data and test clock
 - `supabase/seed.sql` (local only) creates `alice@test.local` (UTC), `bob@test.local` (Australia/Sydney) and `carol@test.local` (Pacific/Honolulu) with the local-only password `grow365-local-1` (task 1.2; Maestro signs in as alice). pgTAP creates its own users under `@pgtap.local`, so they never collide with the seed; studies for `current_date − 10` to `current_date + 3`, computed at seed time so local always has a yesterday, today and tomorrow; one open group and one locked group (password `grow365-test`); a few posts and journal entries.
 - Server-side time tests call `private.*` functions with fixed `p_now` values.
-- E2E tests that need time to pass use `scripts/shift-study-dates.mjs <days>` to move all study dates in the local database (refuses to run against anything but localhost).
+- E2E tests that need time to pass use `scripts/shift-study-dates.js <days>` to move all study dates in the local database (refuses unless the Supabase CLI reports the local stack as its target). During `npm run e2e`, flows call it through `.maestro/scripts/shift-study-dates.js` (a helper served on 127.0.0.1 behind a random token); `DAYS: reset` and the end of the run put the dates back (task 3.3).
 - Seed passwords and test accounts never go to a cloud project. The reviewer demo account (Phase 6.4) is created separately.
 
 ## 12. Open questions for the ministry

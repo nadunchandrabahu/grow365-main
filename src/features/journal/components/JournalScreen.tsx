@@ -13,9 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { useJournalEntries, type JournalEntry } from '@/features/journal/api/journal';
+import { MyStudiesList } from '@/features/library/components/MyStudiesList';
 import { deviceTimeZone, entryDay, type EntryDay } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { useTheme } from '@/theme';
+import { fontFamilies, useTheme } from '@/theme';
 
 type Row = { entry: JournalEntry; day: EntryDay; index: number };
 type Section = { key: string; title: string; data: Row[] };
@@ -36,13 +37,16 @@ export function groupByMonth(entries: JournalEntry[], timeZone: string | undefin
  * The Journal tab (task 3.2, SPEC §2, R7): the person's private entries, newest first, grouped by
  * month. Each entry reads like a notebook line: the day in the margin, a thin orange margin rule,
  * then the opening lines and the study it's about. Loading, empty, error and offline states; pull
- * to refresh; more pages load as the list nears its end. "My Studies" joins as a second segment
- * in 3.3.
+ * to refresh; more pages load as the list nears its end. The second segment, My Studies
+ * (task 3.3), lists the studies the person bookmarked or wrote about.
  */
+export type JournalSegment = 'entries' | 'library';
+
 export function JournalScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
   const journal = useJournalEntries();
+  const [segment, setSegment] = useState<JournalSegment>('entries');
   const [refreshing, setRefreshing] = useState(false);
   const offline = journal.isError && isOfflineError(journal.error);
 
@@ -76,12 +80,15 @@ export function JournalScreen() {
             Only you can see your journal.
           </Text>
         </View>
-        {entries.length > 0 ? (
+        {segment === 'entries' && entries.length > 0 ? (
           <Button testID="journal-new" label="New entry" onPress={newEntry} />
         ) : null}
       </View>
+      <Segments value={segment} onChange={setSegment} />
 
-      {journal.data ? (
+      {segment === 'library' ? (
+        <MyStudiesList />
+      ) : journal.data ? (
         <SectionList
           testID="journal-list"
           sections={sections}
@@ -176,6 +183,76 @@ export function JournalScreen() {
   );
 }
 
+const SEGMENTS: { value: JournalSegment; label: string; testID: string }[] = [
+  { value: 'entries', label: 'Entries', testID: 'journal-segment-entries' },
+  { value: 'library', label: 'My Studies', testID: 'journal-segment-library' },
+];
+
+/**
+ * Entries | My Studies. Peers, so switching is instant (no slide); the selected one is marked by
+ * weight, colour and an underline, not colour alone.
+ */
+function Segments({
+  value,
+  onChange,
+}: {
+  value: JournalSegment;
+  onChange: (value: JournalSegment) => void;
+}) {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[
+        styles.segments,
+        {
+          marginHorizontal: spacing.xl,
+          marginTop: spacing.md,
+          gap: spacing.xl,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      {SEGMENTS.map((segment) => {
+        const selected = segment.value === value;
+        return (
+          <Pressable
+            key={segment.value}
+            testID={segment.testID}
+            accessibilityRole="tab"
+            accessibilityLabel={segment.label}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(segment.value)}
+            style={({ pressed }) => [
+              styles.segment,
+              { minHeight: minTouchTarget, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Text
+              style={[
+                // Same size either way, so the two sit on one baseline; weight marks the choice.
+                typography.body,
+                {
+                  fontFamily: selected ? fontFamilies.medium : fontFamilies.regular,
+                  color: selected ? colors.link : colors.textMuted,
+                },
+              ]}
+            >
+              {segment.label}
+            </Text>
+            <View
+              style={[
+                styles.segmentMark,
+                { backgroundColor: selected ? colors.primary : 'transparent' },
+              ]}
+            />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function EntryRow({ row, onPress }: { row: Row; onPress: () => void }) {
   const { colors, spacing, typography } = useTheme();
   const { entry, day, index } = row;
@@ -266,4 +343,7 @@ const styles = StyleSheet.create({
   // The notebook's margin line.
   rule: { width: 2, borderRadius: 1 },
   emptyRule: { width: 40, height: 3, borderRadius: 2 },
+  segments: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  segment: { justifyContent: 'flex-end' },
+  segmentMark: { height: 2, borderRadius: 1, marginTop: 10 },
 });

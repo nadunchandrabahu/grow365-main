@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useCallback, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeOut, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -10,7 +11,8 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
-import { homeKeys, type HomePage } from '@/features/home/api/homeStudies';
+import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
+import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
 import { parseReaderMessage } from '@/features/reader/lib/messages';
@@ -23,7 +25,7 @@ import {
   readerStatus,
 } from '@/features/reader/lib/readerStatus';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
-import { isOfflineError, studyErrorMessage } from '@/lib/errors';
+import { bookmarkErrorMessage, isOfflineError, studyErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /** What Home already knows about the study, so the header and cover show at once. */
@@ -44,8 +46,9 @@ function useHomePreview(studyId: string): Preview | null {
  * study opens (get_study, R1/R2). The page loads in the hardened WebView in the server's reader
  * mode; only the study itself may load there, every other link leaves the app. The cover stays
  * up until the page paints, then fades away. Reading time is reported per R3.
- * The header's Journal button (task 3.2) opens a new entry linked to this study once the server
- * has opened it; the bookmark toggle joins with 3.3.
+ * Once the server has opened it, the header has the bookmark toggle (task 3.3: a bookmarked
+ * study stays in My Studies and keeps opening after it leaves Home, R2) and the Journal button
+ * (task 3.2: a new entry linked to this study).
  */
 export function StudyReaderScreen() {
   const { colors, typography } = useTheme();
@@ -65,7 +68,7 @@ export function StudyReaderScreen() {
         options={{
           headerTitle: title,
           headerTitleStyle: { fontFamily: typography.heading.fontFamily, color: colors.heading },
-          headerRight: study.data ? () => <JournalButton studyId={studyId} /> : undefined,
+          headerRight: study.data ? () => <HeaderActions study={study.data} /> : undefined,
         }}
       />
       {study.data ? (
@@ -76,6 +79,84 @@ export function StudyReaderScreen() {
         <CoverSkeleton coverUrl={preview?.coverUrl ?? null} />
       )}
     </SafeAreaView>
+  );
+}
+
+function HeaderActions({ study }: { study: ReaderStudy }) {
+  return (
+    <View style={styles.row}>
+      <BookmarkButton study={study} />
+      <JournalButton studyId={study.id} />
+    </View>
+  );
+}
+
+/**
+ * The bookmark toggle (task 3.3). Its state comes from My Studies (my_library), so the two always
+ * agree; it shows once that has loaded. Removing the last thing that keeps an older study in
+ * My Studies would close it for good, so that asks first.
+ */
+function BookmarkButton({ study }: { study: ReaderStudy }) {
+  const { colors, minTouchTarget } = useTheme();
+  const library = useMyLibrary();
+  const home = useHomePages();
+  const setBookmark = useSetBookmark();
+  if (!library.data) return null;
+
+  const item = library.data.find((s) => s.id === study.id);
+  const bookmarked = item?.bookmarked ?? false;
+
+  const save = (next: boolean) =>
+    setBookmark.mutate(
+      { study, bookmarked: next },
+      {
+        onError: (error) => Alert.alert('Bookmark not changed', bookmarkErrorMessage(error)),
+      },
+    );
+
+  const onPress = () => {
+    if (!bookmarked) return save(true);
+    const inWindow = home.data?.some((page) => page.date === study.date) ?? false;
+    if (inWindow || (item && keptWithoutBookmark(item))) return save(false);
+    Alert.alert(
+      'Remove bookmark?',
+      'This study is no longer on Home. Without the bookmark it leaves My Studies and won’t open again.',
+      [
+        { text: 'Keep', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => save(false) },
+      ],
+    );
+  };
+
+  return (
+    <Pressable
+      testID="reader-bookmark"
+      accessibilityRole="button"
+      accessibilityLabel={bookmarked ? 'Remove bookmark' : 'Bookmark this study'}
+      accessibilityState={{ selected: bookmarked }}
+      accessibilityHint={bookmarked ? undefined : 'Keeps it in My Studies, in your Journal'}
+      hitSlop={8}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minWidth: minTouchTarget,
+        minHeight: minTouchTarget,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <SymbolView
+        testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
+        name={
+          bookmarked
+            ? { ios: 'bookmark.fill', android: 'bookmark_added' }
+            : { ios: 'bookmark', android: 'bookmark' }
+        }
+        size={24}
+        tintColor={colors.link}
+        fallback={<Text style={{ color: colors.link }}>{bookmarked ? 'Saved' : 'Save'}</Text>}
+      />
+    </Pressable>
   );
 }
 
