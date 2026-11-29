@@ -18,6 +18,25 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Phase 2 gate · AWAITING DEVICE SIGN-OFF + CONTENT-TEAM TRIAL
+Verifier (second run, HEAD 2035d9d): **PASS**.
+- Re-ran `npm run verify`: Jest 40/567, pgTAP 13/247, Deno 62, lint and typecheck clean. Doctor 20/20.
+- Confirmed the streak and reader flow edits are stricter, with no assertion lost.
+- Its remaining gaps are all human steps: this checklist, the trial, and iOS.
+Checks: full `npm run e2e` 13/13 on the updated packages; after the flow fixes, `streak,reader,smoke` 5/5 and Reader 1/1.
+Pixel: the dev build was rebuilt for the Expo patch update. One `packageDebug` failure came from stale incremental output after the emulator build; I cleared it and the rebuild succeeded. The app runs against the cloud dev Metro.
+Device checklist (human, Pixel, cloud dev; iOS blocked on the Apple account, Android-only sign-off approved):
+1. Close and reopen Grow365 Dev → Home opens signed in, with today's study and the streak chip.   [ ] Android
+2. Home: swipe to Yesterday and Tomorrow and back; the dots follow, covers are sharp, text is readable; pull down to refresh.   [ ] Android
+3. Reader: open today's study → the page loads under the header; scroll it; a link opens outside the app; Back returns to Home.   [ ] Android
+4. Streak: read today's study for at least 40 s, go Back → the celebration plays once (bounce, rings, leaf burst, one buzz), and the chip is filled. Open and go back again → nothing plays.   [ ] Android
+5. Reopen: with a second account (or tomorrow), read for at least 40 s, swipe the app closed from the reader, reopen → the celebration plays on Home.   [ ] Android
+6. Reduce Motion: Settings → Accessibility → Remove animations on, then repeat 5 with another account or day → only a short fade and one buzz. Turn it back off.   [ ] Android
+7. Offline: airplane mode, reopen the app → Home shows the cached studies; opening a study shows the offline message with Retry. Airplane mode off → Retry works.   [ ] Android
+8. Dark mode: switch the phone to dark → Home, the chip and the reader header all read well.   [ ] Android
+Content-team trial (Phase 2 gate): someone at the ministry fills in the dev study Form (a date in the next 3 days, a title, the Adobe Express link) → within a minute the Sheet's `Sync status` says OK → in the app, pull to refresh → the study appears on that day's page and opens in the reader.   [ ] done
+Next: the human's results. Then the "Phase 2 complete" entry, and Phase 3 starts with 3.1 Tables and rules `[plan-first]`.
+
 ### 2026-11-29 · Phase 2 gate: verifier FAIL, correction and fixes
 Verifier (first run): **FAIL**, for one false evidence claim. Code, RLS and the private allowlist, reader hardening, secrets, date logic and test integrity all held up. Its re-run of `npm run verify` and doctor matched mine.
 **Correction:**
