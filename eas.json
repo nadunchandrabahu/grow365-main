@@ -15,6 +15,11 @@
       "environment": "preview",
       "env": { "APP_VARIANT": "preview" }
     },
+    "ios-simulator": {
+      "extends": "preview",
+      "env": { "APP_VARIANT": "preview" },
+      "ios": { "simulator": true }
+    },
     "production": {
       "environment": "production",
       "autoIncrement": true,

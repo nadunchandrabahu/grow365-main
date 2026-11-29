@@ -18,6 +18,20 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · iOS preview in the browser (Appetize) · IN PROGRESS
+Human: wanted to see the app on iOS without installing it; chose the Appetize route and approved the `eas build`, the `eas env` changes for the preview environment and the upload to Appetize.
+- EAS Simulator (Expo's cloud iOS simulator) is not enabled on the account yet: `eas simulator:availability` → `"available": false`.
+- EAS `preview` environment (preview only; values never printed or committed):
+  - `EXPO_PUBLIC_SUPABASE_URL` overwritten. It pointed at a different Supabase project (set 22 Jul, before this repo's cloud dev); it now points at cloud dev (Grow365-data).
+  - Created `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (sensitive) and `EXPO_PUBLIC_APP_ENV=dev`.
+  - Left the old `EXPO_PUBLIC_SUPABASE_ANON_KEY` untouched; the app doesn't read it.
+- `eas.json`: new `ios-simulator` profile (extends preview, `ios.simulator: true`, Grow365 Preview identity). It needs no Apple credentials. `src/__tests__/eas-json.test.ts` covers it (11 passed).
+- EAS build `136ee00b-4305-45dd-bc5b-e3a806b48d31` (iOS simulator, buildNumber 1) → **FINISHED** 17:01. Downloaded to the gitignored `artifacts/ios/grow365-preview-ios-simulator.tar.gz` (31 MB, `Grow365Preview.app`).
+  - Bundle check: the cloud dev URL and a publishable key are embedded; no local URL. `sb_secret_` appears only once, as the guard string in `src/lib/env.ts`.
+- Waiting on the human: upload it to Appetize, then look through the app on iOS (layout, safe areas, fonts, dark mode, reader).
+- Limits: a simulator can't show haptics, and streaming lag makes motion look rougher than on a phone. The build embeds the JS at build time, so it won't pick up later changes without a rebuild.
+- EAS warned that `ios.infoPlist.ITSAppUsesNonExemptEncryption` is missing; set it before the first TestFlight build (6.x).
+
 ### 2026-11-29 · Task 2.6 follow-up: celebration hidden behind the back transition · AWAITING DEVICE RE-CHECK (Pixel)
 Human: "is there supposed to be a celebration when a streak number goes up? because i don't see it". The Pixel's animation settings are all 1.0, so Remove animations is off.
 Cause:

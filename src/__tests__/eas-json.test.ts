@@ -4,20 +4,22 @@
 import easJson from '../../eas.json';
 
 type Profile = {
+  extends?: string;
   developmentClient?: boolean;
   distribution?: string;
   environment?: string;
   env?: Record<string, string>;
   withoutCredentials?: boolean;
   android?: { buildType?: string; withoutCredentials?: boolean };
+  ios?: { simulator?: boolean };
 };
 
 const eas = easJson as unknown as { build: Record<string, Profile> };
 
 describe('eas.json build profiles', () => {
-  it('has exactly the four planned profiles', () => {
+  it('has exactly the planned profiles', () => {
     expect(Object.keys(eas.build).sort()).toEqual(
-      ['development', 'e2e-test', 'preview', 'production'].sort(),
+      ['development', 'e2e-test', 'ios-simulator', 'preview', 'production'].sort(),
     );
   });
 
@@ -26,6 +28,7 @@ describe('eas.json build profiles', () => {
     ['preview', 'preview'],
     ['production', 'production'],
     ['e2e-test', 'e2e'],
+    ['ios-simulator', 'preview'],
   ])('%s sets APP_VARIANT=%s explicitly', (profile, variant) => {
     expect(eas.build[profile].env?.APP_VARIANT).toBe(variant);
   });
@@ -43,6 +46,14 @@ describe('eas.json build profiles', () => {
   it('production is a store build, not a dev client', () => {
     expect(eas.build.production.developmentClient).not.toBe(true);
     expect(eas.build.production.distribution ?? 'store').toBe('store');
+  });
+
+  it('ios-simulator is a preview build for the iOS simulator (Appetize), not a dev client', () => {
+    const sim = eas.build['ios-simulator'];
+    expect(sim.extends).toBe('preview');
+    expect(sim.ios?.simulator).toBe(true);
+    expect(sim.developmentClient).not.toBe(true);
+    expect(sim.environment ?? eas.build.preview.environment).toBe('preview');
   });
 
   it('e2e-test is an Android APK built without credentials, not a dev client', () => {
