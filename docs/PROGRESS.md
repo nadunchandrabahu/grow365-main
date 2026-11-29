@@ -18,6 +18,30 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Phase 2 gate: verifier FAIL, correction and fixes
+Verifier (first run): **FAIL**, for one false evidence claim. Code, RLS and the private allowlist, reader hardening, secrets, date logic and test integrity all held up. Its re-run of `npm run verify` and doctor matched mine.
+**Correction:**
+- The gate-prep entry below says "I checked `streak-before`/`after` (outlined 0 → filled 1, light and dark)". That was wrong for the gate run.
+- In the full suite the Reader flow runs first and completes alice's study, so `streak-before-light.png` already showed a filled "1". The Streak flow accepted any starting state and showed no growth.
+- I had confused it with `home-today-dark.png`, which is outlined "0" because it was taken before the Reader flow.
+Fixes:
+- `.maestro/streak.yaml`:
+  - creates a new account each run (`subflows/create-account.yaml`), then strictly expects "No streak yet…" before and "1-day streak. You’ve read today’s study." after;
+  - this also proves R3 completion end to end, because the chip fills only after a completed view.
+- `.maestro/reader.yaml`:
+  - the 25 s read uses the `evalScript` hold, because the optional-wait pause can end early;
+  - the "scrolled" screenshot is removed: it matched the first shot (same MD5), and a coordinate drag didn't scroll Adobe's page under Maestro either. Scrolling stays a phone check (2.5 Pixel check passed).
+- SPEC §4: the allowlist sentence now names all four RPCs (`home_studies`, `record_study_view`, `get_study`, `get_my_streak`), matching `security.test.sql`.
+- EAS `preview` environment: deleted the orphan `EXPO_PUBLIC_SUPABASE_ANON_KEY` (human approved). It now holds only `EXPO_PUBLIC_APP_ENV`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_SUPABASE_URL`.
+Proof:
+- Maestro `--include-tags streak,reader,smoke` → **5/5 passed** (6m 26s); Reader alone re-run after removing the screenshot → passed.
+- Screenshots I opened:
+  - `streak-before-light.png`: new account "E2E Person", outlined "0";
+  - `streak-after-dark.png`: filled orange "1";
+  - `reader-page-light.png`: the Adobe page under the native header.
+Noted, not changed: `studies.test.sql` uses T = 14:00 UTC where SPEC §10.1 says 13:30. Both give the same local dates.
+Still open for the gate: rebuild the Pixel dev build (native patch update), the human's device checklist, the content-team trial, and a second verifier run.
+
 ### 2026-11-29 · Phase 2 gate prep: Expo SDK 58 patch updates
 At the gate, `npm run doctor` failed one check: 9 packages were behind SDK 58's expected versions. Earlier gates were 20/20, so these were new upstream patch releases. The human chose "Update now, then run the gate".
 - `npx expo install --fix`:

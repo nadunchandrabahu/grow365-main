@@ -44,19 +44,14 @@ env:
 - takeScreenshot: screens/reader-page-dark
 - setDarkMode: disabled
 
-- swipe:
-    direction: UP
-    duration: 600
-- waitForAnimationToEnd
-- takeScreenshot: screens/reader-page-scrolled
+# No "scrolled" screenshot: Maestro's swipe doesn't scroll Adobe's page on the emulator (direction and
+# coordinate drags both left it unchanged; Phase 2 gate verifier, 2026-11-29), so the shot proved
+# nothing. Scrolling is checked by hand on the phone (2.5 device check).
 
-# Read for 25 s, more than R3's 20 s threshold. (Maestro has no sleep: wait for something that
-# never appears.) The view is reported every 15 s and on the way out; check study_views after.
-- extendedWaitUntil:
-    visible:
-      id: never-shown
-    timeout: 25000
-    optional: true
+# Read for 25 s, more than R3's 20 s threshold. Maestro has no sleep, and an optional wait for
+# something that never shows can end early (10.7 s seen 2026-11-29), so a script holds the flow for
+# exactly 25 s. The Streak flow proves the view completes (the chip fills only after it does).
+- evalScript: ${ (function () { var end = Date.now() + 25000; while (Date.now() < end) {} })() }
 
 - back
 - extendedWaitUntil:

@@ -1,7 +1,9 @@
-# Task 2.6: the Home streak chip. Sign in → the chip shows → read today's study past R3's 20 s →
-# back on Home the chip says today's study is read (and the streak grew if it wasn't before).
-# Signs in as the local seed user alice (UTC). Needs internet on the emulator (Adobe's page).
-# Earlier runs may already have read today's study, so the first check accepts any chip state.
+# Task 2.6: the Home streak chip. A brand-new account → the chip says there's no streak yet → read
+# today's study past R3's 20 s → back on Home the chip says "1-day streak", today read.
+# A fresh account each run (not alice, whom the Reader flow has already read for) makes the start
+# state certain, so the screenshots really show 0 → 1 (Phase 2 gate verifier, 2026-11-29). This also
+# proves R3 completion end to end: the chip only fills after a completed view.
+# Needs the local stack, Metro with the local .env, and internet on the emulator (Adobe's page).
 appId: ${APP_ID}
 name: Streak
 tags:
@@ -12,15 +14,13 @@ env:
 ---
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
-- runFlow: subflows/sign-in.yaml
+- runFlow: subflows/create-account.yaml
 - extendedWaitUntil:
     visible:
       id: streak-chip
+      text: 'No streak yet\. Read today’s study to start one\.'
     timeout: 30000
-    label: The streak chip shows
-- assertVisible:
-    id: streak-chip
-    text: '(No streak yet\. Read today’s study to start one\.|\d+-day streak\. .*)'
+    label: A new account has no streak yet
 - takeScreenshot: screens/streak-before-light
 
 - tapOn:
@@ -46,9 +46,9 @@ env:
 - extendedWaitUntil:
     visible:
       id: streak-chip
-      text: '\d+-day streak\. You’ve read today’s study\.'
+      text: '1-day streak\. You’ve read today’s study\.'
     timeout: 15000
-    label: The chip says today's study is read
+    label: The streak grew to 1 and today is read
 - waitForAnimationToEnd
 - takeScreenshot: screens/streak-after-light
 - setDarkMode: enabled
