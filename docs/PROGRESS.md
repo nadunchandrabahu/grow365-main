@@ -18,6 +18,27 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Phase 2 gate prep: Expo SDK 58 patch updates
+At the gate, `npm run doctor` failed one check: 9 packages were behind SDK 58's expected versions. Earlier gates were 20/20, so these were new upstream patch releases. The human chose "Update now, then run the gate".
+- `npx expo install --fix`:
+  - expo 58.0.26 → 58.1.0
+  - @expo/ui 58.0.30
+  - expo-crypto 58.0.9
+  - expo-dev-client 58.0.22
+  - expo-glass-effect 58.0.6
+  - expo-image 58.0.19
+  - expo-router 58.0.33
+  - expo-splash-screen 58.0.15
+  - jest-expo 58.0.16
+  - `deno.lock` picked up the package list too.
+- `npm run doctor` → **20/20 checks passed**; dependencies up to date.
+- `npm run verify` on the new versions → Jest **40 suites / 567 passed**; pgTAP **13 files / 247 passed**; Deno **62 passed**, 0 failed.
+- Emulator dev build rebuilt (`expo run:android`, 8m 21s).
+- Full `npm run e2e` on the updated build (local stack reset to the seed) → **13/13 flows passed** in 20m 6s.
+  - The flows: Auth session, Change password, Delete account, Health, Home, Launch, Password reset, Profile links, Reader, Reader spike, Sign up, Streak, Themes.
+  - 55 screenshots. I checked `streak-before`/`after` (outlined 0 → filled 1, light and dark), `home-today-dark` and `reader-page-light` (the Adobe page under the native header).
+- The Pixel's dev build also needs a rebuild before the gate's device check, because the native modules changed.
+
 ### 2026-11-29 · Task 2.6 follow-up: a bigger celebration, and celebrating after a reopen · DONE (Android); reopen on device still to be seen
 Human: "can we make the celebration animation longer, and more attention grabbing, will the animation also happen for example if the user reads the bible study and then quits the app and reopens to the home screen?"
 - Answer before this change: no. The chip only celebrated growth it saw while running; a fresh launch took the first value as the baseline.
