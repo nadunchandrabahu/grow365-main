@@ -176,9 +176,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: RNTL tests; Maestro create/edit/delete flow with screenshots.
   - Status (2026-11-30): Android `DONE`. Native tabs (Home, Journal, Profile; decided with the human), the Journal list and editor, encrypted on-device drafts, the reader's Journal button, and `list_journal_entries` (on cloud dev). Proof: 602 unit tests, 349 pgTAP, 12/12 app mutants, full Maestro 14/14 incl. the new Journal flow, and the human's 8-step Pixel check. iOS `BLOCKED: Apple Developer account`.
 
-- [ ] **3.3 Bookmarks and My Studies** (2026-11-30: built and proven on the emulator; AWAITING DEVICE CHECK and the cloud dev push)
+- [x] **3.3 Bookmarks and My Studies**
   - Acceptance: bookmark toggle in the reader; a "My Studies" view (segment in the Journal tab) listing every study the user has interacted with, via `my_library()`, each opening in the reader when `accessible` is true and showing a lock otherwise (the lock appears only after Phase 7).
   - Proof: pgTAP proving an old study opens with an interaction and doesn't without one; with `paywall_enabled = true` and no entitlement it is locked. Maestro flow: bookmark today's study, shift the local study dates back 10 days with the script in SPEC §11, confirm it's still listed and opens.
+  - Status (2026-11-30): Android `DONE`. The reader's bookmark toggle, an Entries | My Studies segment in the Journal tab, `my_library()` (on cloud dev) and the SPEC §11 date-shift script. Proof: 651 unit tests, 373 pgTAP (library 24), 7/7 SQL and 10/10 app mutants, Maestro library + journal + smoke 5/5 incl. the 10-day shift, and the human's 6-step Pixel check. iOS `BLOCKED: Apple Developer account`.
 
 ---
 

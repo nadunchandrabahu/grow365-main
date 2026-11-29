@@ -18,7 +18,7 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-11-30 · Task 3.3 Bookmarks and My Studies · AWAITING DEVICE CHECK (Android); iOS BLOCKED: Apple Developer account
+### 2026-11-30 · Task 3.3 Bookmarks and My Studies · DONE (Android); iOS BLOCKED: Apple Developer account
 Changed:
 - **Migration `20261129151543_my_library.sql`:** `my_library()` lists every published study the caller bookmarked or linked a journal entry to, newest first, with `bookmarked`, `journal_count`, `post_count` (0 until 4.1) and `accessible`.
   - `accessible` is the R1/R2 rule for each row (window in the caller's timezone, or the interaction with paywall off or an entitlement).
@@ -66,13 +66,14 @@ Proof:
   - `reader-remove-bookmark-light.png`: the dialog copy.
   - `library-empty-light.png`.
   - `journal-list-light.png`: the Entries segment selected, with New entry.
+Device check: the human ran all 6 steps on the Pixel against cloud dev: "everything works" (2026-11-30).
 Device check (human, Pixel against cloud dev, after `my_library` is pushed there):
-1. Open today's study → tap the bookmark icon next to Journal → it fills (Android: bookmark with a tick).   [ ] Android  [ ] iPhone
-2. Journal → My Studies → the study is listed, "Bookmarked" → tap it → it opens.   [ ] Android  [ ] iPhone
-3. Write a journal entry linked to yesterday's study → My Studies shows it with "1 journal entry".   [ ] Android  [ ] iPhone
-4. Tap the bookmark again on today's study → it empties at once with no question; My Studies no longer lists it (unless it has an entry).   [ ] Android  [ ] iPhone
-5. Airplane mode → tap the bookmark → "Bookmark not changed / You're offline…" and the icon goes back. My Studies shows its offline message or the list loaded earlier.   [ ] Android  [ ] iPhone
-6. Switching Entries and My Studies feels instant; TalkBack reads them as tabs, with the selected one announced.   [ ] Android  [ ] iPhone
+1. Open today's study → tap the bookmark icon next to Journal → it fills (Android: bookmark with a tick).   [x] Android  [ ] iPhone
+2. Journal → My Studies → the study is listed, "Bookmarked" → tap it → it opens.   [x] Android  [ ] iPhone
+3. Write a journal entry linked to yesterday's study → My Studies shows it with "1 journal entry".   [x] Android  [ ] iPhone
+4. Tap the bookmark again on today's study → it empties at once with no question; My Studies no longer lists it (unless it has an entry).   [x] Android  [ ] iPhone
+5. Airplane mode → tap the bookmark → "Bookmark not changed / You're offline…" and the icon goes back. My Studies shows its offline message or the list loaded earlier.   [x] Android  [ ] iPhone
+6. Switching Entries and My Studies feels instant; TalkBack reads them as tabs, with the selected one announced.   [x] Android  [ ] iPhone
 Not verified / risks:
 - The lock can't appear until Phase 7 (paywall off). It's covered by pgTAP and RNTL only.
 - The Remove dialog for an old study can't be reached on the cloud project without waiting days; it's covered on the emulator by the date shift.
@@ -80,7 +81,7 @@ Not verified / risks:
 - **Pre-existing, not from 3.3:** a full Jest run ends with "A worker process has failed to exit gracefully". It also happens on the 3.2 code (stash check, 602 tests). Follow-up: find the open handle.
 Cloud dev (2026-11-30, human OK after the Pixel showed "We couldn’t load your studies" because `my_library` was missing there):
 - `db push --remote --dry-run` listed only `20261129151543_my_library.sql`, no seeds. Then `db push --remote --yes` applied it to Grow365-data.
-Next: the device check. After that, 4.1 Group tables (plan-first).
+Next: 4.1 Group tables (plan-first).
 
 ---
 
