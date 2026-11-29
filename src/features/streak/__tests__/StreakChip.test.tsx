@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
 
+import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
+
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -137,13 +139,34 @@ describe('streak chip', () => {
     expect(
       await screen.findByLabelText('3-day streak. You’ve read today’s study.'),
     ).toHaveTextContent('3');
-    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+    // It waits for the screen to settle (CELEBRATE_AFTER_MS), then plays once.
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    await waitFor(() => expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1));
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(
       Haptics.NotificationFeedbackType.Success,
     );
     expect(announce).toHaveBeenCalledWith('Streak grew to 3 days.');
     await act(async () => control.props.onRefresh());
     expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('celebrates only once the screen has settled (after the back transition)', async () => {
+    await openHome();
+    await screen.findByLabelText('2-day streak. Read today’s study to keep it going.');
+    jest.useFakeTimers();
+    streakIs(3, 5, true);
+    const control = screen.getByTestId('home-scroll').props.refreshControl as {
+      props: { onRefresh: () => void };
+    };
+    await act(async () => control.props.onRefresh());
+    await act(async () => jest.advanceTimersByTime(0)); // TanStack Query notifies on a 0 ms timer
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent('3');
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(CELEBRATE_AFTER_MS - 1));
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+    expect(CELEBRATE_AFTER_MS).toBeGreaterThanOrEqual(400); // longer than the ~350 ms back slide
   });
 
   it('updates after a completed view in the reader, celebrating back on Home', async () => {

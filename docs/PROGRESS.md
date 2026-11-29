@@ -18,6 +18,26 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-29 · Task 2.6 follow-up: celebration hidden behind the back transition · AWAITING DEVICE RE-CHECK (Pixel)
+Human: "is there supposed to be a celebration when a streak number goes up? because i don't see it". The Pixel's animation settings are all 1.0, so Remove animations is off.
+Cause:
+- A read longer than about 30 s completes inside the reader, and the streak refetches there while Home is hidden.
+- Home counts as focused as soon as Back is tapped, so the 0.4 s celebration played underneath the reader as it slid away.
+- The emulator flow only checked the end state, so it couldn't see this.
+Changed:
+- `StreakChip.tsx`: the celebration now starts `CELEBRATE_AFTER_MS` = 450 ms after the growth is seen, after the ~350 ms back slide. A pending celebration is cancelled only if Home unmounts.
+- Slightly more visible: a 1.15 swell, the leaf unfurling from 0.5, and one soft orange ring spreading and fading (600 ms). Haptic and announcement fire at the start of the swell. Reduce Motion is unchanged (fade only).
+- New RNTL test with a fake clock: nothing at 449 ms, the celebration at 450 ms, and the delay at least 400 ms. Mutating the delay to 0 now fails it. The earlier real-time check didn't catch that mutant; this one does.
+- `.maestro/streak.yaml`: the "optional wait for never-shown" used as a 25 s pause ended after 10.7 s in one run. Only 12 s were counted, so the view didn't complete and the flow failed correctly. Replaced with an `evalScript` that holds the flow for exactly 25 s.
+  - One earlier failure of this flow was the UTC midnight rollover mid-flow: Home's 28 Nov card was re-read after the date changed. The server answered correctly (outlined "1").
+Proof:
+- `npm run verify:fast` → **39 suites, 553 passed**; typecheck, lint and format clean.
+- Maestro `--include-tags streak` → **passed** (2m 53s). Alice's 29 Nov view: 38 s, completed. `streak-after-light.png`: chip filled "2" (28 + 29 Nov), layout unchanged.
+Device re-check (human, Pixel, cloud dev): the growth only shows when the streak goes up, so use a new account, or wait until tomorrow on yours.
+1. Sign up a new account (or use yours tomorrow), open today's study and read for at least 40 s, then go Back → once the reader has slid away, the chip swells, a soft orange ring spreads from it, the number goes 0 → 1, and you feel one buzz.   [ ] Android
+2. Open the study and go back again → nothing plays.   [ ] Android
+Next: the human's re-check, then the Phase 2 gate.
+
 ### 2026-11-29 · Task 2.6 Streak · Android: DONE · iOS: BLOCKED: Apple Developer account
 - Human: ran the 5-step Pixel check against the cloud dev project and reported "all checks pass". The steps covered: the chip states, growth after reading (swell, leaf and buzz), no repeat celebration, Remove animations, and pull to refresh and layout.
 - Ticked 2.6 in PLAN. The iPhone check comes when the Apple account arrives.

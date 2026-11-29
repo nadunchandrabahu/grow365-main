@@ -34,12 +34,9 @@ env:
       id: study-reader-loading
     timeout: 60000
     label: The study page appears
-# Read for 25 s, more than R3's 20 s (Maestro has no sleep: wait for something that never shows).
-- extendedWaitUntil:
-    visible:
-      id: never-shown
-    timeout: 25000
-    optional: true
+# Read for 25 s, more than R3's 20 s. Maestro has no sleep, and an optional wait for something that
+# never shows can end early (10.7 s seen 2026-11-29), so a script holds the flow for exactly 25 s.
+- evalScript: ${ (function () { var end = Date.now() + 25000; while (Date.now() < end) {} })() }
 - back
 - extendedWaitUntil:
     visible:
