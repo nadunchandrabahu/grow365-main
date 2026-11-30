@@ -1,4 +1,4 @@
-# Task 4.4: a report reaches the moderators (R6). Alice reports Bob's post in "Thursday Night
+# Task 4.4: a report reaches the moderators (R6). Alice reports Carol's question in "Thursday Night
 # Study" → the local moderator (mod@test.local, seed) sees it in Profile → Moderation with the
 # post's words and Alice's reason → hides the post → the report leaves the queue → Alice no longer
 # sees the post. (The database also calls notify-report for the email; locally there's no Brevo
@@ -21,9 +21,14 @@ env:
 - tapOn: Groups
 - tapOn: Thursday Night Study
 - extendedWaitUntil:
-    visible: 'Today’s study was a good one.*'
+    visible:
+      id: group-today
     timeout: 15000
-- tapOn: 'More for Bob’s post.*'
+# Carol's question: no other flow reports it, so this report is always new whatever ran first
+# (Groups discussion reports Bob's newer post, which then sits on top; seen in the Phase 4 gate).
+- scrollUntilVisible:
+    element: 'More for Carol’s post.*'
+- tapOn: 'More for Carol’s post.*'
 - extendedWaitUntil:
     visible:
       id: post-actions
@@ -55,43 +60,45 @@ env:
     env:
       E2E_EMAIL: mod@test.local
 - runFlow: subflows/open-profile.yaml
+# Other flows file reports too (Groups join, Groups discussion), so the count isn't fixed; this
+# flow finds its own report by its reason (seen in the Phase 4 gate run, 2026-11-30).
 - extendedWaitUntil:
     visible:
       id: profile-moderation
-      text: 'Moderation: 1 open report'
+      text: 'Moderation: [0-9]+ open reports?'
     timeout: 15000
-    label: Profile shows the moderator one open report
+    label: Profile shows the moderator the open reports
 - takeScreenshot: screens/profile-moderation-light
 - tapOn:
     id: profile-moderation
-- extendedWaitUntil:
-    visible:
-      id: moderation-report-0
+- scrollUntilVisible:
+    element: Testing the moderation queue from Maestro.
     timeout: 15000
+    label: Alice's report is in the queue
 - assertVisible:
-    id: moderation-report-0-target
-    text: 'Today’s study was a good one.*'
-- assertVisible:
-    id: moderation-report-0-reason
-    text: Testing the moderation queue from Maestro.
+    text: 'How do you keep reading on busy days.*'
+    above:
+      text: Testing the moderation queue from Maestro.
 - takeScreenshot: screens/moderation-queue-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
 - takeScreenshot: screens/moderation-queue-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+# The Hide post button nearest below this report's reason is this report's own.
 - tapOn:
-    id: moderation-report-0-hide
+    text: Hide post
+    below:
+      text: Testing the moderation queue from Maestro.
 - extendedWaitUntil:
     visible: Hide this post?
     timeout: 5000
 - tapOn: Hide
 - extendedWaitUntil:
-    visible:
-      id: moderation-empty
+    notVisible: Testing the moderation queue from Maestro.
     timeout: 15000
     label: The report left the queue
-- takeScreenshot: screens/moderation-empty-light
+- takeScreenshot: screens/moderation-after-hide-light
 - back
 
 # Alice no longer sees the hidden post.
@@ -100,10 +107,6 @@ env:
 - tapOn: Groups
 - tapOn: Thursday Night Study
 - extendedWaitUntil:
-    visible:
-      id: group-today
+    visible: 'Today’s study was a good one.*'
     timeout: 15000
-- extendedWaitUntil:
-    visible: 'How do you keep reading on busy days.*'
-    timeout: 15000
-- assertNotVisible: 'Today’s study was a good one.*'
+- assertNotVisible: 'How do you keep reading on busy days.*'

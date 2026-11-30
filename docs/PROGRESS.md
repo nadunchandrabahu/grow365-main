@@ -18,6 +18,13 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Phase 4 gate fix: Moderation flow depended on flow order · DONE
+Found by the Phase 4 gate's full `npm run e2e` (18/19): Moderation expected exactly "1 open report" and tapped "More for Bob's post", but in the full suite Groups join and Groups discussion run first and leave reports of their own, and Bob's newer post sits above the one the flow meant.
+- First fix (any count, and find the card by its reason) then failed differently: "More for Bob's post" still hit Bob's newer post, which Alice had already reported, so the server kept that report (correct, R6: one open report per reporter and target) and no new one appeared. A `childOf` + `containsDescendants` selector for the exact post wasn't matched by Maestro.
+- Final fix (`.maestro/moderation.yaml`): Alice reports Carol's question, which no other flow reports; the queue check uses plain text (`above:`) and taps the Hide post nearest below this report's reason (`below:`). App code unchanged.
+- Proof: after `db reset`, Groups discussion → **passed** (5m 16s), then Moderation → **passed** (4m 8s) with two open reports in the queue (`moderation-queue-light` shows Bob's post reported by the discussion flow, and Carol's question by this one; the right one was hidden).
+- Memory: Claude Code stopped the emulator three times for low memory during these re-runs (27–28 GB of ~34 GB commit). The last run started the emulator as a normal Windows program, ran the two flows in the foreground and closed it straight after.
+
 ### 2026-11-30 · Task 4.4 Moderation operations · DONE (Android; iOS blocked on the Apple account; the ministry's moderator list is still §12 Q7)
 Device check (human, 2026-11-30, Pixel on cloud dev, after adding `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`): "it works as intended, I've checked it". Recorded as steps 1–5 confirmed: the report email arrived without the reported content, the queue showed and hid the post, and people and groups offered only Mark handled and Dismiss.
 Decisions (human, 2026-11-30):
