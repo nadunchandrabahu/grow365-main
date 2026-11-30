@@ -23,6 +23,8 @@ export default function AppLayout() {
   return (
     <ThemedStack>
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="profile/edit" options={headerOptions} />
+      <Stack.Screen name="profile/appearance" options={headerOptions} />
       <Stack.Screen name="profile/change-password" options={headerOptions} />
       <Stack.Screen name="profile/delete-account" options={headerOptions} />
       <Stack.Screen name="study/[id]" options={headerOptions} />

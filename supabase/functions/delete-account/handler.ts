@@ -10,8 +10,11 @@
 // the human, 2026-11-30; migration group_interactions, tested in account_deletion.test.sql and
 // end to end through this function on the local stack).
 //
+// Avatar files (R10, task 5.1): every file under avatars/{user_id}/ is removed through the Storage
+// API first (avatars.ts). If that fails, the account is NOT deleted and the caller gets
+// DELETE_FAILED, so they can try again and no photo outlives the account.
+//
 // Later tasks extend this before the auth user is deleted:
-// - 5.1: remove the caller's files under avatars/{user_id}/;
 // - 6.1: revoke Sign in with Apple tokens.
 //
 // Pure module: the caller and the Auth admin call are injected (index.ts wires the real ones),
@@ -26,6 +29,8 @@ export type DeleteAuthUserResult = {
 /** The verified caller and an admin action bound to the project's secret key. */
 export type Caller = {
   userId: string;
+  /** Removes every file in avatars/{userId}/; throws when that fails. */
+  removeAvatars: (userId: string) => Promise<unknown>;
   deleteAuthUser: (userId: string) => Promise<DeleteAuthUserResult>;
 };
 
@@ -54,6 +59,14 @@ export function createDeleteAccountHandler(deps: DeleteAccountDeps) {
     }
     if (caller === null || !UUID.test(caller.userId)) {
       return errorResponse(401, 'NOT_AUTHENTICATED', 'Sign in again, then try again.');
+    }
+
+    try {
+      await caller.removeAvatars(caller.userId);
+    } catch {
+      // Logged as a code only: never the user id, token or file names.
+      console.error('delete-account: AVATAR_REMOVAL_FAILED');
+      return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
     }
 
     let result: DeleteAuthUserResult;

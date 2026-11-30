@@ -123,12 +123,26 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       },
   );
 
-  // Public Storage URLs, as supabase-js builds them (no network).
+  // Storage: public URLs as supabase-js builds them (no network); uploads and removes are
+  // recorded jest mocks that succeed by default (task 5.1: avatars).
+  const uploads = jest.fn(
+    async (_bucket: string, path: string, _body: unknown, _options?: Record<string, unknown>) => ({
+      data: { path } as unknown,
+      error: null as unknown,
+    }),
+  );
+  const removes = jest.fn(async (_bucket: string, paths: string[]) => ({
+    data: paths.map((name) => ({ name })) as unknown,
+    error: null as unknown,
+  }));
   const storage = {
     from: (bucket: string) => ({
       getPublicUrl: (path: string) => ({
         data: { publicUrl: `https://storage.test/object/public/${bucket}/${path}` },
       }),
+      upload: (path: string, body: unknown, options?: Record<string, unknown>) =>
+        uploads(bucket, path, body, options),
+      remove: (paths: string[]) => removes(bucket, paths),
     }),
   };
 
@@ -155,8 +169,18 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // Every tab mounts at once, so the Groups tab (task 4.2) always asks.
     group_members: { data: [], error: null },
     groups: { data: [], error: null },
-    // Profile asks whether the person is a moderator (task 4.4): by default they aren't.
-    profiles: { data: [{ is_moderator: false }], error: null },
+    // Profile asks whether the person is a moderator (task 4.4): by default they aren't. It also
+    // reads the person's own row (task 5.1); `profileRow` holds it, and updates change it.
+    profiles: () => ({ data: [{ ...profileRow }], error: null }),
+  };
+  /** The signed-in person's profiles row, as the server would return it (task 5.1). */
+  const profileRow: Record<string, unknown> = {
+    is_moderator: false,
+    display_name: 'Alice',
+    avatar_path: null,
+    timezone: 'UTC',
+    theme: 'system',
+    created_at: '2026-11-01T00:00:00Z',
   };
   const selects = jest.fn(async (call: SelectCall) => {
     const answer = selectResults[call.table];
@@ -191,10 +215,41 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
   };
   // Table inserts (own-row RLS on the server, e.g. user_blocks): `from(table).insert(row)`.
   const inserts = jest.fn(async (_table: string, _row: unknown) => ({ error: null as unknown }));
+  // Table updates (own-row RLS on the server): `from(table).update(patch).eq(…).select(…)
+  // .maybeSingle()`. By default an update of `profiles` merges into `profileRow` and returns it,
+  // like PostgREST with `return=representation`; tests replace `updateResults[table]` to fail.
+  type UpdateCall = { table: string; patch: Record<string, unknown>; filters: unknown[][] };
+  const updateResults: Record<string, (call: UpdateCall) => { data: unknown; error: unknown }> = {
+    profiles: (call) => {
+      Object.assign(profileRow, call.patch);
+      return { data: { ...profileRow }, error: null };
+    },
+  };
+  const updates = jest.fn(async (call: UpdateCall) => {
+    const answer = updateResults[call.table];
+    return answer
+      ? answer(call)
+      : { data: null, error: { message: `no fake for update ${call.table}`, code: '42P01' } };
+  });
+  const update = (table: string, patch: Record<string, unknown>) => {
+    const call: UpdateCall = { table, patch, filters: [] };
+    const builder = {
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        updates(call).then(resolve, reject),
+    } as Record<string, unknown>;
+    for (const method of ['eq', 'select', 'maybeSingle']) {
+      builder[method] = (...args: unknown[]) => {
+        call.filters.push([method, ...args]);
+        return builder;
+      };
+    }
+    return builder;
+  };
   const from = (table: string) => ({
     delete: () => ({ eq: (column: string, value: unknown) => deletes(table, column, value) }),
     insert: (row: unknown) => inserts(table, row),
     select: (columns: string) => select(table, columns),
+    update: (patch: Record<string, unknown>) => update(table, patch),
   });
 
   // Realtime (task 4.3): `channel(name).on('postgres_changes', filter, handler).subscribe()`.
@@ -249,6 +304,11 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     functions,
     deletes,
     inserts,
+    updates,
+    updateResults,
+    uploads,
+    removes,
+    profileRow,
     channels,
     removeChannel,
     realtime,

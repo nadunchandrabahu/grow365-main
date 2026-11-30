@@ -27,6 +27,8 @@ Tabs (signed in):
      - Group info (header button) lists the members, with Leave group and Report group. The owner can't leave while others remain, and the last member leaving deletes the group. The owner also gets Edit name and description, the password sheet (set, change or remove), and Delete group.
      - Mute is left to Phase 5 (notifications).
 4. **Profile**: avatar, name, email, member since, current and longest streak. Rows: Edit profile, Change password, Appearance, Notifications, Privacy Policy, Terms, Help and contact, Delete account, Sign out, app version.
+   - Built in 5.1: the header shows the photo (or the initial) in an orange ring, the name, the email, the two streaks, "Member since <month year>" and the account's timezone (R1); pull to refresh; its own error and offline states with Try again. Edit profile saves the photo as soon as it's chosen (Change photo, Remove photo with a confirmation) and the name with Save name. Home's profile button shows the photo too, and Home greets with the saved name. The moderator's Moderation row (4.4) sits with the account rows.
+   - Built in 5.2: Appearance is its own screen (a row on Profile showing the current theme), with the four options as a radio list, each drawn as a small preview in that theme's own colours. Notifications arrives in 5.3.
 
 Stacks: Reader (from Home, My Studies, group study cards), Group home and Group info, Moderation queue (moderators only).
 
@@ -59,7 +61,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 
 **R7. Journal.** Entries are private to their author; there's no sharing in this version. Up to 10,000 characters, optional link to an accessible study, editable and deletable at any time. The privacy policy explains that entries are encrypted at rest by the hosting provider and shown only to the author in the app; staff with database access could technically read them. End-to-end encryption is a possible later improvement.
 
-**R8. Profiles and avatars.** Display name 1–40 characters. Avatar: square JPEG, 512 px, at most 1 MB, picked with the system photo picker. Avatars are publicly readable by URL (unguessable path); only the owner can write to their folder. Email is visible only to its owner. Other users see names and avatars only through group RPCs.
+**R8. Profiles and avatars.** Display name 1–40 characters. Avatar: square JPEG, 512 px, at most 1 MB, picked with the system photo picker. Avatars are publicly readable by URL (unguessable path); only the owner can write to their folder. Email is visible only to its owner. Other users see names and avatars only through group RPCs. Built in 5.1: the app picks with the system photo picker (square crop on Android and iOS), takes the centre square again, decodes at most 2048 px, resizes to 512 × 512 and saves JPEG at quality 0.85, stepping down to 0.4 until it fits 1 MB. Each upload gets a new path `{user_id}/{uuid}.jpg` (never overwritten, so caches never show an old photo); after `profiles.avatar_path` points at it, the previous file is removed (best effort; leftovers go with the account, R10). No camera, microphone or storage permission is used.
 
 **R9. Notifications.**
 - Daily reminder: a local notification at the user's chosen time (default 07:00), turned on when the user grants permission. Permission is asked in context (turning the reminder on, or after the first completed study), never at first launch.
@@ -76,7 +78,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - Cover image: if the row has an uploaded file, the function returns a signed Storage upload URL, Apps Script uploads the Drive file to it, then calls the function again to finalise. Without a file, the function reads the page's `og:image` (it may appear as `property=` or `name=`) and stores a copy. Covers live in the public `study-covers` bucket as `<study_date>.<ext>`.
 - Errors are written back to the row's `Error` column in plain language. To move a study to another date, mark the old row Unpublished and submit a new one.
 
-**R12. Themes.** Options: System (follows the phone's light/dark setting), Light, Cream, Dark. All share the brand accents. The study pages keep their own Adobe Express styling.
+**R12. Themes.** Options: System (follows the phone's light/dark setting), Light, Cream, Dark. All share the brand accents. The study pages keep their own Adobe Express styling. Built in 5.2: a choice applies at once, is kept on the phone (AsyncStorage, read before the splash screen hides so the app never flashes the wrong theme) and saved to `profiles.theme`. After sign-in, the account's theme replaces the phone's, unless the phone holds a choice that never reached the server (made offline), which is sent instead. Signed-out screens use the phone's choice.
 
 ## 4. Data model
 All tables are in `public` with RLS enabled unless noted. Timestamps are `timestamptz default now()`. `uid` means `uuid references auth.users(id) on delete cascade`.
@@ -181,7 +183,7 @@ Edge Functions:
 | Function | Auth | Purpose |
 |---|---|---|
 | `ingest-study` | `verify_jwt = false`; HMAC (R11) | Upsert a study from the Sheet; cover image handling. |
-| `delete-account` | user JWT | Delete the caller per R10. |
+| `delete-account` | user JWT | Delete the caller per R10. First removes every file under `avatars/{user_id}/` through the Storage API (task 5.1); if that fails, the account is kept and the answer is `500 DELETE_FAILED`, so the person can try again. |
 | `notify-group-post` | `verify_jwt = false`; shared-secret header from the database webhook | Push for new posts per R9. |
 | `notify-report` | `verify_jwt = false`; shared secret in `x-grow365-webhook-secret` (Vault `notify_report_secret` = function secret `NOTIFY_REPORT_SECRET`), sent by the trigger `reports_notify_moderators` through `pg_net` (task 4.4) | Email each moderator about a new open report (Brevo). |
 | `revenuecat-webhook` (Phase 7) | Authorization header set in RevenueCat | Keep `entitlements` in sync. |

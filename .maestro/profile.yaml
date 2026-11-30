@@ -1,0 +1,97 @@
+# Task 5.1 (SPEC §2, R8): the Profile header, then Edit profile: a photo from the system photo
+# picker (square crop, uploaded as a 512 px JPEG) and a new name, both shown back on Profile.
+# Uses a fresh account so the seeded users keep their names and initials for other flows.
+appId: ${APP_ID}
+name: Profile
+tags:
+  - profile
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+
+- runFlow: subflows/open-profile.yaml
+- extendedWaitUntil:
+    visible:
+      id: profile-timezone
+    timeout: 15000
+- assertVisible: E2E Person
+- assertVisible: Current streak, 0 days
+- assertVisible: Longest streak, 0 days
+- assertVisible: 'Member since: .*'
+- takeScreenshot: screens/profile-header-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-header-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Edit profile: the photo first.
+- tapOn:
+    id: profile-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-profile-choose-photo
+    timeout: 15000
+- assertVisible: No profile photo yet
+- takeScreenshot: screens/edit-profile-empty-light
+- runFlow: subflows/set-avatar.yaml
+- assertVisible: Your profile photo
+- assertVisible:
+    id: edit-profile-remove-photo
+
+# Then the name: Save stays off until it changes.
+- assertVisible:
+    id: edit-profile-save-name
+    enabled: false
+- tapOn:
+    id: edit-profile-name
+- eraseText: 20
+- inputText: Grace Hopper
+- hideKeyboard
+- tapOn:
+    id: edit-profile-save-name
+- extendedWaitUntil:
+    visible: Name saved.
+    timeout: 15000
+- takeScreenshot: screens/edit-profile-saved-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/edit-profile-saved-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Back on Profile: the new name and the photo.
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- assertVisible: Grace Hopper
+- takeScreenshot: screens/profile-with-photo-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-with-photo-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Home greets with the saved name.
+- tapOn: Home
+- extendedWaitUntil:
+    visible: 'Good (morning|afternoon|evening), Grace Hopper'
+    timeout: 15000
+
+# Remove the photo (asks first); the initial comes back.
+- tapOn: Profile
+- tapOn:
+    id: profile-edit
+- tapOn:
+    id: edit-profile-remove-photo
+- assertVisible: Remove your photo?
+- tapOn: Remove
+- extendedWaitUntil:
+    visible: Photo removed.
+    timeout: 15000
+- assertVisible: No profile photo yet

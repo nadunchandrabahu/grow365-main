@@ -23,6 +23,10 @@ env:
       visible:
         id: profile-screen
     commands:
+      # Profile's header grew in task 5.1, so Sign out is below the fold.
+      - scrollUntilVisible:
+          element:
+            id: profile-sign-out
       - tapOn:
           id: profile-sign-out
 - extendedWaitUntil:

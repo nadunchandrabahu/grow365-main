@@ -261,3 +261,27 @@ export function moderationErrorMessage(error: unknown): string {
   if (message === 'NOT_ALLOWED') return 'Only moderators can do this.';
   return 'That didn’t work. Try again.';
 }
+
+/** Task 5.1: saving the display name on Edit profile (profiles update; SPEC §6 profile rules). */
+export function displayNameErrorMessage(error: unknown): string {
+  if (isOfflineError(error) || isNetworkError(error))
+    return 'You’re offline. Connect, then save your name again.';
+  if (rpcMessage(error) === 'INVALID_DISPLAY_NAME')
+    return 'Use 1 to 40 letters, numbers or punctuation.';
+  return 'Your name wasn’t saved. Try again.';
+}
+
+/**
+ * Task 5.1: choosing a profile photo. Covers the photo preparation (AvatarImageError codes, read
+ * by name so this file doesn't depend on a feature), the upload and the profile update.
+ */
+export function avatarErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null && field(error, 'name') === 'AvatarImageError') {
+    return field(error, 'code') === 'TOO_LARGE'
+      ? 'That photo is too large. Choose a different one.'
+      : 'That photo couldn’t be read. Choose a different one.';
+  }
+  if (isOfflineError(error) || isNetworkError(error))
+    return 'You’re offline. Connect, then choose the photo again.';
+  return 'Your photo wasn’t saved. Try again.';
+}

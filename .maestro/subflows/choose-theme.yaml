@@ -1,0 +1,25 @@
+# From Profile: Appearance, pick THEME (system, light, cream or dark), back to Profile (task 5.2).
+# The choice is saved to the signed-in account, so flows that change it must end on `system`.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- tapOn:
+    id: theme-option-${THEME}
+- assertVisible:
+    id: theme-option-${THEME}
+    checked: true
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000

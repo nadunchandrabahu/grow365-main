@@ -2,8 +2,10 @@ import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/(tabs)/index';
 import ModerationRoute from '@/app/(app)/moderation';
 import ReportRoute from '@/app/(app)/report';
+import AppearanceRoute from '@/app/(app)/profile/appearance';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
+import EditProfileRoute from '@/app/(app)/profile/edit';
 import ProfileRoute from '@/app/(app)/(tabs)/profile';
 import TabsLayout from '@/app/(app)/(tabs)/_layout';
 import GroupsRoute from '@/app/(app)/(tabs)/groups';
@@ -50,6 +52,8 @@ export const APP_ROUTES = {
   '(app)/moderation': ModerationRoute,
   '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,
+  '(app)/profile/edit': EditProfileRoute,
+  '(app)/profile/appearance': AppearanceRoute,
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
   '(app)/study/[id]': StudyRoute,

@@ -1,5 +1,7 @@
-# Screenshots of Profile (with the theme picker since task 2.4) in every theme (R12), for
-# checking contrast and brand colours by eye. The contrast maths is unit-tested in src/theme.
+# Task 5.2 (R12): Profile, then Appearance. Screenshots of Home, Journal and Groups in every theme,
+# for checking contrast and brand colours by eye (the contrast maths is unit-tested in src/theme).
+# Each pick is saved to the signed-in account (sign-in.yaml keeps whoever is signed in), so the
+# flow ends on System for other flows.
 appId: ${APP_ID}
 name: Themes
 tags:
@@ -13,40 +15,111 @@ env:
 - runFlow: subflows/open-profile.yaml
 - scrollUntilVisible:
     element:
-      id: theme-option-light
-
+      id: profile-appearance
+- assertVisible: 'Appearance: System'
 - tapOn:
-    id: theme-option-light
-- assertVisible:
-    id: theme-option-light
-    checked: true
-- takeScreenshot: screens/profile-theme-light
-
-- tapOn:
-    id: theme-option-cream
-- assertVisible:
-    id: theme-option-cream
-    checked: true
-- takeScreenshot: screens/profile-theme-cream
-
-- tapOn:
-    id: theme-option-dark
-- assertVisible:
-    id: theme-option-dark
-    checked: true
-- takeScreenshot: screens/profile-theme-dark
-
-# System follows the phone: light now, then dark.
-- tapOn:
-    id: theme-option-system
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
 - assertVisible:
     id: theme-option-system
     checked: true
-- takeScreenshot: screens/profile-theme-system-light
+- takeScreenshot: screens/appearance-light
+- back
+
+# Light.
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: light
+- assertVisible: 'Appearance: Light'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-light-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-light-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-light-groups
+- tapOn: Profile
+
+# Cream.
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: cream
+- assertVisible: 'Appearance: Cream'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-cream-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-cream-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-cream-groups
+- tapOn: Profile
+
+# Dark.
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: dark
+- assertVisible: 'Appearance: Dark'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-dark-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-dark-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-dark-groups
+- tapOn: Profile
+
+# The Appearance screen itself, in Dark.
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- takeScreenshot: screens/appearance-dark
+- back
+
+# System follows the phone: light now, then dark. Ends on System for other flows.
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: system
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-system-light-home
 - setDarkMode: enabled
-- assertVisible:
-    id: profile-screen
-- takeScreenshot: screens/profile-theme-system-dark
-
-# Leave the emulator in light mode for other flows.
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-system-dark-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-system-dark-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-system-dark-groups
 - setDarkMode: disabled

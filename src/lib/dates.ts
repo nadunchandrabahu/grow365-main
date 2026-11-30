@@ -67,6 +67,23 @@ export function formatStudyDate(isoDate: string, locale?: string): string {
   return `${weekday} ${day} ${month}`;
 }
 
+/** "November 2026": when an account was created (Profile, task 5.1), in the phone's zone. */
+export function formatMemberSince(instant: string, locale?: string, timeZone?: string): string {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone }).format(
+      date,
+    );
+  } catch {
+    return new Intl.DateTimeFormat(locale, {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date);
+  }
+}
+
 export type RelativeDay = -1 | 0 | 1;
 
 export function relativeDayLabel(day: number): 'Yesterday' | 'Today' | 'Tomorrow' {

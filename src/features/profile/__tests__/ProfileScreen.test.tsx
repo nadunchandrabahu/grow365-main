@@ -7,7 +7,7 @@ import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { createFakeSupabase, fakeNetworkError, fakeSession } from '@/test/fakeSupabase';
 
-// The first Profile screen (task 1.4): the full profile (avatar, name, streaks) comes in 5.1.
+// Profile's rows and links (tasks 1.4–1.6, 5.1, 5.2). The header itself is in EditProfile.test.tsx.
 jest.mock('@/lib/env', () => ({
   ...jest.requireActual('@/lib/env'),
   getEnv: jest.fn(),
@@ -18,6 +18,11 @@ jest.mock('@/lib/supabase', () => ({
   getSupabase: jest.fn(),
 }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
+// The app config isn't embedded under Jest; the version comes from app.config.ts on devices.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { version: '1.0.0' } },
+}));
 
 const VALID_ENV: EnvResult = {
   ok: true,
@@ -42,7 +47,8 @@ describe('profile', () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     await fireEvent.press(await screen.findByRole('link', { name: 'Profile' }));
 
-    expect(await screen.findByRole('header', { name: 'Profile' })).toBeOnTheScreen();
+    // Since 5.1 the page is headed by the person's name.
+    expect(await screen.findByRole('header', { name: 'Alice' })).toBeOnTheScreen();
     expect(screen).toHavePathname('/profile');
   });
 
@@ -98,11 +104,13 @@ describe('profile', () => {
   });
 
   // Moved from the placeholder home in task 2.4 (Appearance is refined in 5.2).
-  it('offers the four theme options under Appearance', async () => {
+  it('lists Edit profile and Appearance (with the current theme), and the app version', async () => {
+    // The theme options themselves moved to their own screen in 5.2 (Appearance.test.tsx).
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
-    expect(await screen.findByRole('header', { name: 'Appearance' })).toBeOnTheScreen();
-    expect(screen.getByLabelText('Theme').props.accessibilityRole).toBe('radiogroup');
-    expect(screen.getAllByRole('radio')).toHaveLength(4);
+    expect(await screen.findByRole('link', { name: 'Edit profile' })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Appearance: System' })).toBeOnTheScreen();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getByText('Grow365 version 1.0.0')).toBeOnTheScreen();
   });
 
   it('shows the developer tools outside production: server check and reader spike', async () => {

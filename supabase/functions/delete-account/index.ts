@@ -4,6 +4,7 @@
 // the key never appears in code or config.
 import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
+import { removeAvatarFolder } from './avatars.ts';
 import { createDeleteAccountHandler } from './handler.ts';
 
 const handler = createDeleteAccountHandler({
@@ -12,6 +13,8 @@ const handler = createDeleteAccountHandler({
     if (error !== null || ctx.userClaims === null) return null;
     return {
       userId: ctx.userClaims.id,
+      removeAvatars: (userId) =>
+        removeAvatarFolder(ctx.supabaseAdmin.storage.from('avatars'), userId),
       deleteAuthUser: async (userId) => {
         const { error: deleteError } = await ctx.supabaseAdmin.auth.admin.deleteUser(userId);
         return {

@@ -176,8 +176,20 @@ describe('app identity (SPEC §8) and permissions', () => {
         expect.arrayContaining([
           'android.permission.READ_MEDIA_IMAGES',
           'android.permission.READ_MEDIA_VIDEO',
+          'android.permission.READ_EXTERNAL_STORAGE',
+          'android.permission.WRITE_EXTERNAL_STORAGE',
         ]),
       );
     }
+  });
+
+  it('uses the photo picker without camera or microphone access (task 5.1)', () => {
+    const entry = config.plugins?.find(
+      (p): p is [string, Record<string, unknown>] =>
+        Array.isArray(p) && p[0] === 'expo-image-picker',
+    );
+    expect(entry?.[1]).toEqual(
+      expect.objectContaining({ cameraPermission: false, microphonePermission: false }),
+    );
   });
 });

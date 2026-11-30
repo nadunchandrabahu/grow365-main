@@ -1,6 +1,7 @@
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSignOut } from '@/features/auth/api/useSignOut';
@@ -11,26 +12,33 @@ import {
   useIsModerator,
   useOpenReports,
 } from '@/features/moderation/api/moderation';
-import { ThemePicker } from '@/features/settings/components/ThemePicker';
+import { useMyProfile } from '@/features/profile/api/profile';
+import { ProfileHeader } from '@/features/profile/components/ProfileHeader';
+import { THEME_LABELS } from '@/features/settings/components/AppearanceScreen';
+import { useStreak } from '@/features/streak/api/streak';
 import { requireEnv } from '@/lib/env';
 import { LEGAL_URLS } from '@/lib/links';
 import { useTheme } from '@/theme';
 
 /**
- * Profile, first version (tasks 1.4–1.6): the signed-in email, then groups of rows separated by
- * space alone: account (Change password), information (Privacy Policy, Terms of Use, Help and
- * contact, opened in the browser), Sign out, and Delete account kept apart as the one destructive
- * action. The full profile from SPEC §2 (avatar, name, streaks, Appearance, Notifications, app
- * version) comes in 5.1–5.3. Everything here comes from the stored session, so there's no loading
- * or offline state; sign-out has its own error, and the browser shows its own offline page.
+ * Profile (SPEC §2). The header (task 5.1) shows the photo, name, email, both streaks, when the
+ * account started and its timezone, with its own loading, error and offline states; pull down to
+ * refresh it. Below it, groups of rows separated by space alone: the account (Edit profile, Change
+ * password, Moderation for moderators), Appearance (task 5.2), information pages (opened in the
+ * browser), Sign out, developer tools outside production, and Delete account kept apart as the
+ * one destructive action. The app version closes the page. Notifications arrive in 5.3.
  */
 export function ProfileScreen() {
-  const { colors, spacing, typography } = useTheme();
-  const { session, client } = useAuth();
+  const { colors, spacing, typography, preference } = useTheme();
+  const { client } = useAuth();
   const signOut = useSignOut();
   const router = useRouter();
   const { appEnv } = requireEnv();
   const openPage = (url: string) => void WebBrowser.openBrowserAsync(url);
+  const profile = useMyProfile();
+  const streak = useStreak();
+  const refreshing = (profile.isRefetching || streak.isRefetching) && !profile.isLoading;
+  const version = Constants.expoConfig?.version;
 
   return (
     <SafeAreaView
@@ -38,32 +46,45 @@ export function ProfileScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xl }}>
-        <View style={{ gap: spacing.xs }}>
-          <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
-            Profile
-          </Text>
-          {session?.user.email ? (
-            <Text style={[typography.body, { color: colors.textMuted }]}>{session.user.email}</Text>
-          ) : null}
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.xl, gap: spacing.xl }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void profile.refetch();
+              void streak.refetch();
+            }}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        <ProfileHeader />
+
+        <View style={{ gap: spacing.sm }}>
+          <ProfileRow
+            testID="profile-edit"
+            label="Edit profile"
+            kind="screen"
+            onPress={() => router.push('/profile/edit')}
+          />
+          <ProfileRow
+            testID="profile-change-password"
+            label="Change password"
+            kind="screen"
+            onPress={() => router.push('/profile/change-password')}
+          />
+          <ModerationRow onPress={() => router.push('/moderation')} />
         </View>
 
         <ProfileRow
-          testID="profile-change-password"
-          label="Change password"
+          testID="profile-appearance"
+          label="Appearance"
+          value={THEME_LABELS[preference]}
           kind="screen"
-          onPress={() => router.push('/profile/change-password')}
+          onPress={() => router.push('/profile/appearance')}
         />
-
-        <ModerationRow onPress={() => router.push('/moderation')} />
-
-        {/* Moved from the placeholder home in task 2.4; refined in 5.2 (Appearance). */}
-        <View style={{ gap: spacing.sm }}>
-          <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-            Appearance
-          </Text>
-          <ThemePicker />
-        </View>
 
         <View style={{ gap: spacing.sm }}>
           <ProfileRow
@@ -133,6 +154,15 @@ export function ProfileScreen() {
           danger
           onPress={() => router.push('/profile/delete-account')}
         />
+
+        {version ? (
+          <Text
+            testID="profile-version"
+            style={[typography.caption, styles.version, { color: colors.textMuted }]}
+          >
+            Grow365 version {version}
+          </Text>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -160,6 +190,8 @@ function ModerationRow({ onPress }: { onPress: () => void }) {
 type RowProps = {
   testID: string;
   label: string;
+  /** The current setting, shown before the mark and read as "Label: value". */
+  value?: string;
   /** `screen` opens an app screen (›), `web` opens a page in the browser (↗), `action` acts here. */
   kind: 'screen' | 'web' | 'action';
   onPress: () => void;
@@ -171,14 +203,22 @@ type RowProps = {
  * One tappable row. A plain Pressable rather than <Link asChild>, which drops Pressable's style
  * function (task 1.4). The trailing mark is decorative; the hint tells screen readers the same.
  */
-function ProfileRow({ testID, label, kind, onPress, danger = false, busy = false }: RowProps) {
+function ProfileRow({
+  testID,
+  label,
+  value,
+  kind,
+  onPress,
+  danger = false,
+  busy = false,
+}: RowProps) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const mark = kind === 'screen' ? '›' : kind === 'web' ? '↗' : null;
   return (
     <Pressable
       testID={testID}
       accessibilityRole={kind === 'action' ? 'button' : 'link'}
-      accessibilityLabel={label}
+      accessibilityLabel={value ? `${label}: ${value}` : label}
       accessibilityHint={kind === 'web' ? 'Opens in your browser' : undefined}
       accessibilityState={kind === 'action' ? { disabled: busy, busy } : undefined}
       disabled={busy}
@@ -205,6 +245,11 @@ function ProfileRow({ testID, label, kind, onPress, danger = false, busy = false
       >
         {label}
       </Text>
+      {value ? (
+        <Text style={[typography.body, { color: colors.textMuted, marginRight: spacing.sm }]}>
+          {value}
+        </Text>
+      ) : null}
       {mark !== null ? (
         <Text
           importantForAccessibility="no"
@@ -229,5 +274,8 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     flex: 1,
+  },
+  version: {
+    textAlign: 'center',
   },
 });

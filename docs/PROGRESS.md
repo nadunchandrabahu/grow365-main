@@ -18,6 +18,91 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Tasks 5.1 Profile and avatar, 5.2 Appearance · AWAITING DEVICE CHECK (and cloud dev steps that need the human's OK)
+Built while the Phase 4 gate waits for its device sign-off (the human asked to continue with 5.1 and 5.2). Neither task is ticked.
+Changed:
+- **Packages:** `expo-image-picker` ~58.0.10 and `expo-image-manipulator` ~58.0.16 via `npx expo install`. Both are in the pinned stack (CLAUDE.md, Device), and both are native, so every phone needs a new dev build.
+- **`app.config.ts`:** the `expo-image-picker` plugin with no camera or microphone (`cameraPermission: false`, `microphonePermission: false`), a photo-library usage text for iOS, and a brand-blue crop toolbar. `blockedPermissions` gains `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`, which the library declares.
+- **Migration `20261130103141_avatars_bucket.sql`:** the `avatars` bucket (public, 1 MB, JPEG/PNG/WebP). Four policies on `storage.objects` for `authenticated` only (select, insert, update, delete), each limited to files directly in the caller's own folder `{auth.uid()}/`. No anon policy.
+- **`delete-account`:** a new pure `avatars.ts` (`removeAvatarFolder`: lists and removes 100 at a time, ignores folder placeholders, stops after 20 rounds). The handler removes the avatar folder before deleting the auth user; if that fails, it answers `500 DELETE_FAILED` and keeps the account, logging a code only.
+- **App, 5.1:**
+  - `features/profile/api/profile.ts`: query keys, `useMyProfile`, and updates (name, photo, removal, theme). Updates go through RLS with `select` back, and an empty answer counts as a failure.
+  - `lib/avatarImage.ts`: decodes at most 2048 px, takes the centre square, resizes to 512, then saves JPEG at 0.85 → 0.7 → 0.55 → 0.4 until it fits 1 MB.
+  - `ProfileHeader`: photo in an orange ring, name, email, both streaks, member since, timezone, with error/offline and Try again.
+  - `EditProfileScreen`: Choose/Change photo, Remove photo (confirm), name with Save name. Loading, error and offline states.
+  - Profile now has Edit profile, the Appearance row (showing the current theme), pull to refresh, and "Grow365 version 1.0.0".
+  - Home greets with the saved name and shows the photo on its profile button.
+  - Helpers: `formatMemberSince` (dates), `displayNameErrorMessage` and `avatarErrorMessage` (errors), `displayNameSchema` exported from the auth schemas.
+- **App, 5.2:**
+  - `theme/themeStore.ts`: the choice on this phone, plus "unsynced" per account.
+  - `ThemeProvider` reads the stored choice before rendering (the splash covers it) and saves every change.
+  - `features/settings/api/theme.ts`: `useChooseTheme` (apply, keep, save to `profiles.theme`, serialised saves) and `ThemeSync`, mounted for signed-in users. It runs once per sign-in: it sends an unsynced choice, or else takes the account's theme, and never overrides a pick already made in this session.
+  - `AppearanceScreen`: four radio rows, each with a small preview drawn in that theme's colours. The old `ThemePicker` (and its test) is removed.
+- **Routes:** `profile/edit` and `profile/appearance`, both with the native header.
+- **Docs:** SPEC §2 Profile, R8, R12, the §6 `delete-account` row; STORE_COMPLIANCE photo permissions; PLAN status lines.
+Proof:
+- **`npm run verify:fast`:** typecheck and lint clean, Jest **801 passed** (53 suites; 765 before).
+  - New tests: `EditProfile.test.tsx` (16), `avatarImage.test.ts` (9), `Appearance.test.tsx` (7), `themeStore.test.ts` (4), plus 3 new in `ThemeProvider.test.tsx` and the app-config picker check.
+  - Profile and Moderation tests were updated for the new screen.
+- **`npm run test:db`:** **717 passed** (21 files). `storage.test.sql` has 29 tests: 21 new for avatars.
+  - Bucket limits; one policy per operation for `authenticated` only; every policy scoped to the caller's folder.
+  - Upload into own folder; refused into another's folder, at the root, in a subfolder, or with the user id deeper in the path.
+  - Lists only own files; rename within own folder; can't move into another's folder; another's file unchanged after update and delete attempts.
+  - Anon can't upload or list; `avatar_path` can't point at another user's file.
+  - The listing check uses `set_eq`, because user-id folders sort randomly; the first version was flaky because of that. Five repeat runs pass.
+- **SQL mutants: 8/8 caught.** Insert anywhere, no depth check, list everyone, delete anyone's, update anyone's, anon may list, 5 MB limit, any file type.
+  - Delete anyone's and update anyone's were missed at first: Postgres limits UPDATE/DELETE to rows the SELECT policy shows. A policy-expression test was added so each policy stands on its own.
+- **`npm run test:functions`:** **84 passed** (75 before). Avatar removal in order before deletion; a failed removal keeps the account. `avatars_test.ts` covers pages, an empty folder, placeholders, list and remove errors, and silent no-op removes.
+- **App and function mutants: 7/7 caught.** Old photo not removed, upsert, new file kept after a failed profile update, no 1 MB check, unsynced theme ignored, theme not stored, delete-account skips avatars.
+- **Live Storage API checks** (local stack, Alice's session):
+  - Own folder → 200; Bob's folder → 403 RLS; anon → 403.
+  - 1 MB + 1 byte → 413 `EntityTooLarge`; `text/plain` → 415 `InvalidMimeType`.
+- **The saved avatar**, from the emulator: `{alice}/{uuid}.jpg`, `image/jpeg`, 8,556 bytes, **512×512** (read from the JPEG header), public URL 200.
+- **Built app permissions** (`dumpsys package` on the emulator): no CAMERA, RECORD_AUDIO, READ/WRITE_EXTERNAL_STORAGE or READ_MEDIA_*.
+  - The first build still had CAMERA, because `android/` (generated, gitignored) predated the plugin. `npx expo prebuild -p android --no-install` fixed it, then a rebuild.
+- **Maestro:**
+  - New `profile.yaml` (tag `profile`), on a fresh account: header checks, then the photo via the system picker (`addMedia` of `.maestro/media/avatar-test-photo.png`, a 1200×800 PNG), Done, the square crop, "Photo saved.".
+  - It then renames to Grace Hopper ("Name saved."), checks Profile and Home ("Good evening, Grace Hopper"), then Remove photo with its confirmation.
+  - New subflows `set-avatar.yaml` and `choose-theme.yaml`.
+  - `delete-account.yaml` now sets a photo before deleting. `themes.yaml` is rewritten: Home, Journal and Groups in Light, Cream and Dark, System in light and dark, ending on System.
+  - `health.yaml` uses the phone's dark mode instead of the picker. `sign-out.yaml`, `profile-links.yaml` and `delete-account.yaml` scroll to rows now below the taller header.
+  - **Full suite after `db reset`: 21/21 Flows Passed in 45m 8s** (`artifacts/logs/e2e-5.1-profile.log`). Profile ran twice because a file argument was added to the folder run. Distinct flows: 20.
+  - After the later Home-button change, after `db reset`: `--include-tags profile,home,smoke,theme` → **8/8 passed in 11m 50s** (Auth session, Delete account, Health, Home, Launch, Profile links, Profile, Themes).
+  - Account deletion leaves no photo: after each run, `storage.objects` in `avatars` = **0 files, 0 orphaned**. Delete account's "Photo saved." step COMPLETED, so its file existed and was removed by `delete-account`.
+- **Screenshots checked:**
+  - `profile-header-light/dark`, `edit-profile-empty-light`, `avatar-crop`, `edit-profile-saved-light/dark`, `profile-with-photo-light/dark`: the right content, the orange ring only as decoration, readable text in both themes.
+  - `appearance-light/dark`: the selected option has a primary border and filled radio; previews in each theme's own colours.
+  - `theme-{light,cream,dark}-{home,journal,groups}` and `theme-system-{light-home,dark-home,dark-journal,dark-groups}`: backgrounds, surfaces and tab bar follow the theme; orange only as accents and the streak chip; no orange text on light backgrounds.
+  - Not judged from screenshots: motion (device checklist).
+Problems found and fixed on the way:
+- `.expo/types/router.d.ts` (generated, gitignored) was corrupted twice. Both Metro servers (8081 and 8082) rewrite it at once when routes change. I trimmed the stray tail each time; the typecheck then passed. Avoid by running one Metro while routes change.
+- The Stop hook's one ServerStatus failure was caused by this change: `ThemeProvider` now renders after reading storage, and that test's wrapper had no starting theme. Fixed by giving it one, and the ThemeProvider test now waits for the read.
+- I stopped our own idle Gradle and Kotlin daemons during the full run (commit 33.4 → 30.1 GB).
+Device check (human; Pixel, cloud dev):
+Before the checklist, needs your OK:
+- (a) `supabase db push` of `20261130103141_avatars_bucket.sql` to cloud dev, after a dry run;
+- (b) `supabase functions deploy delete-account`;
+- (c) a new dev build on the Pixel (`npx expo run:android -d 57021FDCH0031G`).
+**Your current Pixel build lacks the photo picker module, so the app will show an error at start until it's rebuilt.**
+1. Profile shows your name, email, both streaks, "Member since November 2026" and your timezone; pull down to refresh works.   [ ] Android
+2. Edit profile → Choose photo: the system photo picker opens with no permission prompt → choose a photo → crop square → "Photo saved."; Profile, Home's profile button and your posts in a group show it (the other phone sees it after refresh).   [ ] Android
+3. Change photo again, then Remove photo → confirm: the initial is back everywhere.   [ ] Android
+4. Change your name → Save name → "Name saved."; Profile and Home's greeting show it; a group's member list shows it.   [ ] Android
+5. Airplane mode, then Choose photo: "You're offline. Connect, then choose the photo again."; nothing changes.   [ ] Android
+6. Appearance: pick Light, Cream, Dark and System. Each applies at once across Home, Journal, Groups and Profile; System follows the phone's dark mode. Open a study in Dark: the study page keeps its own design.   [ ] Android
+7. Pick Cream, fully close the app and reopen: it opens in Cream with no flash of another theme. Sign out: the welcome screen is Cream too.   [ ] Android
+8. Sign in on the second phone with the same account: it switches to Cream (the account's theme).   [ ] Android
+9. Delete a test account that has a photo: it's deleted; in Supabase Storage → avatars, that account's folder is gone.   [ ] Android
+10. Motion: the photo fades in, theme changes are instant and clean, nothing janky; fine with Remove animations on.   [ ] Android
+Not verified / risks:
+- iPhone: `BLOCKED: Apple Developer account`. The iOS picker crop and PHPicker path are untested; the code takes the centre square again in case iOS reports a wrong crop.
+- Android below 13 falls back to a document picker. The emulator (API 36) and the Pixel can't show that path, and the blocked storage permissions are assumed not to be needed there (the picker uses the system UI).
+- The crop screen's status-bar icons stay dark on the brand-blue toolbar (readable but low contrast); the library has no setting for it.
+- The photo upload has no progress beyond a spinner, which is fine at about 10–150 KB.
+- A theme saved for one account stays the phone's theme after signing out (by design: signed-out screens use the phone's choice).
+- Cloud dev doesn't have the avatars bucket or the new `delete-account` yet (needs your OK). Until then, choosing a photo there fails with "Your photo wasn't saved".
+Next: your OK for (a)–(c), then the device checklist above and the Phase 4 checklist (entry below). Task 5.3 is next in the plan.
+
 ### 2026-11-30 · Phase 4 gate: verifier PASS · AWAITING DEVICE CHECK (combined Phase 4 checklist)
 **Verifier verdict: PASS** (re-check after the earlier FAIL; Phase 4 = 4.1–4.4 plus fixes `e073316` and `5ffb62c`).
 - It re-ran `npm run verify`:

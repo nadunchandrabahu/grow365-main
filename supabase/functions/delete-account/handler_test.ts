@@ -8,13 +8,24 @@ import { type Caller, createDeleteAccountHandler, type DeleteAuthUserResult } fr
 const ALICE = '00000000-0000-4000-8000-00000000a11c';
 const BOB = '00000000-0000-4000-8000-000000000b0b';
 
-type Recorder = { deleted: string[] };
+/** What the handler did, in order: `avatars:<id>` then `user:<id>`. */
+type Recorder = { deleted: string[]; steps?: string[] };
 
-function callerFor(userId: string, rec: Recorder, result: DeleteAuthUserResult = { error: null }) {
+function callerFor(
+  userId: string,
+  rec: Recorder,
+  result: DeleteAuthUserResult = { error: null },
+  removeAvatars: (id: string) => Promise<unknown> = () => Promise.resolve(0),
+) {
   return (): Promise<Caller> =>
     Promise.resolve({
       userId,
+      removeAvatars: (id: string) => {
+        rec.steps?.push(`avatars:${id}`);
+        return removeAvatars(id);
+      },
       deleteAuthUser: (id: string) => {
+        rec.steps?.push(`user:${id}`);
         rec.deleted.push(id);
         return Promise.resolve(result);
       },
@@ -123,6 +134,7 @@ Deno.test('reports a failed deletion when the admin call throws', async () => {
     authenticate: () =>
       Promise.resolve({
         userId: ALICE,
+        removeAvatars: () => Promise.resolve(0),
         deleteAuthUser: () => Promise.reject(new Error('network down')),
       }),
   });
@@ -142,4 +154,29 @@ Deno.test('reports an authentication failure that throws as 401, not 500', async
 
   assertEquals(response.status, 401);
   assertEquals(await errorCode(response), 'NOT_AUTHENTICATED');
+});
+
+Deno.test('removes the caller’s avatar files before deleting the account (R10, 5.1)', async () => {
+  const rec: Recorder = { deleted: [], steps: [] };
+  const handler = createDeleteAccountHandler({ authenticate: callerFor(ALICE, rec) });
+
+  const response = await handler(post({ user_id: BOB }));
+
+  assertEquals(response.status, 200);
+  assertEquals(rec.steps, [`avatars:${ALICE}`, `user:${ALICE}`]);
+});
+
+Deno.test('keeps the account when its avatar files cannot be removed', async () => {
+  const rec: Recorder = { deleted: [], steps: [] };
+  const failing = () => Promise.reject(new Error('storage down'));
+  const handler = createDeleteAccountHandler({
+    authenticate: callerFor(ALICE, rec, { error: null }, failing),
+  });
+
+  const response = await handler(post());
+
+  assertEquals(response.status, 500);
+  assertEquals(await errorCode(response), 'DELETE_FAILED');
+  assertEquals(rec.deleted, [], 'the auth user is not deleted, so the person can try again');
+  assertEquals(rec.steps, [`avatars:${ALICE}`]);
 });

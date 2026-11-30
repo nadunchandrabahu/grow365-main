@@ -14,7 +14,7 @@ async function setup(rpc: jest.Mock) {
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ThemeProvider initialPreference="system">{children}</ThemeProvider>
     </QueryClientProvider>
   );
   await render(<ServerStatus client={client} appEnv="local" />, { wrapper });

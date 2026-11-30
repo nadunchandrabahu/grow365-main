@@ -21,7 +21,8 @@ const newPassword = z
     error: 'Use letters and numbers.',
   });
 
-const displayName = z
+/** The display name rule (R8), shared with Edit profile (task 5.1). */
+export const displayNameSchema = z
   .string()
   .trim()
   .min(1, { error: 'Enter your name.' })
@@ -36,7 +37,7 @@ export const codeSchema = z
   .regex(/^\d{6}$/, { error: 'Enter the 6-digit code from the email.' });
 
 export const signUpSchema = z.object({
-  displayName,
+  displayName: displayNameSchema,
   email,
   password: newPassword,
   acceptTerms: z.boolean().refine((accepted) => accepted, {

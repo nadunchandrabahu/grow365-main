@@ -73,7 +73,11 @@ beforeEach(() => {
   fake = createFakeSupabase(fakeSession('mod@test.local'));
   moderator = true;
   open = [POST_REPORT, USER_REPORT];
-  fake.selectResults.profiles = () => ({ data: [{ is_moderator: moderator }], error: null });
+  // Read lazily: tests flip `moderator` after this runs.
+  fake.selectResults.profiles = () => ({
+    data: [{ ...fake.profileRow, is_moderator: moderator }],
+    error: null,
+  });
   fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
     if (name === 'list_open_reports') {
       return moderator

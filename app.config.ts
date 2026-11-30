@@ -21,6 +21,14 @@ const EAS_PROJECT_ID = '91ca160d-caab-4c9d-a607-6210ff87e3ac';
 
 const BRAND_BLUE = '#004080';
 
+/** Android crop screen of the photo picker: white controls on a brand-blue toolbar. */
+const CROP_COLORS = {
+  cropToolbarColor: BRAND_BLUE,
+  cropToolbarIconColor: '#FFFFFF',
+  cropToolbarActionTextColor: '#FFFFFF',
+  cropBackButtonIconColor: '#FFFFFF',
+};
+
 /**
  * PLACEHOLDER artwork from `node scripts/make-icons.mjs`. Swap in the designer's
  * full-bleed exports (SPEC §8) when they arrive; src/__tests__/app-config.test.ts
@@ -75,9 +83,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       predictiveBackGestureEnabled: false,
       // Photos come through the system photo picker, which needs no permission
       // (STORE_COMPLIANCE.md). Block these in case a library adds them.
+      // expo-image-picker also declares the old storage permissions; the photo picker (and its
+      // fallback on older Android) works without them, so they're blocked too (task 5.1).
       blockedPermissions: [
         'android.permission.READ_MEDIA_IMAGES',
         'android.permission.READ_MEDIA_VIDEO',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
       ],
     },
     web: {
@@ -90,6 +102,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Keeps SecureStore (the session key) out of Android Auto Backup. No biometrics are
       // used, so no Face ID usage text is added to iOS.
       ['expo-secure-store', { faceIDPermission: false }],
+      // Profile photo (task 5.1, R8): the system photo picker only. No camera or microphone, so
+      // those permissions are blocked on Android and their usage texts left out on iOS. The
+      // picker on iOS 14+ needs no library permission; the text is there for older paths.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Grow365 uses a photo you choose as your profile picture.',
+          cameraPermission: false,
+          microphonePermission: false,
+          colors: CROP_COLORS,
+          dark: { colors: CROP_COLORS },
+        },
+      ],
       [
         'expo-splash-screen',
         {

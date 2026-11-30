@@ -23,22 +23,10 @@ env:
     id: server-status
 - takeScreenshot: screens/health-local-light
 
-- scrollUntilVisible:
-    element:
-      id: theme-option-dark
-    direction: UP
-- tapOn:
-    id: theme-option-dark
-- scrollUntilVisible:
-    element:
-      id: server-status
+# Dark through the phone's setting (the app follows it on System), so this smoke flow never
+# saves a theme to the account (task 5.2 keeps theme choices in profiles.theme).
+- setDarkMode: enabled
+- waitForAnimationToEnd
 - assertVisible: Connected to the local server
 - takeScreenshot: screens/health-local-dark
-
-# Back to following the phone, for other flows.
-- scrollUntilVisible:
-    element:
-      id: theme-option-system
-    direction: UP
-- tapOn:
-    id: theme-option-system
+- setDarkMode: disabled

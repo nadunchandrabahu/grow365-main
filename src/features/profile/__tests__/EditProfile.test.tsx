@@ -1,0 +1,314 @@
+import { ImageManipulator } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Alert, type AlertButton } from 'react-native';
+
+import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { getSupabase } from '@/lib/supabase';
+import { APP_ROUTES } from '@/test/appRoutes';
+import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
+
+// Task 5.1: the full Profile header and Edit profile (name and photo). The photo picker and the
+// image manipulator are native, so they're mocked at the module boundary; the avatar pipeline
+// (crop, resize, size check), upload, profile update and old-file clean-up all run for real
+// against the fake Supabase client.
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getEnv: jest.fn(),
+  requireEnv: jest.fn(),
+}));
+jest.mock('@/lib/supabase', () => ({
+  ...jest.requireActual('@/lib/supabase'),
+  getSupabase: jest.fn(),
+}));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: { manipulate: jest.fn() },
+}));
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual('expo-crypto'),
+  randomUUID: jest.fn(() => '11111111-2222-4333-8444-555555555555'),
+}));
+
+const VALID_ENV: EnvResult = {
+  ok: true,
+  env: {
+    supabaseUrl: 'http://10.0.2.2:54321',
+    supabasePublishableKey: 'sb_publishable_test',
+    appEnv: 'local',
+  },
+};
+
+const USER_ID = fakeSession().user.id;
+const OLD_PATH = `${USER_ID}/old.jpg`;
+const NEW_PATH = `${USER_ID}/11111111-2222-4333-8444-555555555555.jpg`;
+const OFFLINE = { message: 'TypeError: Network request failed', code: '' };
+
+let fake: ReturnType<typeof createFakeSupabase>;
+
+/** The manipulator renders whatever it's asked to and saves a JPEG of `bytes` bytes. */
+function mockManipulator(bytes = 60_000) {
+  jest.mocked(ImageManipulator.manipulate).mockImplementation(((input: unknown) => {
+    let size =
+      typeof input === 'string'
+        ? { width: 1000, height: 800 }
+        : (input as { width: number; height: number });
+    const context = {
+      crop: (rect: { width: number; height: number }) => {
+        size = rect;
+        return context;
+      },
+      resize: (target: { width: number; height: number }) => {
+        size = target;
+        return context;
+      },
+      renderAsync: async () => ({
+        ...size,
+        saveAsync: async () => ({
+          uri: 'file:///cache/avatar.jpg',
+          ...size,
+          base64: Buffer.alloc(bytes, 1).toString('base64'),
+        }),
+      }),
+    };
+    return context;
+  }) as unknown as typeof ImageManipulator.manipulate);
+}
+
+function pickerReturns(result: ImagePicker.ImagePickerResult) {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue(result);
+}
+
+const PICKED: ImagePicker.ImagePickerResult = {
+  canceled: false,
+  assets: [{ uri: 'file:///picked.jpg', width: 1000, height: 800 }],
+};
+
+function profileUpdates() {
+  return fake.updates.mock.calls.map(([call]) => call).filter((c) => c.table === 'profiles');
+}
+
+beforeEach(() => {
+  jest.mocked(getEnv).mockReturnValue(VALID_ENV);
+  if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
+  fake = createFakeSupabase(fakeSession('alice@test.local'));
+  jest.mocked(getSupabase).mockReturnValue(fake.client);
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
+  mockManipulator();
+});
+
+describe('Profile header (task 5.1)', () => {
+  it('shows the photo, name, email, both streaks, member since and timezone', async () => {
+    Object.assign(fake.profileRow, {
+      display_name: 'Alice Smith',
+      timezone: 'Asia/Colombo',
+      avatar_path: OLD_PATH,
+      created_at: '2026-11-01T08:00:00Z',
+    });
+    fake.rpcResults.get_my_streak = {
+      data: [{ current: 1, longest: 30, today_completed: true }],
+      error: null,
+    };
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+
+    expect(await screen.findByRole('header', { name: 'Alice Smith' })).toBeOnTheScreen();
+    expect(screen.getByText('alice@test.local')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Current streak, 1 day')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Longest streak, 30 days')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Member since: November 2026')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Timezone: Asia/Colombo')).toBeOnTheScreen();
+  });
+
+  it('falls back to the sign-up name, and offers Try again when the profile is offline', async () => {
+    fake.selectResults.profiles = { data: null, error: OFFLINE };
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+
+    expect(await screen.findByRole('header', { name: 'Alice' })).toBeOnTheScreen();
+    expect(
+      await screen.findByText(
+        'You’re offline, so your profile details can’t load. Connect, then try again.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Timezone/)).toBeNull();
+
+    fake.selectResults.profiles = () => ({ data: [{ ...fake.profileRow }], error: null });
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Timezone: UTC')).toBeOnTheScreen();
+    expect(screen.queryByTestId('profile-load-error')).toBeNull();
+  });
+});
+
+describe('Home (task 5.1)', () => {
+  it('greets with the saved name and shows the photo on the profile button', async () => {
+    Object.assign(fake.profileRow, { display_name: 'Alice Brown', avatar_path: OLD_PATH });
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+
+    expect(await screen.findByText(/, Alice Brown$/)).toBeOnTheScreen();
+    expect(
+      screen.getByTestId('home-profile-photo', { includeHiddenElements: true }).props.source,
+    ).toEqual([{ uri: `https://storage.test/object/public/avatars/${OLD_PATH}` }]);
+  });
+
+  it('shows the initial when there is no photo', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+
+    expect(await screen.findByText('A')).toBeOnTheScreen();
+    expect(screen.queryByTestId('home-profile-photo', { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe('Edit profile: name (task 5.1)', () => {
+  it('opens from Profile and saves a trimmed name, which Profile then shows', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Edit profile' }));
+    expect(screen).toHavePathname('/profile/edit');
+
+    const field = await screen.findByLabelText('Name');
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+    await fireEvent.changeText(field, '  Alice   Brown ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+
+    expect(await screen.findByText('Name saved.')).toBeOnTheScreen();
+    // The form trims the ends; the server collapses inner spaces (normalise_display_name).
+    expect(profileUpdates()).toEqual([
+      expect.objectContaining({
+        patch: { display_name: 'Alice   Brown' },
+        filters: expect.arrayContaining([['eq', 'id', USER_ID]]),
+      }),
+    ]);
+  });
+
+  it('checks the name before sending it', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.changeText(await screen.findByLabelText('Name'), '   ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+
+    expect(await screen.findByText('Enter your name.')).toBeOnTheScreen();
+    expect(profileUpdates()).toEqual([]);
+  });
+
+  it.each([
+    [
+      { message: 'INVALID_DISPLAY_NAME', code: 'P0001' },
+      'Use 1 to 40 letters, numbers or punctuation.',
+    ],
+    [OFFLINE, 'You’re offline. Connect, then save your name again.'],
+    [{ message: 'boom', code: 'XX000' }, 'Your name wasn’t saved. Try again.'],
+  ])('explains a failed save (%o)', async (error, message) => {
+    fake.updateResults.profiles = () => ({ data: null, error });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Alice B');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+
+    expect(await screen.findByText(message)).toBeOnTheScreen();
+  });
+
+  it('shows Try again when the profile cannot load', async () => {
+    fake.selectResults.profiles = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to edit your profile.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+  });
+});
+
+describe('Edit profile: photo (task 5.1, R8)', () => {
+  it('picks a square photo, uploads it under a new path, saves it and removes the old file', async () => {
+    fake.profileRow.avatar_path = OLD_PATH;
+    pickerReturns(PICKED);
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change photo' }));
+
+    expect(await screen.findByText('Photo saved.')).toBeOnTheScreen();
+    expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1] }),
+    );
+    expect(fake.uploads).toHaveBeenCalledTimes(1);
+    const [bucket, path, body, options] = fake.uploads.mock.calls[0];
+    expect([bucket, path]).toEqual(['avatars', NEW_PATH]);
+    expect((body as ArrayBuffer).byteLength).toBe(60_000);
+    expect(options).toEqual(expect.objectContaining({ contentType: 'image/jpeg', upsert: false }));
+    expect(profileUpdates().map((c) => c.patch)).toEqual([{ avatar_path: NEW_PATH }]);
+    expect(fake.removes).toHaveBeenCalledWith('avatars', [OLD_PATH]);
+    expect(screen.getByLabelText('Your profile photo')).toBeOnTheScreen();
+  });
+
+  it('does nothing when the picker is cancelled', async () => {
+    pickerReturns({ canceled: true, assets: null });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Choose photo' }));
+
+    await waitFor(() => expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalled());
+    expect(fake.uploads).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('edit-profile-photo-message')).toBeNull();
+  });
+
+  it('refuses a photo that stays over 1 MB, without uploading', async () => {
+    mockManipulator(1_048_577);
+    pickerReturns(PICKED);
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Choose photo' }));
+
+    expect(
+      await screen.findByText('That photo is too large. Choose a different one.'),
+    ).toBeOnTheScreen();
+    expect(fake.uploads).not.toHaveBeenCalled();
+  });
+
+  it('explains an offline upload and leaves the profile alone', async () => {
+    fake.uploads.mockResolvedValueOnce({ data: null, error: OFFLINE });
+    pickerReturns(PICKED);
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Choose photo' }));
+
+    expect(
+      await screen.findByText('You’re offline. Connect, then choose the photo again.'),
+    ).toBeOnTheScreen();
+    expect(profileUpdates()).toEqual([]);
+  });
+
+  it('removes the new file again when the profile cannot point at it', async () => {
+    fake.profileRow.avatar_path = OLD_PATH;
+    fake.updateResults.profiles = () => ({ data: null, error: { message: 'boom', code: 'XX000' } });
+    pickerReturns(PICKED);
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change photo' }));
+
+    expect(await screen.findByText('Your photo wasn’t saved. Try again.')).toBeOnTheScreen();
+    expect(fake.removes).toHaveBeenCalledWith('avatars', [NEW_PATH]);
+    expect(fake.removes).not.toHaveBeenCalledWith('avatars', [OLD_PATH]);
+  });
+
+  it('removes the photo after confirming, and deletes the file', async () => {
+    fake.profileRow.avatar_path = OLD_PATH;
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    await fireEvent.press(await screen.findByRole('link', { name: 'Remove photo' }));
+    expect(alert).toHaveBeenCalledWith('Remove your photo?', expect.any(String), expect.any(Array));
+    expect(profileUpdates()).toEqual([]);
+
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    buttons.find((b) => b.text === 'Remove')?.onPress?.();
+
+    expect(await screen.findByText('Photo removed.')).toBeOnTheScreen();
+    expect(profileUpdates().map((c) => c.patch)).toEqual([{ avatar_path: null }]);
+    expect(fake.removes).toHaveBeenCalledWith('avatars', [OLD_PATH]);
+    expect(screen.getByLabelText('No profile photo yet')).toBeOnTheScreen();
+    alert.mockRestore();
+  });
+});

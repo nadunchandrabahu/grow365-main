@@ -7,6 +7,7 @@ name: Delete account
 tags:
   - auth
   - backend
+  - profile
 env:
   APP_ID: net.grow365.app.dev
 ---
@@ -17,6 +18,24 @@ env:
     env:
       NEW_PASSWORD: deletepass1
 
+# Give the account a profile photo first (task 5.1): deleting the account must remove the file
+# too (R10). After the run, the e2e evidence checks that no avatar file is left without a user.
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- tapOn:
+    id: profile-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-profile-choose-photo
+    timeout: 15000
+- runFlow: subflows/set-avatar.yaml
+- back
+- tapOn: Home
+
 # Home → Profile → Delete account.
 - tapOn:
     id: home-profile-link
@@ -25,6 +44,10 @@ env:
       id: profile-screen
     timeout: 15000
 - takeScreenshot: screens/profile-with-delete-light
+# Delete account is the last row, below the fold since the profile header (task 5.1).
+- scrollUntilVisible:
+    element:
+      id: profile-delete-account
 - tapOn:
     id: profile-delete-account
 - extendedWaitUntil:

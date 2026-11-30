@@ -17,6 +17,10 @@ env:
     visible:
       id: profile-screen
     timeout: 15000
+# Below the profile header (task 5.1): scroll until the last of the three links is on screen.
+- scrollUntilVisible:
+    element:
+      id: profile-help
 - assertVisible:
     id: profile-privacy
 - assertVisible:

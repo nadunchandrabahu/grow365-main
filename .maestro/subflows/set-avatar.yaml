@@ -1,0 +1,34 @@
+# On Edit profile: Choose (or Change) photo, the system photo picker, the newest photo, the square
+# crop, then "Photo saved." (task 5.1). Adds the landscape test photo to the gallery first, so the
+# newest photo is always it.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- addMedia:
+    - ../media/avatar-test-photo.png
+- tapOn:
+    id: edit-profile-choose-photo
+- extendedWaitUntil:
+    visible: 'Photo taken on.*'
+    timeout: 15000
+    label: The system photo picker shows the gallery
+- tapOn:
+    text: 'Photo taken on.*'
+    index: 0
+# Android's picker asks for Done after a selection on this system image.
+- runFlow:
+    when:
+      visible: Done
+    commands:
+      - tapOn: Done
+- extendedWaitUntil:
+    visible: CROP
+    timeout: 15000
+    label: The square crop screen
+- takeScreenshot: screens/avatar-crop
+- tapOn: CROP
+- extendedWaitUntil:
+    visible: 'Photo saved\.'
+    timeout: 30000
+    label: The photo was prepared, uploaded and saved

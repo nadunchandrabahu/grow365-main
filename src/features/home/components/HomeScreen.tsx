@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { useMyProfile } from '@/features/profile/api/profile';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { StudyPager } from '@/features/home/components/StudyPager';
 import { PROFILE_HREF } from '@/features/profile/routes';
@@ -100,8 +102,11 @@ function HomeHeader() {
   const { colors, spacing, typography, minTouchTarget } = useTheme();
   const { session } = useAuth();
   const router = useRouter();
+  // The saved profile name (task 5.1), so a rename shows here; the sign-up name until it loads.
+  const profile = useMyProfile();
   const metadata = session?.user.user_metadata as { display_name?: unknown } | undefined;
-  const name = typeof metadata?.display_name === 'string' ? metadata.display_name.trim() : '';
+  const signUpName = typeof metadata?.display_name === 'string' ? metadata.display_name : '';
+  const name = (profile.data?.displayName ?? signUpName).trim();
   const greeting = greetingFor(now(), deviceTimeZone());
 
   return (
@@ -135,9 +140,21 @@ function HomeHeader() {
           },
         ]}
       >
-        <Text style={[typography.label, { color: colors.heading }]}>
-          {(name[0] ?? 'G').toUpperCase()}
-        </Text>
+        {/* The person's photo once they've chosen one (task 5.1); their initial until then. */}
+        {profile.data?.avatarUrl ? (
+          <Image
+            testID="home-profile-photo"
+            source={{ uri: profile.data.avatarUrl }}
+            style={styles.photo}
+            contentFit="cover"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+        ) : (
+          <Text style={[typography.label, { color: colors.heading }]}>
+            {(name[0] ?? 'G').toUpperCase()}
+          </Text>
+        )}
       </Pressable>
     </View>
   );
@@ -200,5 +217,9 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  avatar: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, overflow: 'hidden' },
 });
