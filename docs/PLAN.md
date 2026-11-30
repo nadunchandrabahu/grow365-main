@@ -204,11 +204,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: device check with two accounts on two phones.
   - Status (2026-11-30): Android `DONE` (the human's two-phone check on cloud dev: "it works well"). iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **4.4 Moderation operations** `[human]`
+- [x] **4.4 Moderation operations** `[human]`
   - Acceptance: new reports notify moderators (`profiles.is_moderator`) by email or push; moderators can hide posts and resolve reports from a simple in-app screen; the target response time (24 hours) and the moderator list are written in SPEC.
   - Proof: Deno or pgTAP tests for moderator-only actions; a report raised in Maestro reaches the moderator queue.
   - Human: the ministry names moderators and a support email.
-  - Status (2026-11-30): `AWAITING DEVICE CHECK`. Built and proven locally (pgTAP, Deno, Jest, Maestro; PROGRESS). Email through Brevo (DECISIONS D16). Cloud dev: migration pushed, function deployed, shared secret and Vault values set (2026-11-30). Waiting for: the human's Brevo secrets (`BREVO_API_KEY`, `NOTIFY_REPORT_SENDER`), the device check, and the ministry's moderators (§12 Q7; support email answered 2026-11-28).
+  - Status (2026-11-30): Android `DONE` (the human's Pixel check on cloud dev: "it works as intended"). Email through Brevo (DECISIONS D16); cloud dev has the migration, the function and its secrets. Still open: the ministry's moderators (§12 Q7). iOS: `BLOCKED: Apple Developer account`.
 
 ---
 

@@ -18,7 +18,8 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-11-30 · Task 4.4 Moderation operations · AWAITING DEVICE CHECK (after the cloud steps below; the ministry's moderator list is still §12 Q7)
+### 2026-11-30 · Task 4.4 Moderation operations · DONE (Android; iOS blocked on the Apple account; the ministry's moderator list is still §12 Q7)
+Device check (human, 2026-11-30, Pixel on cloud dev, after adding `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`): "it works as intended, I've checked it". Recorded as steps 1–5 confirmed: the report email arrived without the reported content, the queue showed and hid the post, and people and groups offered only Mark handled and Dismiss.
 Decisions (human, 2026-11-30):
 - Moderators hear about reports by **email**, sent through **Brevo** (already the dev project's SMTP provider, with grow365.net verified). This is DECISIONS **D16**, added with the human's OK.
 - The human did the 4.3 two-phone check first, and 4.3 was ticked (`aa15f3d`).
@@ -82,18 +83,18 @@ Cloud dev (Grow365-data), 2026-11-30, approved by the human:
 4. Vault `notify_report_url` (this project's function URL) and `notify_report_secret` (the same value), set through a temporary SQL file (`db query --remote --yes -f`, then deleted). A read-only check confirms both names exist; the read-only role can't decrypt Vault.
 Still to do (the human, in Supabase → Edge Functions → Secrets): `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`. Until then the function answers `EMAIL_NOT_CONFIGURED` and sends nothing.
 Device check (Pixel, cloud dev, after you add the two Brevo secrets; your account is the cloud dev moderator):
-1. Sign in with a second account that's in one of your groups and report a post (More → Report post).   [ ] Android
-2. Within a minute or two, your moderator mailbox gets "Grow365: a post was reported" with no post text in it.   [ ] email
-3. On your account: Profile shows "Moderation: 1 open report" → the queue shows the post's words and the reason → Hide post → confirm → "You're all caught up".   [ ] Android
-4. The second account no longer sees the hidden post (pull to refresh).   [ ] Android
-5. Report a person and a group too: each sends an email, and the queue offers only Mark handled and Dismiss for them.   [ ] Android
+1. Sign in with a second account that's in one of your groups and report a post (More → Report post).   [x] Android
+2. Within a minute or two, your moderator mailbox gets "Grow365: a post was reported" with no post text in it.   [x] email
+3. On your account: Profile shows "Moderation: 1 open report" → the queue shows the post's words and the reason → Hide post → confirm → "You're all caught up".   [x] Android
+4. The second account no longer sees the hidden post (pull to refresh).   [x] Android
+5. Report a person and a group too: each sends an email, and the queue offers only Mark handled and Dismiss for them.   [x] Android
 Not verified / risks:
 - Real email delivery: needs the Brevo key on cloud (the device check). Brevo's free tier allows 300 a day; a burst of reports sends one email per report per moderator (no batching yet).
 - pg_net retries nothing: if the function or Brevo is down when the report arrives, that email is lost. The report itself is safe and shows in the queue, and the 24-hour target relies on moderators checking it too.
 - Moderators: the ministry hasn't named them (§12 Q7). Changing `is_moderator` is a dashboard SQL step (SETUP), with no in-app admin.
 - The queue doesn't show which group a post is in, or link to it (`list_open_reports` returns only the text).
 - iPhone: `BLOCKED: Apple Developer account`.
-Next: the human adds `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`, then runs the device check. Then tick 4.4 (Phase 4's last task) and run the Phase 4 gate when asked.
+Next: the Phase 4 gate (`/phase-gate 4`) when asked.
 
 ### 2026-11-30 · Task 4.3 Group home and discussion · DONE (Android; iOS blocked on the Apple account)
 Device check (human, 2026-11-30, two accounts on two phones, cloud dev): "I did the 4.3 checks, it works well." Recorded as steps 1–10 confirmed.
