@@ -18,6 +18,23 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Cloud dev and Pixel build for 5.1/5.2 · DONE · device checklists AWAITING the human
+Human: "ok to push to cloud dev. run the phase 4 combined checklist. run the next checklists too".
+- **Cloud dev (Grow365-data):**
+  - `db push --remote --dry-run` listed only `20261130103141_avatars_bucket.sql`, no seeds. Then `db push --remote --yes` applied it; `migration list --linked` shows local and remote matching (16 of 16).
+  - `functions deploy delete-account --yes` deployed it.
+- **Live check on cloud dev**, publishable key only:
+  - Anonymous upload into `avatars` → refused, `new row violates row-level security policy`.
+  - Anonymous listing → `[]`.
+- **Pixel:** stopped my own local Metro (8082). `npx expo run:android -d 57021FDCH0031G --no-bundler` built (3m 12s) and installed the new dev build, which loads from the human's cloud Metro (8081). `dumpsys package` shows no CAMERA, RECORD_AUDIO, storage or READ_MEDIA_* permissions.
+- **Device checklists: started, then stopped.**
+  - Checklist step 1 (5.1) on the Pixel via Maestro: the Profile header shows the name, email, both streaks (4 days), "Member since November 2026" and Australia/Sydney.
+  - Appearance then showed "Dark": the account's saved theme. ThemeSync took it at first sign-in, as designed.
+  - The human was using the Pixel at the same time (creating a group), so automated taps landed on the wrong screens. I stopped driving the phone.
+  - Maestro's `addMedia` put `avatar-test-photo.png` (a grey test image) into the Pixel's photo gallery. The human can delete it.
+  - Steps that need a second account, the email inbox, a test account to delete, or a judgement of feel (motion) can't be automated here anyway.
+- The Phase 4 checklist and the 5.1/5.2 checklist below stay open for the human.
+
 ### 2026-11-30 · Tasks 5.1 Profile and avatar, 5.2 Appearance · AWAITING DEVICE CHECK (and cloud dev steps that need the human's OK)
 Built while the Phase 4 gate waits for its device sign-off (the human asked to continue with 5.1 and 5.2). Neither task is ticked.
 Changed:
