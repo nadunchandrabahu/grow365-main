@@ -18,6 +18,18 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Phase 4 gate: full e2e re-run · PASSED (verifier next)
+Resumed the paused gate (entry below), in its order:
+1. Commit memory before starting: 20.5 of 30.3 GB. It peaked at 28.7 GB during the run with no "not responding" dialogs.
+2. Started the `Pixel_10_Pro` emulator (emulator-5554) with `Start-Process`. The human's Pixel stayed plugged in; `scripts/e2e.js` picked the emulator, as expected.
+3. `npx supabase db reset`, then stopped the Studio container.
+4. `npm run e2e -- -e METRO_URL=http://10.0.2.2:8082`, started with `Start-Process` and polled in the foreground (log: `artifacts/logs/e2e-phase4-gate.log`; output folder `artifacts/maestro/2026-11-30_212844`).
+- Result: **19/19 Flows Passed in 35m 49s**. Auth session, Change password, Delete account, Groups create, Groups discussion, Groups join, Health, Home, Journal, Launch, Bookmarks and My Studies, **Moderation (2m 46s)**, Password reset, Profile links, Reader, Sign up, Reader spike, Streak and Themes.
+- The Moderation scroll changes from `5ffb62c` are now proven in the full suite:
+  - `moderation-after-hide-light`: Carol's reported question has left the queue. Bob's post (reported by Groups discussion) and Morning Psalms (reported by Groups join) remain, so the right report was hidden.
+  - `moderation-hidden-for-member-light`: Alice's Thursday Night Study feed no longer shows Carol's question or Bob's reply under it. Bob's two posts are still there (the control).
+Next: the `verifier` subagent, then the combined device checklist.
+
 ### 2026-11-30 · Phase 4 gate: paused before the full e2e re-run · PAUSED (human's request)
 Where the gate stands:
 - Done: the verifier's FAIL items were fixed (`e073316`, `5ffb62c`, entry below). The new migration `20261130051903` is pushed to cloud dev, and `notify-report` was redeployed. Local checks: Jest 765 (50 suites), pgTAP 696 (21 files), Deno 75, doctor 20/20.
