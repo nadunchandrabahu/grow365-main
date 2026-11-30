@@ -12,11 +12,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
+import { SwitchRow } from '@/components/form/SwitchRow';
 import {
   useDeleteGroup,
   useGroupMembers,
   useLeaveGroup,
   useMyBlocks,
+  useMyGroupMute,
+  useSetGroupMute,
   type GroupMember,
 } from '@/features/groups/api/discussion';
 import {
@@ -29,7 +32,11 @@ import {
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
-import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
+import {
+  groupActionErrorMessage,
+  isOfflineError,
+  notificationPrefsErrorMessage,
+} from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /**
@@ -95,6 +102,7 @@ export function GroupInfoScreen() {
     >
       <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xxl }}>
         <About group={group.data} />
+        <MuteSection groupId={groupId} />
         {role === 'owner' ? <OwnerTools group={group.data} onDeleted={back} /> : null}
         <Members groupId={groupId} members={members} />
         <LeaveSection
@@ -131,6 +139,51 @@ function About({ group }: { group: Group }) {
       </View>
       {group.description.trim() !== '' ? (
         <Text style={[typography.body, { color: colors.text }]}>{group.description.trim()}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Per-group mute (R9; task 5.3): no notifications for new posts in this group, for this person
+ * only. The group itself is unchanged; its posts still show when they open it.
+ */
+function MuteSection({ groupId }: { groupId: string }) {
+  const { colors, spacing, radii, typography } = useTheme();
+  const muted = useMyGroupMute(groupId);
+  const setMuted = useSetGroupMute(groupId);
+  if (muted.data === null || muted.data === undefined) return null;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <SectionTitle>Notifications</SectionTitle>
+      <View
+        style={[
+          styles.card,
+          {
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.xs,
+            borderRadius: radii.md,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <SwitchRow
+          testID="group-mute"
+          label="Mute notifications"
+          description="No notifications for new posts here. You’ll still see them in the group."
+          value={muted.data}
+          onValueChange={(next) => setMuted.mutate(next)}
+        />
+      </View>
+      {setMuted.isError ? (
+        <Text
+          testID="group-mute-error"
+          accessibilityRole="alert"
+          style={[typography.caption, { color: colors.textDanger }]}
+        >
+          {notificationPrefsErrorMessage(setMuted.error)}
+        </Text>
       ) : null}
     </View>
   );
@@ -392,4 +445,5 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   column: { alignItems: 'flex-start' },
   member: { flexDirection: 'row', alignItems: 'center' },
+  card: { borderWidth: StyleSheet.hairlineWidth },
 });

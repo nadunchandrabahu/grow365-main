@@ -3,6 +3,7 @@ import HomeScreen from '@/app/(app)/(tabs)/index';
 import ModerationRoute from '@/app/(app)/moderation';
 import ReportRoute from '@/app/(app)/report';
 import AppearanceRoute from '@/app/(app)/profile/appearance';
+import NotificationsRoute from '@/app/(app)/profile/notifications';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
 import EditProfileRoute from '@/app/(app)/profile/edit';
@@ -54,6 +55,7 @@ export const APP_ROUTES = {
   '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/edit': EditProfileRoute,
   '(app)/profile/appearance': AppearanceRoute,
+  '(app)/profile/notifications': NotificationsRoute,
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
   '(app)/study/[id]': StudyRoute,

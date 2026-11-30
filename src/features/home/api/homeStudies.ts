@@ -63,7 +63,7 @@ export function toHomePages(
   });
 }
 
-async function fetchHomePages(client: AppSupabaseClient): Promise<HomePage[]> {
+export async function fetchHomePages(client: AppSupabaseClient): Promise<HomePage[]> {
   const { data, error } = await client.rpc('home_studies');
   if (error) throw error;
   return toHomePages(

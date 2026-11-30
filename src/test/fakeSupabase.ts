@@ -172,7 +172,14 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // Profile asks whether the person is a moderator (task 4.4): by default they aren't. It also
     // reads the person's own row (task 5.1); `profileRow` holds it, and updates change it.
     profiles: () => ({ data: [{ ...profileRow }], error: null }),
+    // Notification settings (task 5.3): none saved until an upsert writes `prefsRow.current`.
+    notification_prefs: () => ({
+      data: prefsRow.current ? [{ ...prefsRow.current }] : [],
+      error: null,
+    }),
   };
+  /** The signed-in person's notification_prefs row, or null before they save any (task 5.3). */
+  const prefsRow: { current: Record<string, unknown> | null } = { current: null };
   /** The signed-in person's profiles row, as the server would return it (task 5.1). */
   const profileRow: Record<string, unknown> = {
     is_moderator: false,
@@ -245,11 +252,67 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     }
     return builder;
   };
+  // Table upserts (own-row RLS on the server): `from(table).upsert(row, { onConflict })
+  // .select(…).single()`. By default an upsert of `notification_prefs` merges into `prefsRow`
+  // over the table's defaults and returns the row, like PostgREST; tests replace
+  // `upsertResults[table]` to fail.
+  type UpsertCall = {
+    table: string;
+    row: Record<string, unknown>;
+    options?: Record<string, unknown>;
+    filters: unknown[][];
+  };
+  const PREFS_DEFAULTS = {
+    daily_reminder_enabled: false,
+    daily_reminder_time: '07:00:00',
+    group_messages: true,
+    group_questions: true,
+  };
+  const upsertResults: Record<string, (call: UpsertCall) => { data: unknown; error: unknown }> = {
+    notification_prefs: (call) => {
+      const time = call.row.daily_reminder_time;
+      prefsRow.current = {
+        ...PREFS_DEFAULTS,
+        ...prefsRow.current,
+        ...call.row,
+        ...(typeof time === 'string' && time.length === 5
+          ? { daily_reminder_time: `${time}:00` }
+          : {}),
+      };
+      return { data: { ...prefsRow.current }, error: null };
+    },
+  };
+  const upserts = jest.fn(async (call: UpsertCall) => {
+    const answer = upsertResults[call.table];
+    return answer
+      ? answer(call)
+      : { data: null, error: { message: `no fake for upsert ${call.table}`, code: '42P01' } };
+  });
+  const upsert = (
+    table: string,
+    row: Record<string, unknown>,
+    options?: Record<string, unknown>,
+  ) => {
+    const call: UpsertCall = { table, row, options, filters: [] };
+    const builder = {
+      then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
+        upserts(call).then(resolve, reject),
+    } as Record<string, unknown>;
+    for (const method of ['select', 'single', 'maybeSingle']) {
+      builder[method] = (...args: unknown[]) => {
+        call.filters.push([method, ...args]);
+        return builder;
+      };
+    }
+    return builder;
+  };
   const from = (table: string) => ({
     delete: () => ({ eq: (column: string, value: unknown) => deletes(table, column, value) }),
     insert: (row: unknown) => inserts(table, row),
     select: (columns: string) => select(table, columns),
     update: (patch: Record<string, unknown>) => update(table, patch),
+    upsert: (row: Record<string, unknown>, options?: Record<string, unknown>) =>
+      upsert(table, row, options),
   });
 
   // Realtime (task 4.3): `channel(name).on('postgres_changes', filter, handler).subscribe()`.
@@ -309,6 +372,9 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     uploads,
     removes,
     profileRow,
+    prefsRow,
+    upserts,
+    upsertResults,
     channels,
     removeChannel,
     realtime,

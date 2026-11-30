@@ -177,3 +177,44 @@ export function postTimeLabel(
 export function withinMinutes(createdAt: Date, current: Date, minutes: number): boolean {
   return current.getTime() - createdAt.getTime() < minutes * 60_000;
 }
+
+/** A wall-clock time of day (task 5.3: the daily reminder), in whole minutes. */
+export type ClockTime = { hour: number; minute: number };
+
+/**
+ * Reads Postgres `time` text ("07:00:00", or "07:00") as a clock time; anything else gives null.
+ */
+export function parseClockTime(text: string): ClockTime | null {
+  const match = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+/** "07:30" for the database (`time` column). */
+export function clockTimeText({ hour, minute }: ClockTime): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** "7:30 am" (or "07:30" in a 24-hour locale), as the phone would show it. */
+export function formatClockTime({ hour, minute }: ClockTime, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(2000, 0, 1, hour, minute)));
+}
+
+/** Today at that time on the phone's clock: the value a time picker starts from. */
+export function clockTimeToday({ hour, minute }: ClockTime, today: Date = now()): Date {
+  const date = new Date(today.getTime());
+  date.setHours(hour, minute, 0, 0);
+  return date;
+}
+
+/** The time of day a picker returned, on the phone's clock. */
+export function clockTimeOf(date: Date): ClockTime {
+  return { hour: date.getHours(), minute: date.getMinutes() };
+}

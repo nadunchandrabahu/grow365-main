@@ -1,0 +1,17 @@
+# In the Android system time dialog (task 5.3), picks 8:30 am and confirms. Choosing an hour
+# moves the dial to the minutes only when the hour changes, so the minutes field is tapped too.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- extendedWaitUntil:
+    visible: Set time
+    timeout: 10000
+- tapOn: 8 o'clock
+- waitForAnimationToEnd
+- tapOn: Select minutes
+- waitForAnimationToEnd
+- tapOn: 30 minutes
+- waitForAnimationToEnd
+- tapOn: AM
+- tapOn: Set time

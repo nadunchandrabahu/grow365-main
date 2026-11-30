@@ -75,6 +75,8 @@ let members: { user_id: string; display_name: string; role: 'owner' | 'member' }
 let blocked: string[];
 /** False once the person leaves or deletes the group, as the server would answer from then on. */
 let inGroup: boolean;
+/** The person's own group_members.muted for GROUP (task 5.3). */
+let muted: boolean;
 
 function feedAnswer(call: SelectCall) {
   const eq = (column: string) =>
@@ -99,6 +101,7 @@ beforeEach(() => {
   myRole = 'member';
   blocked = [];
   inGroup = true;
+  muted = false;
   members = [
     { user_id: BOB, display_name: 'Bob', role: 'owner' },
     { user_id: CAROL, display_name: 'Carol', role: 'member' },
@@ -133,10 +136,20 @@ beforeEach(() => {
       created_at: '2026-11-29T08:00:00+00:00',
     }),
   ];
-  fake.selectResults.group_members = () => ({
-    data: inGroup ? [{ role: myRole, joined_at: '2026-11-20T08:00:00+00:00', group: GROUP }] : [],
-    error: null,
-  });
+  fake.selectResults.group_members = (call) => {
+    if (!inGroup) return { data: [], error: null };
+    // Task 5.3: the person's own mute flag for one group.
+    if (call.columns === 'muted') return { data: [{ muted }], error: null };
+    return {
+      data: [{ role: myRole, joined_at: '2026-11-20T08:00:00+00:00', group: GROUP }],
+      error: null,
+    };
+  };
+  fake.updateResults.group_members = (call) => {
+    if (!inGroup) return { data: null, error: null };
+    muted = call.patch.muted === true;
+    return { data: { muted }, error: null };
+  };
   fake.selectResults.groups = (call) => ({
     data: (inGroup || myRole !== 'owner' ? [GROUP] : []).filter(
       (g) => !call.single || call.filters.some((f) => f[2] === g.id),
@@ -592,6 +605,59 @@ describe('a member’s profile sheet', () => {
 });
 
 describe('Group info', () => {
+  it('mutes the group’s notifications for this person only (task 5.3, R9)', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const mute = await screen.findByRole('switch', { name: 'Mute notifications' });
+    expect(mute).not.toBeChecked();
+    await fireEvent.press(mute);
+    await waitFor(() =>
+      expect(
+        fake.updates.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_members'),
+      ).toEqual([
+        {
+          table: 'group_members',
+          patch: { muted: true },
+          filters: [
+            ['eq', 'group_id', GROUP.id],
+            ['eq', 'user_id', ME],
+            ['select', 'muted'],
+            ['maybeSingle'],
+          ],
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Mute notifications' })).toBeChecked(),
+    );
+  });
+
+  it('shows a muted group as muted, and unmutes it', async () => {
+    muted = true;
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const mute = await screen.findByRole('switch', { name: 'Mute notifications' });
+    expect(mute).toBeChecked();
+    await fireEvent.press(mute);
+    await waitFor(() => expect(muted).toBe(false));
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Mute notifications' })).not.toBeChecked(),
+    );
+  });
+
+  it('puts the switch back and says why when muting fails offline', async () => {
+    fake.updateResults.group_members = () => ({
+      data: null,
+      error: { message: 'TypeError: Network request failed', code: '' },
+    });
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('switch', { name: 'Mute notifications' }));
+    expect(await screen.findByTestId('group-mute-error')).toHaveTextContent(
+      'You’re offline, so that change wasn’t saved. Connect, then try again.',
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Mute notifications' })).not.toBeChecked(),
+    );
+  });
+
   it('lists the members, and a member can leave or report the group', async () => {
     fake.rpcResults.leave_group = { data: null, error: null };
     const alert = jest.spyOn(Alert, 'alert');

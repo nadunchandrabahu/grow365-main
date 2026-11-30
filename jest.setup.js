@@ -51,3 +51,17 @@ jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
 }));
+
+// expo-notifications is a native module (task 5.3). A stateful stand-in: permission, channels,
+// scheduled notifications and taps; tests drive it through `__mock`. jest.afterEnv.js resets it
+// before every test.
+jest.mock('expo-notifications', () => require('./src/test/notificationsMock'));
+
+// @expo/ui's time picker is a native view (task 5.3). The stand-in renders a View that keeps its
+// props, so tests can "pick" a time by firing its onValueChange (or onDismiss).
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const DateTimePicker = (props) => React.createElement(View, props);
+  return { __esModule: true, DateTimePicker, default: DateTimePicker };
+});

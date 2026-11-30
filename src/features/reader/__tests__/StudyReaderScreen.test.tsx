@@ -1,4 +1,5 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Linking } from 'react-native';
 
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
@@ -156,6 +157,39 @@ describe('StudyReaderScreen', () => {
         p_seconds: 15,
       }),
     );
+  });
+
+  it('makes the daily-reminder offer due once a study is finished (task 5.3, R9)', async () => {
+    await AsyncStorage.clear();
+    fake.rpcResults.record_study_view = {
+      data: [{ completed: true, current_streak: 1 }],
+      error: null,
+    };
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(async () =>
+      expect(await AsyncStorage.getItem(`grow365-reminder-offer-${fakeSession().user.id}`)).toBe(
+        'due',
+      ),
+    );
+  });
+
+  it('doesn’t offer the reminder for reading that hasn’t finished a study', async () => {
+    await AsyncStorage.clear();
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('record_study_view', expect.anything()),
+    );
+    expect(
+      await AsyncStorage.getItem(`grow365-reminder-offer-${fakeSession().user.id}`),
+    ).toBeNull();
   });
 
   it('has a Journal button that starts an entry linked to this study (task 3.2)', async () => {

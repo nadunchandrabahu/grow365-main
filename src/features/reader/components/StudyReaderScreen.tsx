@@ -13,6 +13,7 @@ import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
+import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
 import { parseReaderMessage } from '@/features/reader/lib/messages';
@@ -195,6 +196,7 @@ function StudyPage({ study }: { study: ReaderStudy }) {
   const webView = useRef<ComponentRef<typeof WebView>>(null);
 
   const queryClient = useQueryClient();
+  const offerReminder = useMarkReminderOfferDue();
   const streakRefreshed = useRef(false);
   const report = useCallback(
     (seconds: number) => {
@@ -204,11 +206,13 @@ function StudyPage({ study }: { study: ReaderStudy }) {
           if (!completed || streakRefreshed.current) return;
           streakRefreshed.current = true;
           void queryClient.invalidateQueries({ queryKey: streakKeys.all });
+          // R9: a finished study is when Home may offer the daily reminder (once).
+          offerReminder();
         })
         // A lost report only delays completion; the next one counts again.
         .catch(() => undefined);
     },
-    [client, queryClient, study.id],
+    [client, offerReminder, queryClient, study.id],
   );
   useViewTracking({ active: status.kind === 'ready' && focused, onReport: report });
 

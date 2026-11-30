@@ -12,10 +12,12 @@ import {
   useIsModerator,
   useOpenReports,
 } from '@/features/moderation/api/moderation';
+import { useNotificationPrefs } from '@/features/notifications/api/prefs';
 import { useMyProfile } from '@/features/profile/api/profile';
 import { ProfileHeader } from '@/features/profile/components/ProfileHeader';
 import { THEME_LABELS } from '@/features/settings/components/AppearanceScreen';
 import { useStreak } from '@/features/streak/api/streak';
+import { formatClockTime } from '@/lib/dates';
 import { requireEnv } from '@/lib/env';
 import { LEGAL_URLS } from '@/lib/links';
 import { useTheme } from '@/theme';
@@ -26,7 +28,8 @@ import { useTheme } from '@/theme';
  * refresh it. Below it, groups of rows separated by space alone: the account (Edit profile, Change
  * password, Moderation for moderators), Appearance (task 5.2), information pages (opened in the
  * browser), Sign out, developer tools outside production, and Delete account kept apart as the
- * one destructive action. The app version closes the page. Notifications arrive in 5.3.
+ * one destructive action. The app version closes the page. Appearance (5.2) and Notifications
+ * (5.3) sit together.
  */
 export function ProfileScreen() {
   const { colors, spacing, typography, preference } = useTheme();
@@ -78,13 +81,16 @@ export function ProfileScreen() {
           <ModerationRow onPress={() => router.push('/moderation')} />
         </View>
 
-        <ProfileRow
-          testID="profile-appearance"
-          label="Appearance"
-          value={THEME_LABELS[preference]}
-          kind="screen"
-          onPress={() => router.push('/profile/appearance')}
-        />
+        <View style={{ gap: spacing.sm }}>
+          <ProfileRow
+            testID="profile-appearance"
+            label="Appearance"
+            value={THEME_LABELS[preference]}
+            kind="screen"
+            onPress={() => router.push('/profile/appearance')}
+          />
+          <NotificationsRow onPress={() => router.push('/profile/notifications')} />
+        </View>
 
         <View style={{ gap: spacing.sm }}>
           <ProfileRow
@@ -165,6 +171,25 @@ export function ProfileScreen() {
         ) : null}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Notifications (task 5.3), showing whether the daily reminder is on and when. */
+function NotificationsRow({ onPress }: { onPress: () => void }) {
+  const prefs = useNotificationPrefs();
+  const value = prefs.data
+    ? prefs.data.reminderEnabled
+      ? `Reminder ${formatClockTime(prefs.data.reminderTime)}`
+      : 'Reminder off'
+    : undefined;
+  return (
+    <ProfileRow
+      testID="profile-notifications"
+      label="Notifications"
+      value={value}
+      kind="screen"
+      onPress={onPress}
+    />
   );
 }
 

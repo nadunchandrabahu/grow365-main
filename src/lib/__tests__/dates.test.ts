@@ -1,4 +1,5 @@
 import { addDays, formatStudyDate, greetingFor, localDate, relativeDayLabel } from '@/lib/dates';
+import * as datesModule from '@/lib/dates';
 
 // Task 2.4. Fixed instants only (CLAUDE.md): UTC+14, UTC−10 and a DST change are covered.
 const T = new Date('2026-11-18T14:00:00Z');
@@ -56,5 +57,35 @@ describe('greetingFor', () => {
     ['2026-11-19T04:59:00Z', 'Pacific/Honolulu', 'Good evening'], // 18:59 local
   ])('at %s in %s says “%s”', (iso, zone, expected) => {
     expect(greetingFor(new Date(iso), zone)).toBe(expected);
+  });
+});
+
+describe('clock times (task 5.3: the daily reminder)', () => {
+  it('reads Postgres time text and refuses anything else', () => {
+    expect(datesModule.parseClockTime('07:00:00')).toEqual({ hour: 7, minute: 0 });
+    expect(datesModule.parseClockTime('21:45')).toEqual({ hour: 21, minute: 45 });
+    expect(datesModule.parseClockTime('23:59:59.5')).toEqual({ hour: 23, minute: 59 });
+    for (const bad of ['', '7:00', '24:00', '12:60', 'noon', '07:00:00+10']) {
+      expect(datesModule.parseClockTime(bad)).toBeNull();
+    }
+  });
+
+  it('writes the database form with leading zeros', () => {
+    expect(datesModule.clockTimeText({ hour: 7, minute: 5 })).toBe('07:05');
+    expect(datesModule.clockTimeText({ hour: 21, minute: 30 })).toBe('21:30');
+  });
+
+  it('formats a time the way the locale shows it', () => {
+    expect(datesModule.formatClockTime({ hour: 7, minute: 0 }, 'en-AU')).toMatch(/^7:00\s?am$/i);
+    expect(datesModule.formatClockTime({ hour: 21, minute: 30 }, 'en-US')).toMatch(/^9:30\s?PM$/i);
+    expect(datesModule.formatClockTime({ hour: 19, minute: 0 }, 'en-GB')).toBe('19:00');
+  });
+
+  it('turns a clock time into today on the phone’s clock and back', () => {
+    const today = new Date(2026, 11, 1, 15, 12, 40);
+    const picked = datesModule.clockTimeToday({ hour: 6, minute: 45 }, today);
+    expect([picked.getFullYear(), picked.getMonth(), picked.getDate()]).toEqual([2026, 11, 1]);
+    expect(datesModule.clockTimeOf(picked)).toEqual({ hour: 6, minute: 45 });
+    expect(picked.getSeconds()).toBe(0);
   });
 });

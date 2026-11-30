@@ -7,8 +7,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
-import { useMyProfile } from '@/features/profile/api/profile';
 import { useHomePages } from '@/features/home/api/homeStudies';
+import { ReminderOffer } from '@/features/notifications/components/ReminderOffer';
+import { useMyProfile } from '@/features/profile/api/profile';
 import { StudyPager } from '@/features/home/components/StudyPager';
 import { PROFILE_HREF } from '@/features/profile/routes';
 import { useStreak } from '@/features/streak/api/streak';
@@ -59,6 +60,8 @@ export function HomeScreen() {
         }
       >
         <HomeHeader />
+        {/* Once, after the first finished study (task 5.3, R9). */}
+        <ReminderOffer />
         {home.data ? (
           <>
             {home.isError ? (

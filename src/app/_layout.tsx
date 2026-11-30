@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { EnvErrorScreen } from '@/components/EnvErrorScreen';
 import { ThemedStack } from '@/components/ThemedStack';
 import { AuthProvider, useAuth } from '@/features/auth/components/AuthProvider';
+import { NotificationsRoot } from '@/features/notifications/components/NotificationsRoot';
 import { ThemeSync } from '@/features/settings/api/theme';
 import { getEnv } from '@/lib/env';
 import { createQueryClient } from '@/lib/queryClient';
@@ -79,6 +80,8 @@ function GuardedStack() {
       <ThemedStatusBar />
       {/* Matches the theme to the account's choice after sign-in (task 5.2). */}
       {signedIn ? <ThemeSync /> : null}
+      {/* The daily reminder and notification taps (task 5.3); clears the reminder on sign-out. */}
+      <NotificationsRoot signedIn={signedIn} />
       <ThemedStack>
         <Stack.Protected guard={signedIn} redirectTo="/welcome">
           <Stack.Screen name="(app)" />

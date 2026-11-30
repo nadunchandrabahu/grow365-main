@@ -285,3 +285,11 @@ export function avatarErrorMessage(error: unknown): string {
     return 'You’re offline. Connect, then choose the photo again.';
   return 'Your photo wasn’t saved. Try again.';
 }
+
+/** Saving a notification setting (task 5.3). The switch goes back to what's saved. */
+export function notificationPrefsErrorMessage(error: unknown): string {
+  if (isOfflineError(error) || isNetworkError(error)) {
+    return 'You’re offline, so that change wasn’t saved. Connect, then try again.';
+  }
+  return 'That change wasn’t saved. Try again.';
+}

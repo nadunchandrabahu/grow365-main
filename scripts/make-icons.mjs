@@ -181,6 +181,15 @@ const IMAGES = {
     canopy: BRAND_ORANGE,
     trunk: CREAM,
   },
+  // Android notification small icon (task 5.3): 96×96, all white on transparent; Android tints
+  // it with the notification colour (#004080 in config).
+  'notification-icon.png': {
+    size: 96,
+    treeScale: 0.9,
+    background: null,
+    canopy: WHITE,
+    trunk: WHITE,
+  },
   'favicon.png': {
     size: 48,
     treeScale: 0.8,

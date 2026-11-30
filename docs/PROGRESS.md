@@ -18,6 +18,85 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Task 5.3 Notification settings and the daily reminder · AWAITING DEVICE CHECK (Pixel needs a new dev build; iOS BLOCKED: Apple Developer account)
+Human: "yes, start 5.3, you have my ok for anything that pushes to cloud dev. complete phase 5". The device checklists are to be run together once Phase 5 is done.
+Changed:
+- **Package:** `expo-notifications` ~58.1.10 via `npx expo install` (in the pinned stack; native, so new dev builds). The time picker is `@expo/ui`'s DateTimePicker, already a dependency, so no other new native code.
+- **Migration `20261130205929_notification_prefs.sql`:**
+  - One row per user, with the R9 defaults: reminder off at 07:00, group messages and questions on. Whole-minute times only. `updated_at` set by trigger. `on delete cascade` from auth.users (R10).
+  - RLS: own select, insert and update for `authenticated` only; no delete; anon has nothing. Column grants exclude `updated_at`.
+  - `user_id` needs update too, because PostgREST's upsert sets `user_id = excluded.user_id`. The emulator caught that (42501 on the first save); the update policy's `with check` keeps the row on its owner.
+- **App, `src/features/notifications/`:**
+  - `lib/reminder.ts`: three Android channels (Daily reminder, Group messages, Group questions).
+    - Permission is asked only through `askForNotificationPermission` (channels first, never again after a refusal).
+    - One repeating daily notification (`grow365-daily-reminder`), left alone if it's already at that time.
+    - `syncDailyReminder` schedules it only when it's on and the phone allows notifications; otherwise it cancels.
+  - `api/prefs.ts`: query and an optimistic, serialised upsert of only the changed columns.
+  - `components/NotificationsRoot.tsx` (mounted in the root layout):
+    - Creates the channels.
+    - Keeps the reminder matching the settings, rechecking when the app returns to the front.
+    - Opens what a tapped notification is about: the reminder opens today's study (Home if none); a group notification opens its group, ready for 5.4. Covers a tap that started the app.
+    - Removes the reminder on sign-out.
+  - `components/NotificationsScreen.tsx` (Profile → Notifications):
+    - Daily reminder switch and time: the Android system clock dialog, or the iOS compact time button.
+    - New messages and New questions switches.
+    - Blocked notice with Open phone settings; loading, error and offline states; save errors put the switch back.
+  - `components/ReminderOffer.tsx` with `lib/reminderOfferStore.ts`: Home's one-time "Read every day?" card after the first finished study (the reader marks it due). Turn on reminder asks for permission; Not now never asks.
+- **Groups:** Group info gains a Notifications section with Mute notifications (the caller's own `group_members.muted`, optimistic, own-row filter).
+- **Shared:**
+  - `components/form/SwitchRow.tsx`: the whole row is one accessible switch; the Android thumb uses theme tokens.
+  - `lib/dates.ts`: clock-time helpers.
+  - `lib/errors.ts`: `notificationPrefsErrorMessage`.
+  - Profile has a Notifications row ("Reminder 7:00 am" or "Reminder off") beside Appearance.
+- **Config:**
+  - `expo-notifications` plugin: a white 96 px tree icon from `scripts/make-icons.mjs`, tinted `#004080`.
+  - `SCHEDULE_EXACT_ALARM` and `USE_EXACT_ALARM` blocked. The built app has `POST_NOTIFICATIONS` (not granted until asked) and `RECEIVE_BOOT_COMPLETED`.
+- **Tests infrastructure:**
+  - A stateful `expo-notifications` stand-in (`src/test/notificationsMock.js`), reset by the new `jest.afterEnv.js` (setupFilesAfterEnv).
+  - A `@expo/ui` time-picker stand-in.
+  - The fake Supabase client now supports `upsert` and keeps a `notification_prefs` row.
+- **Docs:** SPEC §2 (Profile, Group info), R9 built notes; STORE_COMPLIANCE notification permission row.
+Proof:
+- **`npm run verify:fast`:** typecheck and lint clean, Jest **862 passed** (56 suites; 807 before).
+  - New: `reminder.test.ts` (15: channels, permission in context, schedule/move/cancel, sync, tap targets), `prefs.test.ts` (4), `Notifications.test.tsx` (26), Group info mute (3), reader offer (2), dates (4), app-config (1).
+- **`npm run test:db`:** **752 passed** (22 files).
+  - New `notification_prefs.test.sql` (33): defaults, own-row RLS for every operation, the exact PostgREST upsert, other user and anon refused, protected columns, trigger, grants, and a per-policy expression check.
+  - `account_deletion.test.sql` +2: settings removed with the account.
+- **SQL mutants: 10/10 caught:** select anyone, insert anyone, update anyone, app sets `updated_at`, deletes allowed, seconds allowed, reminder on by default, no cascade, anon reads, no trigger.
+  - "Update anyone" was missed at first, because the SELECT policy masks UPDATE. The per-policy expression test was added and now catches it.
+- **App mutants: 8/8 caught:** schedules without permission, asks again after a refusal, reminder kept after sign-out, saved without asking, reader never offers, saves every column, tap opens anything, mute without the own-row filter.
+- **Emulator** (local stack, new dev build after `npx expo prebuild -p android --no-install`):
+  - The Notifications flow passes. Permission is prompted only on turning the reminder on, not at launch.
+  - **The reminder fired:** set for 08:50, it was in the notification list by 08:54 on the `daily-reminder` channel, tinted `#004080`, "Today's study is ready" (`artifacts/screens/reminder-in-shade.png`). Android then re-armed it for 2026-12-02 08:50 (`dumpsys alarm`).
+  - **Tapping it opened today's study** in the reader (`reminder-tap-opens-study.png`).
+- **Maestro:** new `notifications.yaml` (tag `notifications`) and `subflows/pick-time-0830.yaml`.
+  - The flow resets the permission, checks no prompt at launch, then the defaults, the prompt in context, picking 8:30 on the system clock, a group toggle, the Profile row, the settings after a restart, and mute/unmute in Group info of a new group (then deleted).
+  - **Tagged run after `db reset`: 14/14 Flows Passed in 27m 3s** (`artifacts/logs/e2e-5.3.log`; tags notifications, profile, home, groups, discussion, moderation, reader, streak, smoke).
+- **Screenshots checked:**
+  - `notifications-defaults-light/dark`, `notifications-reminder-0830-light/dark`: readable in both themes, brand-blue switches, time in the link colour.
+  - `notifications-permission-prompt`: the system prompt over the screen.
+  - `group-info-muted-light/dark`, `profile-notifications-row-light`.
+  - Found and fixed on the way:
+    - A brand-blue accent made the Android clock dialog's selected hour dark on dark, so the dialog keeps its Material colours (iOS keeps the tint).
+    - Android painted switch thumbs in the phone's teal accent, so the thumb now uses theme tokens.
+- **Cloud dev:** `db push --remote --dry-run` listed only `20261130205929_notification_prefs.sql`, then pushed. Remote matches. Anonymous read and insert are refused (401, 42501).
+Not verified / risks:
+- **Android delivery is best-effort.** Without the exact-alarm permission (blocked on purpose: Play restricts it), Android scheduled tomorrow's reminder with a one-hour window, so it may arrive up to about an hour late.
+  - On the emulator, a reminder minutes away arrived within its 5-minute window.
+  - On-time delivery would need people to allow "Alarms & reminders" in the phone's settings. That's a question for the human.
+- iPhone: `BLOCKED: Apple Developer account`. The iOS compact picker and the calendar trigger are untested on a device.
+- The Pixel needs a new dev build (new native module) before its device check.
+- Group toggles and mute only matter once 5.4 sends pushes.
+Device check (human, with the Phase 5 checklists at the end; Pixel, cloud dev, after the new build):
+1. Profile → Notifications: reminder off, group toggles on. No notification prompt appeared at any point before this.   [ ] Android
+2. Turn the reminder on: the system prompt appears → Allow → the switch is on, with Time 7:00 am.   [ ] Android
+3. Set the time 2–3 minutes ahead, lock the phone: the reminder arrives within a few minutes, titled "Today's study is ready". Tap it: today's study opens.   [ ] Android
+4. Turn the reminder off: no reminder at that time the next day.   [ ] Android
+5. Read a whole study on a fresh account: Home then offers "Read every day?" once; Not now makes it go away for good.   [ ] Android
+6. Group info → Mute notifications on and off; it stays as set after reopening the app.   [ ] Android
+7. Phone settings → Grow365 → Notifications off; reopen Profile → Notifications: the notice with Open phone settings shows.   [ ] Android
+Next: task 5.4 (`[plan-first]`): a short plan for the human's approval.
+
 ### 2026-12-01 · Fixes from the Pixel check: stale name at launch, password manager on group passwords · DONE (5.1/5.2 still AWAITING DEVICE CHECK)
 Human: "run the fixes".
 1. **Stale name at launch (5.1).**

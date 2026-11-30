@@ -40,6 +40,7 @@ const ICONS = {
   androidMonochrome: './assets/images/placeholder/android-monochrome.png',
   splash: './assets/images/placeholder/splash.png',
   favicon: './assets/images/placeholder/favicon.png',
+  notification: './assets/images/placeholder/notification-icon.png',
 } as const;
 
 /** The only host the e2e APK may reach over plain http (emulator → PC). */
@@ -90,6 +91,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'android.permission.READ_MEDIA_VIDEO',
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',
+        // The daily reminder is best-effort (task 5.3): Android may deliver it a few minutes
+        // late, and Google Play limits exact alarms to alarm-clock and calendar apps.
+        'android.permission.SCHEDULE_EXACT_ALARM',
+        'android.permission.USE_EXACT_ALARM',
       ],
     },
     web: {
@@ -113,6 +118,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           microphonePermission: false,
           colors: CROP_COLORS,
           dark: { colors: CROP_COLORS },
+        },
+      ],
+      // Notifications (task 5.3, R9): the daily reminder (local) and, from 5.4, group pushes.
+      // Android shows the white tree tinted brand blue. Permission is asked in context, never at
+      // launch; on Android 13+ that's POST_NOTIFICATIONS, which the library declares.
+      [
+        'expo-notifications',
+        {
+          icon: ICONS.notification,
+          color: BRAND_BLUE,
+          enableBackgroundRemoteNotifications: false,
         },
       ],
       [

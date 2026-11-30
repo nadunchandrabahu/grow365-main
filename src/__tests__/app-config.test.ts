@@ -183,6 +183,23 @@ describe('app identity (SPEC §8) and permissions', () => {
     }
   });
 
+  it('sets up notifications with a white 96 px icon tinted brand blue, and no exact alarms (task 5.3)', () => {
+    const entry = config.plugins?.find(
+      (p): p is [string, Record<string, unknown>] =>
+        Array.isArray(p) && p[0] === 'expo-notifications',
+    );
+    expect(entry?.[1]).toMatchObject({ color: '#004080' });
+    expect(pngInfo(entry?.[1].icon as string)).toEqual({ width: 96, height: 96, colorType: 6 });
+    for (const variant of ['development', 'preview', 'production', 'e2e']) {
+      expect(configFor(variant).android?.blockedPermissions).toEqual(
+        expect.arrayContaining([
+          'android.permission.SCHEDULE_EXACT_ALARM',
+          'android.permission.USE_EXACT_ALARM',
+        ]),
+      );
+    }
+  });
+
   it('uses the photo picker without camera or microphone access (task 5.1)', () => {
     const entry = config.plugins?.find(
       (p): p is [string, Record<string, unknown>] =>

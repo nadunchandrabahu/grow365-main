@@ -8,7 +8,7 @@
 -- longest-standing member, or deletes it if nobody else is in it (R10). Checked below.
 -- Columns that hold a user id without a foreign key (reports.target_id) are not caught here.
 begin;
-select plan(19);
+select plan(21);
 
 -- Helper for this file only: rows in public/private that reference p_user through a foreign
 -- key to auth.users.
@@ -70,6 +70,11 @@ grant select on deleted_user to authenticated, anon;
 select private.add_bookmark((select id from deleted_user),
   (select id from public.studies where study_date = current_date), now());
 select private.create_journal_entry((select id from deleted_user), 'Private thoughts', null, now());
+-- R10 names notification settings (task 5.3): erin has turned her reminder on.
+insert into public.notification_prefs (user_id, daily_reminder_enabled, daily_reminder_time)
+  values ((select id from deleted_user), true, '06:30');
+select is((select count(*) from public.notification_prefs where user_id = (select id from deleted_user)), 1::bigint,
+  'erin has notification settings before deletion');
 
 select is((select count(*) from public.profiles where id = (select id from deleted_user)), 1::bigint,
   'erin has a profile before deletion');
@@ -129,6 +134,8 @@ select is(
   (select count(*) from public.bookmarks where user_id = (select id from deleted_user))
   + (select count(*) from public.journal_entries where user_id = (select id from deleted_user)),
   0::bigint, 'erin''s bookmarks and journal entries are gone (R10)');
+select is((select count(*) from public.notification_prefs where user_id = (select id from deleted_user)), 0::bigint,
+  'erin''s notification settings are gone (R10)');
 select is((select count(*) from public.profiles where id = tests.get_supabase_uid('frank')),
   1::bigint, 'other users are untouched');
 select results_eq(

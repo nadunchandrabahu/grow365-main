@@ -197,6 +197,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_prefs": {
+                  Row: {
+                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string

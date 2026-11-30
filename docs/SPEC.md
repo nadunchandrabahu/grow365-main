@@ -25,10 +25,15 @@ Tabs (signed in):
      - Each post's More sheet offers Report post and Block {author}, and Delete for the author and the group's owner. Moderators delete through the 4.4 queue.
      - An author's avatar opens their profile sheet: Report, Block or Unblock and, for the owner, Make owner and Remove from group.
      - Group info (header button) lists the members, with Leave group and Report group. The owner can't leave while others remain, and the last member leaving deletes the group. The owner also gets Edit name and description, the password sheet (set, change or remove), and Delete group.
-     - Mute is left to Phase 5 (notifications).
+     - Built in 5.3: Group info's Notifications section has a Mute notifications switch (the caller's own `group_members.muted`). Muting changes nothing in the group; it only stops pushes (5.4).
 4. **Profile**: avatar, name, email, member since, current and longest streak. Rows: Edit profile, Change password, Appearance, Notifications, Privacy Policy, Terms, Help and contact, Delete account, Sign out, app version.
    - Built in 5.1: the header shows the photo (or the initial) in an orange ring, the name, the email, the two streaks, "Member since <month year>" and the account's timezone (R1); pull to refresh; its own error and offline states with Try again. Edit profile saves the photo as soon as it's chosen (Change photo, Remove photo with a confirmation) and the name with Save name. Home's profile button shows the photo too, and Home greets with the saved name. The moderator's Moderation row (4.4) sits with the account rows.
-   - Built in 5.2: Appearance is its own screen (a row on Profile showing the current theme), with the four options as a radio list, each drawn as a small preview in that theme's own colours. Notifications arrives in 5.3.
+   - Built in 5.2: Appearance is its own screen (a row on Profile showing the current theme), with the four options as a radio list, each drawn as a small preview in that theme's own colours.
+   - Built in 5.3: Notifications is its own screen (its Profile row shows "Reminder 7:00 am" or "Reminder off"). It has two groups:
+     - Daily reminder: a switch, then the time (Android: the system clock dialog; iOS: the system compact time button).
+     - Groups: New messages and New questions switches, with a note that one group is muted from its Group info.
+     - Each change saves at once and goes back, with the reason, if the save fails.
+     - If notifications are off for the app in the phone's settings, a notice explains and offers Open phone settings.
 
 Stacks: Reader (from Home, My Studies, group study cards), Group home and Group info, Moderation queue (moderators only).
 
@@ -65,6 +70,12 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 
 **R9. Notifications.**
 - Daily reminder: a local notification at the user's chosen time (default 07:00), turned on when the user grants permission. Permission is asked in context (turning the reminder on, or after the first completed study), never at first launch.
+  - Built in 5.3: one repeating notification scheduled on the phone (title "Today's study is ready"), at the time on the phone's clock.
+  - The account's settings (`notification_prefs`) are what other phones read: after sign-in, a phone schedules the reminder if it's on and that phone allows notifications.
+  - It's removed on sign-out, and again whenever it's turned off or the phone stops allowing notifications.
+  - After the first finished study, Home shows a one-time card, "Read every day?", with Turn on reminder and Not now; it isn't shown again.
+  - Android delivery is best-effort: without the exact-alarm permission (not requested), Android may deliver it up to about an hour late; iOS delivers on time.
+  - Android channels: Daily reminder, Group messages, Group questions.
 - Group activity: push for new messages and new questions in the user's groups, each with its own toggle (default on), plus per-group mute. Never sent to the author, to users who blocked the author, or for hidden posts. Text: the group name as the title and "{author name}: {first 80 characters}" as the body (see open question 5).
 - Tapping opens the group (or today's study for the reminder).
 

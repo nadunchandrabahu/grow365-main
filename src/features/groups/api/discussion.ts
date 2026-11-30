@@ -428,6 +428,78 @@ export function useSetBlocked() {
   });
 }
 
+// ---- Mute (R9; task 5.3) -----------------------------------------------------------------------
+
+/**
+ * Whether the caller has muted this group's notifications: their own `group_members.muted`
+ * (RLS shows members of the caller's groups; the filter keeps their own row). Null when they
+ * aren't a member.
+ */
+export function useMyGroupMute(groupId: string, enabled = true) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: groupsKeys.muted(userId, groupId),
+    queryFn: async (): Promise<boolean | null> => {
+      const { data, error } = await client
+        .from('group_members')
+        .select('muted')
+        .eq('group_id', groupId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data === null ? null : z.object({ muted: z.boolean() }).parse(data).muted;
+    },
+    enabled,
+    retry: shouldRetryGroups,
+  });
+}
+
+/** The group's membership row wasn't changed: RLS filtered it (no longer a member). */
+export class MuteNotSavedError extends Error {
+  constructor() {
+    super('NOT_MEMBER');
+    this.name = 'MuteNotSavedError';
+  }
+}
+
+/**
+ * Mutes or unmutes a group for the caller (only their own flag may change, by RLS and the column
+ * grant). Shows the change at once and goes back if the save fails.
+ */
+export function useSetGroupMute(groupId: string) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  const key = groupsKeys.muted(userId, groupId);
+  return useMutation({
+    mutationFn: async (muted: boolean): Promise<boolean> => {
+      const { data, error } = await client
+        .from('group_members')
+        .update({ muted })
+        .eq('group_id', groupId)
+        .eq('user_id', userId)
+        .select('muted')
+        .maybeSingle();
+      if (error) throw error;
+      if (data === null) throw new MuteNotSavedError();
+      return z.object({ muted: z.boolean() }).parse(data).muted;
+    },
+    scope: { id: `group-mute-${groupId}` },
+    onMutate: async (muted) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<boolean | null>(key);
+      queryClient.setQueryData(key, muted);
+      return { previous };
+    },
+    onError: (_error, _muted, context) => {
+      queryClient.setQueryData(key, context?.previous ?? null);
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    onSuccess: (muted) => queryClient.setQueryData(key, muted),
+  });
+}
+
 // ---- Membership and owner tools (R5) ---------------------------------------------------------
 
 function useGroupRpc<TArgs>(

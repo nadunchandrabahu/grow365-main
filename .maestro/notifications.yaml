@@ -1,0 +1,188 @@
+# Task 5.3 (R9): Profile → Notifications. Turning the daily reminder on asks for permission in
+# context (the system prompt), then the time can be changed with the system clock; the group
+# toggles save at once; Group info mutes one group. A fresh account, so no other flow's settings
+# change. The phone's notification permission is reset first, so the prompt always appears.
+appId: ${APP_ID}
+name: Notifications
+tags:
+  - notifications
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      notifications: unset
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+
+# Never asked at launch (R9): Home shows no system prompt.
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+- assertNotVisible:
+    id: com.android.permissioncontroller:id/permission_allow_button
+
+# Profile shows the reminder is off; Notifications opens with the R9 defaults.
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-notifications
+- assertVisible: 'Notifications: Reminder off'
+- tapOn:
+    id: profile-notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications-reminder
+    timeout: 15000
+- assertVisible:
+    id: notifications-reminder
+    checked: false
+- assertVisible:
+    id: notifications-group-messages
+    checked: true
+- assertVisible:
+    id: notifications-group-questions
+    checked: true
+- takeScreenshot: screens/notifications-defaults-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/notifications-defaults-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Turning the reminder on: the system prompt appears now, in context.
+- tapOn:
+    id: notifications-reminder
+- extendedWaitUntil:
+    visible:
+      id: com.android.permissioncontroller:id/permission_allow_button
+    timeout: 15000
+- takeScreenshot: screens/notifications-permission-prompt
+- tapOn:
+    id: com.android.permissioncontroller:id/permission_allow_button
+- extendedWaitUntil:
+    visible:
+      id: notifications-reminder
+      checked: true
+    timeout: 15000
+- assertVisible: 'Reminder time: 7:00.*'
+- takeScreenshot: screens/notifications-reminder-on-light
+
+# Change the time with the system clock: 8:30.
+- tapOn:
+    id: notifications-reminder-time
+- runFlow: subflows/pick-time-0830.yaml
+- extendedWaitUntil:
+    visible: 'Reminder time: 8:30.*'
+    timeout: 15000
+- takeScreenshot: screens/notifications-reminder-0830-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/notifications-reminder-0830-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Group toggles save at once.
+- tapOn:
+    id: notifications-group-questions
+- assertVisible:
+    id: notifications-group-questions
+    checked: false
+
+# Profile shows the reminder and its time.
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-notifications
+- assertVisible: 'Notifications: Reminder 8:30.*'
+- takeScreenshot: screens/profile-notifications-row-light
+
+# Settings come back from the server after a restart.
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-notifications
+- tapOn:
+    id: profile-notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications-reminder
+      checked: true
+    timeout: 15000
+- assertVisible: 'Reminder time: 8:30.*'
+- assertVisible:
+    id: notifications-group-questions
+    checked: false
+- back
+
+# Per-group mute in Group info: start a group, mute it, unmute it, then delete it.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-new
+    timeout: 15000
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-screen
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: Reminder Readers
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 20000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-mute
+    timeout: 15000
+- assertVisible:
+    id: group-mute
+    checked: false
+- tapOn:
+    id: group-mute
+- assertVisible:
+    id: group-mute
+    checked: true
+- takeScreenshot: screens/group-info-muted-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-muted-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: group-mute
+- assertVisible:
+    id: group-mute
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: group-delete
+- tapOn:
+    id: group-delete
+- extendedWaitUntil:
+    visible: Delete Reminder Readers?
+    timeout: 5000
+- tapOn: Delete
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000

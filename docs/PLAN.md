@@ -229,6 +229,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: `notification_prefs` table; settings screen with a daily reminder toggle and time picker, group messages and group questions toggles, and per-group mute in group info. The reminder is a local daily notification rescheduled whenever settings change. Notification permission is asked in context (when the user turns on the reminder or first finishes a study), never at first launch. Android notification channels are set up.
   - Proof: unit tests with a mocked `expo-notifications` (schedule, reschedule, cancel); pgTAP for prefs RLS.
   - Human: device check that the reminder fires at the chosen time on both phones.
+  - Status (2026-12-01): `AWAITING DEVICE CHECK` (Pixel needs a new dev build; checklist in PROGRESS, to run with the Phase 5 gate). Local proof done: Jest 862, pgTAP 752 (10/10 SQL mutants), 8/8 app mutants, the reminder fired and opened today's study on the emulator, tagged e2e 14/14. Migration on cloud dev. Android delivery is best-effort (exact alarms blocked); iOS: `BLOCKED: Apple Developer account`.
 
 - [ ] **5.4 Push for group messages and questions** `[plan-first]` `[human]`
   - Acceptance: `push_tokens` table; token registered after sign-in on physical devices; a database webhook on new `group_posts` calls `notify-group-post`, which picks recipients per R9 and sends through the Expo Push API in batches, then removes tokens reported as `DeviceNotRegistered`. Tapping a notification opens the group.

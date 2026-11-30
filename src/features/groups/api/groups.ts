@@ -28,6 +28,9 @@ export const groupsKeys = {
   feed: (userId: string, groupId: string) => [...groupsKeys.all, 'feed', userId, groupId] as const,
   post: (userId: string, postId: string) => [...groupsKeys.all, 'post', userId, postId] as const,
   blocks: (userId: string) => [...groupsKeys.all, 'blocks', userId] as const,
+  // Task 5.3: whether the caller has muted this group's notifications.
+  muted: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'muted', userId, groupId] as const,
 };
 
 /** R5 limits. The server checks every one of them too (SPEC §6). */
