@@ -37,6 +37,7 @@ export default function AppLayout() {
       <Stack.Screen name="groups/post/[id]" options={sheetOptions} />
       <Stack.Screen name="groups/member/[id]" options={sheetOptions} />
       <Stack.Screen name="report" options={sheetOptions} />
+      <Stack.Screen name="moderation" options={headerOptions} />
     </ThemedStack>
   );
 }

@@ -1,0 +1,109 @@
+# Task 4.4: a report reaches the moderators (R6). Alice reports Bob's post in "Thursday Night
+# Study" → the local moderator (mod@test.local, seed) sees it in Profile → Moderation with the
+# post's words and Alice's reason → hides the post → the report leaves the queue → Alice no longer
+# sees the post. (The database also calls notify-report for the email; locally there's no Brevo
+# key, so that part is checked with SQL and Deno tests, not here.)
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Moderation
+tags:
+  - moderation
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+# Alice reports Bob's post.
+- tapOn: Groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible: 'Today’s study was a good one.*'
+    timeout: 15000
+- tapOn: 'More for Bob’s post.*'
+- extendedWaitUntil:
+    visible:
+      id: post-actions
+    timeout: 10000
+- tapOn:
+    id: post-report
+- tapOn:
+    id: report-reason
+- inputText: Testing the moderation queue from Maestro.
+- hideKeyboard
+- tapOn:
+    id: report-submit
+- extendedWaitUntil:
+    visible: Report sent
+    timeout: 15000
+- tapOn:
+    id: report-done
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# The moderator sees it and hides the post.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: mod@test.local
+- runFlow: subflows/open-profile.yaml
+- extendedWaitUntil:
+    visible:
+      id: profile-moderation
+      text: 'Moderation: 1 open report'
+    timeout: 15000
+    label: Profile shows the moderator one open report
+- takeScreenshot: screens/profile-moderation-light
+- tapOn:
+    id: profile-moderation
+- extendedWaitUntil:
+    visible:
+      id: moderation-report-0
+    timeout: 15000
+- assertVisible:
+    id: moderation-report-0-target
+    text: 'Today’s study was a good one.*'
+- assertVisible:
+    id: moderation-report-0-reason
+    text: Testing the moderation queue from Maestro.
+- takeScreenshot: screens/moderation-queue-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/moderation-queue-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: moderation-report-0-hide
+- extendedWaitUntil:
+    visible: Hide this post?
+    timeout: 5000
+- tapOn: Hide
+- extendedWaitUntil:
+    visible:
+      id: moderation-empty
+    timeout: 15000
+    label: The report left the queue
+- takeScreenshot: screens/moderation-empty-light
+- back
+
+# Alice no longer sees the hidden post.
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+- tapOn: Groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'How do you keep reading on busy days.*'
+    timeout: 15000
+- assertNotVisible: 'Today’s study was a good one.*'

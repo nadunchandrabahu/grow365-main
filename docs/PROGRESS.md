@@ -18,6 +18,82 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Task 4.4 Moderation operations · AWAITING DEVICE CHECK (after the cloud steps below; the ministry's moderator list is still §12 Q7)
+Decisions (human, 2026-11-30):
+- Moderators hear about reports by **email**, sent through **Brevo** (already the dev project's SMTP provider, with grow365.net verified). This is DECISIONS **D16**, added with the human's OK.
+- The human did the 4.3 two-phone check first, and 4.3 was ticked (`aa15f3d`).
+Changed:
+- **Migration `20261129234136_report_notifications.sql`:**
+  - Enables `pg_net`.
+  - `private.notify_new_report()` (SECURITY DEFINER, not executable by client roles) and trigger `reports_notify_moderators` (after insert on `reports`).
+  - For a new **open** report, it queues a POST to the URL in Vault `notify_report_url`, with only `{report_id}` and header `x-grow365-webhook-secret` from Vault `notify_report_secret`.
+  - If either Vault value is missing, it sends nothing. It never blocks or fails the insert (pg_net sends after commit).
+- **Edge Function `notify-report`** (`supabase/functions/notify-report/`; `verify_jwt = false`):
+  - Pure `handler.ts`, `email.ts` and `brevo.ts`, plus `_shared/secret.ts` (constant-time compare of SHA-256 digests). `index.ts` wires the service-role client, the Auth admin API and Brevo.
+  - What it does: checks the secret, reads the report, skips settled reports, finds the moderators' addresses (`profiles.is_moderator` → Auth admin), and sends **one email per moderator**.
+  - The email holds no reported words, names, reason or addresses, just "Someone reported a post in Grow365 (time). Please review it within 24 hours: … Profile, then Moderation".
+  - Without `BREVO_API_KEY` or `NOTIFY_REPORT_SENDER` it answers `EMAIL_NOT_CONFIGURED`.
+  - Logs carry counts and codes only.
+  - Contract in SPEC §6. `npm run test:functions` now type-checks it too.
+- **App:**
+  - A **Moderation** row on Profile for moderators only, showing "Moderation: N open reports".
+  - The **queue** (`/moderation`, `ModerationScreen.tsx`): open reports oldest first, each with the kind, "Reported 30 min ago", the post's words or the person's or group's name ("This has already been removed." if it's gone), and the reason.
+  - Actions: **Hide post** (post reports only; asks "Hide this post?"), **Mark handled** and **Dismiss** (`resolve_report`).
+  - States: empty ("You're all caught up. New reports are emailed to you."), not a moderator, loading, error, offline, pull to refresh.
+  - Data hooks in `src/features/moderation/api/moderation.ts`; errors in `moderationErrorMessage` (`NOT_FOUND`: "Someone already handled this report").
+- **Seed (local only):**
+  - Moderator `mod@test.local` ("Moderator", password as the other seed users).
+  - Local Vault values pointing at the local function through Kong, with a local-only secret that matches `NOTIFY_REPORT_SECRET` in the gitignored `supabase/functions/.env`. There's no Brevo key locally.
+- **Docs:**
+  - SPEC: R6 (built in 4.4; the moderator list waits for Q7, with the developer's account the only cloud dev moderator for testing and no addresses in docs); §6 `notify-report` contract; the Edge Functions table.
+  - DECISIONS D16.
+  - SETUP §5: the three function secrets, the Vault values and how to make a moderator.
+Proof:
+- **pgTAP:** `npm run test:db` → **685 passed** (20 files). New `report_notifications.test.sql` (12):
+  - the trigger exists, is SECURITY DEFINER and not callable by clients;
+  - no Vault values, or only the URL, means nothing is queued, and the report is still saved;
+  - a duplicate report sends nothing new;
+  - a new open report queues one POST to the Vault URL with body `{report_id}` only and the secret header;
+  - a non-open insert sends nothing.
+- **Deno:** `npm run test:functions` → **75 passed** (13 new):
+  - method, a wrong or missing secret (and none configured), a bad body;
+  - one email each, with no address in the logs;
+  - unknown and settled reports; no moderators; email not configured;
+  - partial failure, and 502 when none were sent;
+  - lookup errors without details; recipient cleaning;
+  - the email's wording, the Brevo request shape, the sender parsing, and `sameSecret`.
+- **Full checks:** `npm run verify` → Jest **765 passed** (50 suites), pgTAP 685, Deno 75.
+- **Jest:** New `Moderation.test.tsx` (11):
+  - the Profile row for moderators only (and no report fetch for others);
+  - the queue's content and order;
+  - hide with confirm and cancel; mark handled; dismiss; empty;
+  - "already handled"; a removed target; not a moderator; offline and retry;
+  - row parsing and messages.
+- **Mutants: 9/9 caught.**
+  - App: the row shown to everyone, Hide on people and groups, Hide without confirming, the queue fetched by non-moderators, Mark handled sending dismiss.
+  - Function: the secret not checked, settled reports emailed, invalid addresses kept, a partial failure reported as total.
+- **Local end to end** (SQL on the local stack, no app): `private.report_content(…)` → pg_net → Kong → `notify-report` → `net._http_response`: **200 `{"sent":0,"failed":0,"skipped":"EMAIL_NOT_CONFIGURED"}`**. The trigger, the Vault values, the secret check, the report lookup and the moderator lookup all worked; only the Brevo send was absent (no key locally). The check's report was deleted afterwards.
+- **Maestro** (emulator, local stack, Metro 8082): `npm run e2e -- --include-tags moderation` (local DB reset first) → **Moderation passed** (2m 55s): Alice reported Bob's post → `mod@test.local` saw "Moderation: 1 open report" on Profile and the post's words and reason in the queue → Hide post → confirm → "You're all caught up" → Alice no longer saw the post. Smoke: `npm run e2e:smoke` → **3/3 passed**.
+- **Screenshots checked:** `profile-moderation-light`, `moderation-queue-light/dark`, `moderation-empty-light`: the right content, brand colours, Hide post in the danger colour, an orange accent rule only (no orange text). After checking, "Reported Just now" became "Reported just now" / "Reported today, 9:00 am" mid-sentence (unit test updated); weekday labels unchanged.
+Cloud (each asked first; not done yet):
+1. `supabase db push` (the migration, which enables pg_net).
+2. `supabase functions deploy notify-report`.
+3. Function secrets `NOTIFY_REPORT_SECRET`, `BREVO_API_KEY` (the human pastes it in the dashboard) and `NOTIFY_REPORT_SENDER`.
+4. Vault `notify_report_url` and `notify_report_secret` (SQL with consent).
+Device check (Pixel, cloud dev, after the cloud steps; your account is the cloud dev moderator):
+1. Sign in with a second account that's in one of your groups and report a post (More → Report post).   [ ] Android
+2. Within a minute or two, your moderator mailbox gets "Grow365: a post was reported" with no post text in it.   [ ] email
+3. On your account: Profile shows "Moderation: 1 open report" → the queue shows the post's words and the reason → Hide post → confirm → "You're all caught up".   [ ] Android
+4. The second account no longer sees the hidden post (pull to refresh).   [ ] Android
+5. Report a person and a group too: each sends an email, and the queue offers only Mark handled and Dismiss for them.   [ ] Android
+Not verified / risks:
+- Real email delivery: needs the Brevo key on cloud (the device check). Brevo's free tier allows 300 a day; a burst of reports sends one email per report per moderator (no batching yet).
+- pg_net retries nothing: if the function or Brevo is down when the report arrives, that email is lost. The report itself is safe and shows in the queue, and the 24-hour target relies on moderators checking it too.
+- Moderators: the ministry hasn't named them (§12 Q7). Changing `is_moderator` is a dashboard SQL step (SETUP), with no in-app admin.
+- The queue doesn't show which group a post is in, or link to it (`list_open_reports` returns only the text).
+- iPhone: `BLOCKED: Apple Developer account`.
+Next: the human's go-ahead for the four cloud steps, then the device check. Then tick 4.4 (Phase 4's last task) and run the Phase 4 gate when asked.
+
 ### 2026-11-30 · Task 4.3 Group home and discussion · DONE (Android; iOS blocked on the Apple account)
 Device check (human, 2026-11-30, two accounts on two phones, cloud dev): "I did the 4.3 checks, it works well." Recorded as steps 1–10 confirmed.
 Not plan-first. No migration and nothing pushed: everything uses the 4.1 RPCs, RLS and Realtime publication already on cloud dev. SPEC §2 has a "Built in 4.3" paragraph.

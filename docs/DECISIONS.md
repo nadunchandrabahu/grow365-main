@@ -106,6 +106,13 @@ Decided 2026-11-29 (task 2.1, approved by the human).
 - **Private schema:** public RPCs are SECURITY INVOKER wrappers (CLAUDE.md), and Postgres needs the caller to hold USAGE on `private` and EXECUTE on what the wrapper calls. So signed-in users get USAGE plus EXECUTE on an explicit allowlist of RPC bodies, and nothing else in `private`. Each body starts with `private.assert_caller(p_user)` (`NOT_ALLOWED` unless `p_user = auth.uid()`). The API never exposes `private` (checked: PGRST106 "Invalid schema"). `security.test.sql` enforces the allowlist.
 - Rejected: SECURITY DEFINER wrappers in `public` (would break the hard rule that definer functions live only in `private`).
 
+## D16. Moderator alerts by email through Brevo
+Decided 2026-11-30 (task 4.4, chosen by the human).
+- **Decision:** a new report makes the database (trigger `reports_notify_moderators`, through `pg_net`) call the `notify-report` Edge Function with only the report's id; the function emails each moderator through Brevo's transactional API. The email names the kind of report and where to look (Profile → Moderation) and nothing else: no reported words, names, reason or addresses.
+- **Why Brevo:** it already sends the dev project's auth emails with grow365.net verified, so there's no new account or DNS work; the free tier (300 emails a day) is far above the expected report volume. Email works before Phase 5's push notifications and reaches moderators who aren't in the app.
+- **Secrets:** the Brevo API key and the shared secret live only in the function secrets (`BREVO_API_KEY`, `NOTIFY_REPORT_SECRET`); the database keeps the function's address and the same shared secret in Supabase Vault (`notify_report_url`, `notify_report_secret`). A project without them sends nothing.
+- Rejected for now: Resend (a second provider and a second domain verification); push only (waits for Phase 5 and misses moderators without the app open).
+
 ## Cost summary while building and testing
 | Service | Testing | At launch |
 |---|---|---|

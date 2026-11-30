@@ -453,3 +453,10 @@ verify_jwt = true
 [functions.ingest-study]
 enabled = true
 verify_jwt = false
+
+# notify-report (task 4.4): called by the database (trigger reports_notify_moderators, via pg_net)
+# when a report is saved. It checks the shared secret in x-grow365-webhook-secret against
+# NOTIFY_REPORT_SECRET from the function secrets, then emails the moderators through Brevo.
+[functions.notify-report]
+enabled = true
+verify_jwt = false

@@ -6,6 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { ServerStatus } from '@/features/home/components/ServerStatus';
+import {
+  openReportsLabel,
+  useIsModerator,
+  useOpenReports,
+} from '@/features/moderation/api/moderation';
 import { ThemePicker } from '@/features/settings/components/ThemePicker';
 import { requireEnv } from '@/lib/env';
 import { LEGAL_URLS } from '@/lib/links';
@@ -49,6 +54,8 @@ export function ProfileScreen() {
           kind="screen"
           onPress={() => router.push('/profile/change-password')}
         />
+
+        <ModerationRow onPress={() => router.push('/moderation')} />
 
         {/* Moved from the placeholder home in task 2.4; refined in 5.2 (Appearance). */}
         <View style={{ gap: spacing.sm }}>
@@ -128,6 +135,25 @@ export function ProfileScreen() {
         />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Moderators only (task 4.4): the way into the moderation queue, with how many reports are open.
+ * Hidden for everyone else (the server refuses them anyway).
+ */
+function ModerationRow({ onPress }: { onPress: () => void }) {
+  const moderator = useIsModerator();
+  const reports = useOpenReports(moderator.data === true);
+  if (moderator.data !== true) return null;
+  const count = reports.data?.length;
+  return (
+    <ProfileRow
+      testID="profile-moderation"
+      label={count === undefined ? 'Moderation' : `Moderation: ${openReportsLabel(count)}`}
+      kind="screen"
+      onPress={onPress}
+    />
   );
 }
 

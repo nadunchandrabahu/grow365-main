@@ -252,3 +252,12 @@ export function groupActionErrorMessage(error: unknown): string {
   if (message === 'INVALID_INPUT') return 'Check what you typed, then try again.';
   return 'That didn’t work. Try again.';
 }
+
+/** Task 4.4: resolve_report in the moderation queue. */
+export function moderationErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  const message = rpcMessage(error);
+  if (message === 'NOT_FOUND') return 'Someone already handled this report. Pull down to refresh.';
+  if (message === 'NOT_ALLOWED') return 'Only moderators can do this.';
+  return 'That didn’t work. Try again.';
+}

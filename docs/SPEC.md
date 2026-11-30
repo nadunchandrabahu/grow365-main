@@ -53,6 +53,8 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - A trigger rejects posts that contain a term from `blocked_terms` (case-insensitive, whole words) with the error `BLOCKED_CONTENT`.
 - Report is available on every post, member and group, with a reason. Block hides everything the blocked user writes from the blocker and stops notifications from them.
 - Moderators (`profiles.is_moderator`, ministry staff) are notified of new reports, can hide posts and resolve reports. Target response time: 24 hours.
+  - Built in 4.4: each new open report emails every moderator (one email each, through Brevo; DECISIONS D16). The email says only what kind of thing was reported and when, and to open Profile → Moderation. Moderators see a **Moderation** row on Profile with the open count; the queue lists open reports oldest first (the post's words, or the person's or group's name, the reason, when) with **Hide post** (post reports, confirmed), **Mark handled** and **Dismiss**.
+  - Moderator list: waiting for the ministry (§12 Q7). Until then, cloud dev has the developer's account as its only moderator, for testing; the local seed has `mod@test.local`. Addresses aren't written in the docs.
 - Terms of Use, accepted at sign-up, state zero tolerance for objectionable content and abusive users.
 
 **R7. Journal.** Entries are private to their author; there's no sharing in this version. Up to 10,000 characters, optional link to an accessible study, editable and deletable at any time. The privacy policy explains that entries are encrypted at rest by the hosting provider and shown only to the author in the app; staff with database access could technically read them. End-to-end encryption is a possible later improvement.
@@ -171,6 +173,9 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
   - `list_open_reports() → (id, reporter_id, target_type, target_id, target_text, reason, created_at)`: oldest first, with the post text, display name or group name.
   - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
   - `hide_post(p_post_id)`: `NOT_FOUND`. It also settles every open report about the post.
+- `notify-report` (task 4.4), POST, called by the database (trigger `reports_notify_moderators` on new open reports, through `pg_net`, only when Vault holds `notify_report_url` and `notify_report_secret`). Body `{ report_id }`; header `x-grow365-webhook-secret`.
+  - Success `200 {sent, failed}`, or `200 {sent: 0, failed: 0, skipped}` with `NOT_OPEN` (already settled), `NO_MODERATORS` or `EMAIL_NOT_CONFIGURED` (no `BREVO_API_KEY` or `NOTIFY_REPORT_SENDER`).
+  - Errors (`{error: {code, message}}`): `METHOD_NOT_ALLOWED` (405), `BAD_SECRET` (401), `INVALID_INPUT` (422), `REPORT_NOT_FOUND` (404), `LOOKUP_FAILED` (500), `SEND_FAILED` (502, no email went out).
 
 Edge Functions:
 | Function | Auth | Purpose |
@@ -178,7 +183,7 @@ Edge Functions:
 | `ingest-study` | `verify_jwt = false`; HMAC (R11) | Upsert a study from the Sheet; cover image handling. |
 | `delete-account` | user JWT | Delete the caller per R10. |
 | `notify-group-post` | `verify_jwt = false`; shared-secret header from the database webhook | Push for new posts per R9. |
-| `notify-report` | same as above | Tell moderators about new reports. |
+| `notify-report` | `verify_jwt = false`; shared secret in `x-grow365-webhook-secret` (Vault `notify_report_secret` = function secret `NOTIFY_REPORT_SECRET`), sent by the trigger `reports_notify_moderators` through `pg_net` (task 4.4) | Email each moderator about a new open report (Brevo). |
 | `revenuecat-webhook` (Phase 7) | Authorization header set in RevenueCat | Keep `entitlements` in sync. |
 
 ## 7. Reader

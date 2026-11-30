@@ -77,9 +77,18 @@ Secrets (never in the repo or the app):
 | Supabase secret key (`sb_secret_…`) | available to Edge Functions automatically; nowhere else |
 | `INGEST_HMAC_SECRET` | Supabase function secrets and Apps Script → Project Settings → Script Properties |
 | `WEBHOOK_SHARED_SECRET` (database webhooks → notify functions) | Supabase function secrets |
+| `NOTIFY_REPORT_SECRET` (task 4.4: the database → `notify-report`) | Supabase function secrets, and the same value in Supabase Vault as `notify_report_secret` |
+| `BREVO_API_KEY` (task 4.4: moderator emails) | Supabase function secrets only. Create it in Brevo → SMTP & API → API keys, then paste it in Supabase → Edge Functions → Secrets yourself (never into chat or a file) |
+| `NOTIFY_REPORT_SENDER` (task 4.4) | Supabase function secrets: `Grow365 <an address on the verified Brevo domain>` |
 | `EXPO_ACCESS_TOKEN` (if Expo's enhanced push security is on) | Supabase function secrets |
 | Apple Sign in with Apple key, APNs key, FCM credentials | EAS credentials or Supabase secrets (Phase 5–6) |
 | RevenueCat webhook auth (Phase 7) | Supabase function secrets |
+
+Moderator emails on a cloud project (task 4.4), once per project:
+1. Set the three function secrets above. Pick `NOTIFY_REPORT_SECRET` as a long random value (for example `openssl rand -hex 32`).
+2. In the SQL editor, store where the function is and the same secret in Vault: `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/notify-report', 'notify_report_url');` and `select vault.create_secret('<the same NOTIFY_REPORT_SECRET>', 'notify_report_secret');`.
+3. Make each moderator: `update public.profiles set is_moderator = true where id = '<their user id>';` (Authentication → Users shows the id).
+Without step 2 nothing is sent; reports still work.
 
 When a build crashes on launch, check first that every `EXPO_PUBLIC_*` variable exists in the EAS environment that build used.
 

@@ -15,7 +15,9 @@ begin
     from (values
       ('00000000-0000-4000-8000-00000000a11c'::uuid, 'alice@test.local', 'Alice', 'UTC'),
       ('00000000-0000-4000-8000-000000000b0b'::uuid, 'bob@test.local', 'Bob', 'Australia/Sydney'),
-      ('00000000-0000-4000-8000-00000000ca10'::uuid, 'carol@test.local', 'Carol', 'Pacific/Honolulu')
+      ('00000000-0000-4000-8000-00000000ca10'::uuid, 'carol@test.local', 'Carol', 'Pacific/Honolulu'),
+      -- Task 4.4: a moderator for the local moderation queue.
+      ('00000000-0000-4000-8000-000000000d0d'::uuid, 'mod@test.local', 'Moderator', 'UTC')
     ) as t(id, email, display_name, timezone)
   loop
     -- Same columns GoTrue fills on a confirmed email sign-up. The empty strings matter: GoTrue
@@ -109,3 +111,12 @@ values
    '00000000-0000-4000-8000-000000000b0b', 'message', null,
    '00000000-0000-4000-8000-0000000e0001',
    'I read it with my first coffee, before I open anything else.', now() - interval '1 hour');
+
+-- Task 4.4: mod@test.local is a moderator, and new reports call the local notify-report function
+-- (trigger reports_notify_moderators). Local-only values: the secret matches NOTIFY_REPORT_SECRET in
+-- the gitignored supabase/functions/.env. Locally there's no Brevo key, so the function answers
+-- EMAIL_NOT_CONFIGURED and sends nothing. Cloud projects set their own Vault values (SETUP).
+update public.profiles set is_moderator = true where id = '00000000-0000-4000-8000-000000000d0d';
+select vault.create_secret('http://supabase_kong_grow365:8000/functions/v1/notify-report',
+                           'notify_report_url');
+select vault.create_secret('local-notify-report-secret', 'notify_report_secret');

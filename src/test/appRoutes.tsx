@@ -1,5 +1,6 @@
 import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/(tabs)/index';
+import ModerationRoute from '@/app/(app)/moderation';
 import ReportRoute from '@/app/(app)/report';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
@@ -46,6 +47,7 @@ export const APP_ROUTES = {
   '(app)/groups/post/[id]': PostActionsRoute,
   '(app)/groups/member/[id]': MemberRoute,
   '(app)/report': ReportRoute,
+  '(app)/moderation': ModerationRoute,
   '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/change-password': ChangePasswordRoute,

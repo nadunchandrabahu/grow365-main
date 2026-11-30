@@ -155,6 +155,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // Every tab mounts at once, so the Groups tab (task 4.2) always asks.
     group_members: { data: [], error: null },
     groups: { data: [], error: null },
+    // Profile asks whether the person is a moderator (task 4.4): by default they aren't.
+    profiles: { data: [{ is_moderator: false }], error: null },
   };
   const selects = jest.fn(async (call: SelectCall) => {
     const answer = selectResults[call.table];
