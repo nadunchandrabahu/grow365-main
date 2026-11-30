@@ -75,12 +75,13 @@ Proof:
 - **Local end to end** (SQL on the local stack, no app): `private.report_content(…)` → pg_net → Kong → `notify-report` → `net._http_response`: **200 `{"sent":0,"failed":0,"skipped":"EMAIL_NOT_CONFIGURED"}`**. The trigger, the Vault values, the secret check, the report lookup and the moderator lookup all worked; only the Brevo send was absent (no key locally). The check's report was deleted afterwards.
 - **Maestro** (emulator, local stack, Metro 8082): `npm run e2e -- --include-tags moderation` (local DB reset first) → **Moderation passed** (2m 55s): Alice reported Bob's post → `mod@test.local` saw "Moderation: 1 open report" on Profile and the post's words and reason in the queue → Hide post → confirm → "You're all caught up" → Alice no longer saw the post. Smoke: `npm run e2e:smoke` → **3/3 passed**.
 - **Screenshots checked:** `profile-moderation-light`, `moderation-queue-light/dark`, `moderation-empty-light`: the right content, brand colours, Hide post in the danger colour, an orange accent rule only (no orange text). After checking, "Reported Just now" became "Reported just now" / "Reported today, 9:00 am" mid-sentence (unit test updated); weekday labels unchanged.
-Cloud (each asked first; not done yet):
-1. `supabase db push` (the migration, which enables pg_net).
-2. `supabase functions deploy notify-report`.
-3. Function secrets `NOTIFY_REPORT_SECRET`, `BREVO_API_KEY` (the human pastes it in the dashboard) and `NOTIFY_REPORT_SENDER`.
-4. Vault `notify_report_url` and `notify_report_secret` (SQL with consent).
-Device check (Pixel, cloud dev, after the cloud steps; your account is the cloud dev moderator):
+Cloud dev (Grow365-data), 2026-11-30, approved by the human:
+1. `db push --remote --dry-run` listed only `20261129234136_report_notifications.sql`, no seeds; then `db push --remote --yes` applied it.
+2. `functions deploy notify-report --yes`: deployed. A POST without the secret gets the function's own `401 BAD_SECRET`, so the gateway doesn't ask for a user JWT (`verify_jwt = false` applied) and the secret check is live.
+3. `NOTIFY_REPORT_SECRET`: a random 32-byte value, generated and set through a temporary env file (`secrets set --env-file`, then deleted). It was never printed; `secrets list` shows only its digest.
+4. Vault `notify_report_url` (this project's function URL) and `notify_report_secret` (the same value), set through a temporary SQL file (`db query --remote --yes -f`, then deleted). A read-only check confirms both names exist; the read-only role can't decrypt Vault.
+Still to do (the human, in Supabase → Edge Functions → Secrets): `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`. Until then the function answers `EMAIL_NOT_CONFIGURED` and sends nothing.
+Device check (Pixel, cloud dev, after you add the two Brevo secrets; your account is the cloud dev moderator):
 1. Sign in with a second account that's in one of your groups and report a post (More → Report post).   [ ] Android
 2. Within a minute or two, your moderator mailbox gets "Grow365: a post was reported" with no post text in it.   [ ] email
 3. On your account: Profile shows "Moderation: 1 open report" → the queue shows the post's words and the reason → Hide post → confirm → "You're all caught up".   [ ] Android
@@ -92,7 +93,7 @@ Not verified / risks:
 - Moderators: the ministry hasn't named them (§12 Q7). Changing `is_moderator` is a dashboard SQL step (SETUP), with no in-app admin.
 - The queue doesn't show which group a post is in, or link to it (`list_open_reports` returns only the text).
 - iPhone: `BLOCKED: Apple Developer account`.
-Next: the human's go-ahead for the four cloud steps, then the device check. Then tick 4.4 (Phase 4's last task) and run the Phase 4 gate when asked.
+Next: the human adds `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER`, then runs the device check. Then tick 4.4 (Phase 4's last task) and run the Phase 4 gate when asked.
 
 ### 2026-11-30 · Task 4.3 Group home and discussion · DONE (Android; iOS blocked on the Apple account)
 Device check (human, 2026-11-30, two accounts on two phones, cloud dev): "I did the 4.3 checks, it works well." Recorded as steps 1–10 confirmed.
