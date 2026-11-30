@@ -1,6 +1,6 @@
 import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { Alert, type AlertButton } from 'react-native';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -85,6 +85,24 @@ const PICKED: ImagePicker.ImagePickerResult = {
   assets: [{ uri: 'file:///picked.jpg', width: 1000, height: 800 }],
 };
 
+/**
+ * Holds the profile read until the returned function runs, to see what shows while it loads.
+ * Seen on the Pixel (2026-12-01): after a rename, a cold start showed the sign-up name first.
+ */
+function holdProfileRead() {
+  const answer = fake.selects.getMockImplementation();
+  if (!answer) throw new Error('the fake has no select answer');
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  fake.selects.mockImplementation(async (call) => {
+    if (call.table === 'profiles' && call.columns.includes('display_name')) await gate;
+    return answer(call);
+  });
+  return () => act(async () => release());
+}
+
 function profileUpdates() {
   return fake.updates.mock.calls.map(([call]) => call).filter((c) => c.table === 'profiles');
 }
@@ -121,6 +139,26 @@ describe('Profile header (task 5.1)', () => {
     expect(screen.getByLabelText('Timezone: Asia/Colombo')).toBeOnTheScreen();
   });
 
+  it('never shows the sign-up name while the saved one loads', async () => {
+    Object.assign(fake.profileRow, { display_name: 'Alice Brown' });
+    const release = holdProfileRead();
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+
+    expect(await screen.findByTestId('profile-name-loading')).toHaveProp(
+      'accessibilityLabel',
+      'Loading your name',
+    );
+    expect(screen.getByText('alice@test.local')).toBeOnTheScreen();
+    expect(screen.queryByText('Alice')).toBeNull();
+    expect(screen.queryByText('A', { includeHiddenElements: true })).toBeNull();
+
+    await release();
+
+    expect(await screen.findByRole('header', { name: 'Alice Brown' })).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading your name')).toBeNull();
+  });
+
   it('falls back to the sign-up name, and offers Try again when the profile is offline', async () => {
     fake.selectResults.profiles = { data: null, error: OFFLINE };
 
@@ -152,6 +190,38 @@ describe('Home (task 5.1)', () => {
     expect(
       screen.getByTestId('home-profile-photo', { includeHiddenElements: true }).props.source,
     ).toEqual([{ uri: `https://storage.test/object/public/avatars/${OLD_PATH}` }]);
+  });
+
+  it('never greets with the sign-up name while the saved one loads', async () => {
+    Object.assign(fake.profileRow, { display_name: 'Alice Brown' });
+    const release = holdProfileRead();
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+
+    expect(await screen.findByTestId('home-name-loading')).toHaveProp(
+      'accessibilityLabel',
+      'Loading your name',
+    );
+    expect(
+      screen.getByRole('header', { name: /^Good (morning|afternoon|evening),$/ }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Alice/)).toBeNull();
+    expect(screen.queryByText('A')).toBeNull();
+
+    await release();
+
+    expect(await screen.findByText(/, Alice Brown$/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading your name')).toBeNull();
+  });
+
+  it('greets with the sign-up name when the profile is offline', async () => {
+    fake.selectResults.profiles = { data: null, error: OFFLINE };
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+
+    expect(await screen.findByText(/, Alice$/)).toBeOnTheScreen();
+    expect(screen.getByText('A')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading your name')).toBeNull();
   });
 
   it('shows the initial when there is no photo', async () => {

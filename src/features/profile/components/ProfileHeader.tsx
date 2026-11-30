@@ -20,16 +20,18 @@ export function daysLabel(count: number): string {
  * The top of Profile (SPEC §2; task 5.1): photo, name and email, then the two streak numbers, then
  * when the account started and which timezone its days follow (R1).
  *
- * The email and the sign-up name come from the stored session, so the header never waits on the
- * network for them; the profile row (saved name, photo, timezone) replaces them when it loads.
+ * The email comes from the stored session, so it never waits on the network. The name comes from
+ * the profile row: the sign-up name kept in the session can be out of date after a rename, so it
+ * stands in only when the profile can't load, and a placeholder holds its place while it loads.
  */
 export function ProfileHeader() {
   const { colors, spacing, radii, typography } = useTheme();
   const { session } = useAuth();
   const profile = useMyProfile();
+  const loadingName = profile.data === undefined && !profile.isError;
   const metadata = session?.user.user_metadata as { display_name?: unknown } | undefined;
   const sessionName = typeof metadata?.display_name === 'string' ? metadata.display_name : '';
-  const name = profile.data?.displayName ?? sessionName;
+  const name = profile.data?.displayName ?? (profile.isError ? sessionName : '');
   const createdAt = profile.data?.createdAt ?? session?.user.created_at;
 
   return (
@@ -42,18 +44,36 @@ export function ProfileHeader() {
           ]}
         >
           <MemberAvatar
-            name={name || '?'}
+            name={loadingName ? '' : name || '?'}
             url={profile.data?.avatarUrl ?? null}
             size={PROFILE_AVATAR_SIZE}
           />
         </View>
-        <Text
-          testID="profile-name"
-          accessibilityRole="header"
-          style={[typography.title, styles.centre, { color: colors.heading }]}
-        >
-          {name || 'Profile'}
-        </Text>
+        {loadingName ? (
+          <View
+            testID="profile-name-loading"
+            accessible
+            accessibilityLabel="Loading your name"
+            style={[styles.namePlaceholder, { height: typography.title.lineHeight }]}
+          >
+            <View
+              style={{
+                width: '45%',
+                height: typography.title.fontSize,
+                borderRadius: radii.sm,
+                backgroundColor: colors.surface,
+              }}
+            />
+          </View>
+        ) : (
+          <Text
+            testID="profile-name"
+            accessibilityRole="header"
+            style={[typography.title, styles.centre, { color: colors.heading }]}
+          >
+            {name || 'Profile'}
+          </Text>
+        )}
         {session?.user.email ? (
           <Text style={[typography.body, styles.centre, { color: colors.textMuted }]}>
             {session.user.email}
@@ -155,6 +175,7 @@ const styles = StyleSheet.create({
   identity: { alignItems: 'center' },
   ring: { borderWidth: 2 },
   centre: { textAlign: 'center' },
+  namePlaceholder: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row' },
   stat: { flex: 1, borderWidth: StyleSheet.hairlineWidth },
   detail: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },

@@ -29,6 +29,17 @@ const VALID_ENV: EnvResult = {
 };
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+/**
+ * A group password field the phone's password manager leaves alone: a plain field with no
+ * suggestions, since Android autofills masked password inputs whatever they ask for.
+ */
+const NOT_AUTOFILLED = {
+  secureTextEntry: false,
+  autoComplete: 'off',
+  importantForAutofill: 'no',
+  textContentType: 'none',
+  autoCorrect: false,
+};
 const OPEN = {
   id: ID(1),
   name: 'Morning Psalms',
@@ -324,6 +335,11 @@ describe('the password sheet (locked groups)', () => {
     expect(fake.rpc).not.toHaveBeenCalledWith('join_group', expect.anything());
   });
 
+  it('keeps the phone’s password manager out of the password field', async () => {
+    await openSheet();
+    expect(screen.getByLabelText('Group password').props).toMatchObject(NOT_AUTOFILLED);
+  });
+
   it('says a wrong password plainly, then joins with the right one and closes', async () => {
     await openSheet();
     fake.rpc.mockResolvedValueOnce({ data: 'WRONG_PASSWORD', error: null });
@@ -428,6 +444,18 @@ describe('New group', () => {
       p_password: undefined,
     });
     expect(await screen.findByTestId('group-member')).toHaveTextContent(/You started this group/);
+  });
+
+  it('keeps the phone’s password manager out of the group password fields', async () => {
+    await openForm();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ask for a password to join' }));
+    // A shared group password isn't an account password: no saved-password offers (Android
+    // autofill, seen on the Pixel 2026-12-01) and no strong-password suggestion (iOS). No Show
+    // button either: there is nothing to hide.
+    expect(screen.queryByRole('button', { name: 'Show password' })).toBeNull();
+    for (const label of ['Group password', 'Confirm group password']) {
+      expect(screen.getByLabelText(label).props).toMatchObject(NOT_AUTOFILLED);
+    }
   });
 
   it('sends the password when one is asked for, and forgets it if unticked', async () => {

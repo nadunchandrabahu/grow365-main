@@ -18,6 +18,36 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Fixes from the Pixel check: stale name at launch, password manager on group passwords · DONE (5.1/5.2 still AWAITING DEVICE CHECK)
+Human: "run the fixes".
+1. **Stale name at launch (5.1).**
+   - Home's greeting and the Profile header used the sign-up name from the session until the profile loaded. After a rename, a cold start showed the old name and initial for about a second.
+   - Now, while the profile loads, the name's place is held by a placeholder bar ("Loading your name"; `home-name-loading`, `profile-name-loading`), and the avatar is an empty circle.
+   - The sign-up name appears only when the profile can't load (offline).
+   - Home keeps a two-line height while loading, so nothing jumps when the name arrives.
+   - Files: `HomeScreen.tsx`, `ProfileHeader.tsx`.
+2. **Password manager on group passwords (4.2/4.3).**
+   - Tapping a group password field opened Google Password Manager with the account's saved sign-in passwords.
+   - First attempt: `importantForAutofill="no"` with `textContentType="none"`. Tests passed, but the Pixel still showed the sheet, and the autofill session was flagged as a password-input request (`dumpsys autofill`, `flags: 4`). Android's autofill fills masked password inputs whatever they ask for.
+   - Fix: group passwords are plain text fields with no suggestions and no Show/Hide. They're a join code the owner shares, not anyone's account password.
+   - One shared constant (`groups/components/groupPasswordInput.ts`) for all five fields: New group ×2, Join, Change password ×2. The "type it twice" fields stay (SPEC §2).
+   - Account password fields (sign-in, sign-up, change, reset, delete account) are unchanged.
+Proof:
+- **Tests first:**
+  - 3 group tests failed before the fix: masked fields, no autofill opt-out.
+  - 2 loading tests failed before the fix: the sign-up name showed while loading.
+  - A third test pins the offline fallback to the sign-up name.
+- **`npm run verify:fast`:** typecheck and lint clean, Jest **807 passed** (53 suites; 801 before).
+- **Pixel (cloud dev; the JavaScript reached it through the human's Metro):**
+  - Cold start captured frame by frame: "Good morning," + placeholder + empty circle, then "Good morning, NadunChan" + photo in the same place (`artifacts/screens/pixel-fix-relaunch/frame-11.png`, `frame-14.png`).
+  - After a fresh app start, New group's two password fields and Pixel Test's Change password sheet: plain fields, plain keyboard, no Password Manager sheet and no saved-account suggestions (`pixel-fix-create-plain.png`, `pixel-fix-change-sheet.png`).
+  - The sheet was cancelled, so Pixel Test's password is unchanged.
+- **Maestro** (emulator, local stack after `db reset`): tags groups, discussion, moderation, profile, home and smoke.
+  - **11/11 Flows Passed in 22m 1s** (`artifacts/logs/e2e-fixes-2026-12-01.log`): Auth session, Delete account, Groups create, Groups discussion, Groups join, Health, Home, Launch, Moderation, Profile links, Profile.
+  - Screenshots checked: `join-wrong-dark` shows the typed group password in plain text with the wrong-password message; `profile-header-light` loads the saved name.
+  - The full suite wasn't run (human: "don't need to run a full suite now").
+- **Stop hook:** one Stop-hook failure was reported to the human while the emulator and Maestro run were loading the PC. A manual rerun right after passed: typecheck, lint and Jest 807/807. Most likely the hook's 5-minute limit or a slow test under load.
+
 ### 2026-12-01 · Device checklists, single-account steps driven by Claude on the Pixel · PASSED · rest AWAITING the human
 Human: "phone is free now, drive the single-account steps". All steps ran on the Pixel (cloud dev, the human's account) through Maestro and adb. Screenshots are in `artifacts/screens/pixel-*`.
 Before I started, the human had already set their own photo and the name "NadunChan" on the phone. That covers the start of 5.1 step 2 and shows the cloud `avatars` bucket accepts a real upload. I did not replace or remove their photo.

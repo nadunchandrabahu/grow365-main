@@ -713,6 +713,19 @@ describe('owner tools', () => {
     );
   });
 
+  it('keeps the phone’s password manager out of the password fields', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/password/${GROUP.id}` });
+    for (const label of ['Password', 'Type it again']) {
+      expect((await screen.findByLabelText(label)).props).toMatchObject({
+        secureTextEntry: false,
+        autoCorrect: false,
+        autoComplete: 'off',
+        importantForAutofill: 'no',
+        textContentType: 'none',
+      });
+    }
+  });
+
   it('removes the password after confirming', async () => {
     fake.selectResults.groups = () => ({ data: [{ ...GROUP, has_password: true }], error: null });
     fake.rpcResults.set_group_password = { data: null, error: null };

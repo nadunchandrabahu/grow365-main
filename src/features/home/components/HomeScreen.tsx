@@ -102,11 +102,14 @@ function HomeHeader() {
   const { colors, spacing, typography, minTouchTarget } = useTheme();
   const { session } = useAuth();
   const router = useRouter();
-  // The saved profile name (task 5.1), so a rename shows here; the sign-up name until it loads.
+  // The saved profile name (task 5.1), so a rename shows here. The sign-up name kept in the session
+  // can be out of date after a rename, so it's only for when the profile can't load; while it
+  // loads, a placeholder holds the name's place (seen on the Pixel, 2026-12-01).
   const profile = useMyProfile();
+  const loadingName = profile.data === undefined && !profile.isError;
   const metadata = session?.user.user_metadata as { display_name?: unknown } | undefined;
   const signUpName = typeof metadata?.display_name === 'string' ? metadata.display_name : '';
-  const name = (profile.data?.displayName ?? signUpName).trim();
+  const name = (profile.data?.displayName ?? (profile.isError ? signUpName : '')).trim();
   const greeting = greetingFor(now(), deviceTimeZone());
 
   return (
@@ -116,12 +119,12 @@ function HomeHeader() {
         { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
       ]}
     >
-      <Text
-        accessibilityRole="header"
-        style={[typography.title, styles.fill, { color: colors.heading }]}
-      >
-        {name ? `${greeting}, ${name}` : greeting}
-      </Text>
+      <View style={styles.fill}>
+        <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
+          {name ? `${greeting}, ${name}` : loadingName ? `${greeting},` : greeting}
+        </Text>
+        {loadingName ? <NamePlaceholder /> : null}
+      </View>
       <StreakChip />
       <Pressable
         testID="home-profile-link"
@@ -150,12 +153,34 @@ function HomeHeader() {
             accessibilityElementsHidden
             importantForAccessibility="no"
           />
-        ) : (
+        ) : loadingName ? null : (
           <Text style={[typography.label, { color: colors.heading }]}>
             {(name[0] ?? 'G').toUpperCase()}
           </Text>
         )}
       </Pressable>
+    </View>
+  );
+}
+
+/** Holds the second line of the greeting while the saved name loads, so nothing jumps after. */
+function NamePlaceholder() {
+  const { colors, radii, typography } = useTheme();
+  return (
+    <View
+      testID="home-name-loading"
+      accessible
+      accessibilityLabel="Loading your name"
+      style={{ height: typography.title.lineHeight, justifyContent: 'center' }}
+    >
+      <View
+        style={{
+          width: '55%',
+          height: typography.title.fontSize,
+          borderRadius: radii.sm,
+          backgroundColor: colors.surface,
+        }}
+      />
     </View>
   );
 }

@@ -8,6 +8,7 @@ import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
 import { useGroup, useJoinGroup, type JoinResult } from '@/features/groups/api/groups';
+import { GROUP_PASSWORD_INPUT } from '@/features/groups/components/groupPasswordInput';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { joinPasswordSchema, type JoinPasswordValues } from '@/features/groups/schemas';
 import { joinGroupErrorMessage } from '@/lib/errors';
@@ -75,9 +76,7 @@ export function JoinGroupSheet() {
         name="password"
         label="Group password"
         testID="join-password"
-        password
-        autoComplete="off"
-        textContentType="password"
+        {...GROUP_PASSWORD_INPUT}
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
         editable={!join.isPending}

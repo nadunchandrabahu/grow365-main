@@ -8,6 +8,7 @@ import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
 import { useSetGroupPassword } from '@/features/groups/api/discussion';
 import { useGroup } from '@/features/groups/api/groups';
+import { GROUP_PASSWORD_INPUT } from '@/features/groups/components/groupPasswordInput';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { setPasswordSchema, type SetPasswordValues } from '@/features/groups/schemas';
 import { groupActionErrorMessage } from '@/lib/errors';
@@ -69,7 +70,7 @@ export function GroupPasswordSheet() {
         label={hasPassword ? 'New password' : 'Password'}
         testID="group-password-new"
         hint="At least 6 characters. Share it only with people you want in the group."
-        password
+        {...GROUP_PASSWORD_INPUT}
         editable={!save.isPending}
       />
       <FormTextField
@@ -77,7 +78,7 @@ export function GroupPasswordSheet() {
         name="confirmPassword"
         label="Type it again"
         testID="group-password-confirm"
-        password
+        {...GROUP_PASSWORD_INPUT}
         editable={!save.isPending}
       />
       <FormMessage

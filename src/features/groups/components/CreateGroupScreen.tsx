@@ -10,6 +10,7 @@ import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
 import { AuthScreenLayout } from '@/features/auth/components/AuthScreenLayout';
 import { GROUP_LIMITS, useCreateGroup } from '@/features/groups/api/groups';
+import { GROUP_PASSWORD_INPUT } from '@/features/groups/components/groupPasswordInput';
 import { charCount, createGroupSchema, type CreateGroupValues } from '@/features/groups/schemas';
 import { createGroupErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -120,9 +121,7 @@ export function CreateGroupScreen() {
             label="Group password"
             testID="create-group-password"
             hint={`At least ${GROUP_LIMITS.passwordMin} characters. Share it only with people you invite.`}
-            password
-            autoComplete="off"
-            textContentType="newPassword"
+            {...GROUP_PASSWORD_INPUT}
             returnKeyType="next"
             editable={!create.isPending}
           />
@@ -131,9 +130,7 @@ export function CreateGroupScreen() {
             name="confirmPassword"
             label="Confirm group password"
             testID="create-group-confirm"
-            password
-            autoComplete="off"
-            textContentType="newPassword"
+            {...GROUP_PASSWORD_INPUT}
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
             editable={!create.isPending}
