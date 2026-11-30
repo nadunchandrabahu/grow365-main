@@ -51,11 +51,26 @@ Deno.serve(async (request) => {
       if (dbError) throw new Error('moderators lookup failed');
       const emails = await Promise.all(
         (data ?? []).map(async ({ id }) => {
-          const { data: user } = await admin.auth.admin.getUserById(id);
-          return user?.user?.email ?? null;
+          try {
+            const { data: user, error: userError } = await admin.auth.admin.getUserById(id);
+            return userError ? null : (user?.user?.email ?? null);
+          } catch {
+            return null;
+          }
         }),
       );
-      return emails.filter((e): e is string => e !== null);
+      const found = emails.filter((e): e is string => e !== null);
+      // A moderator whose address couldn't be read is skipped; say how many (never who).
+      if (found.length < emails.length) {
+        console.log(
+          JSON.stringify({
+            fn: 'notify-report',
+            event: 'moderator_address_unreadable',
+            count: emails.length - found.length,
+          }),
+        );
+      }
+      return found;
     },
     send: apiKey && sender ? (to, email) => sendWithBrevo({ apiKey, sender, to, email }) : null,
   });

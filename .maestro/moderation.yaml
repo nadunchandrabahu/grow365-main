@@ -98,6 +98,13 @@ env:
     notVisible: Testing the moderation queue from Maestro.
     timeout: 15000
     label: The report left the queue
+# The queue may be longer than the screen: look all the way down before saying it's gone.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          direction: UP
+- assertNotVisible: Testing the moderation queue from Maestro.
 - takeScreenshot: screens/moderation-after-hide-light
 - back
 
@@ -109,4 +116,18 @@ env:
 - extendedWaitUntil:
     visible: 'Today’s study was a good one.*'
     timeout: 15000
+# Carol's question sat below Bob's posts: scroll to the end of the feed before checking. Bob's
+# reply under it goes with it (replies follow their parent on the server, Phase 4 gate fix).
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          direction: UP
 - assertNotVisible: 'How do you keep reading on busy days.*'
+- assertNotVisible: 'I read it with my first coffee.*'
+- takeScreenshot: screens/moderation-hidden-for-member-light
+# Control: the feed is really there, and the scroll reached its end (Bob's post is still listed).
+- scrollUntilVisible:
+    element: 'Today’s study was a good one.*'
+    direction: UP
+    timeout: 15000

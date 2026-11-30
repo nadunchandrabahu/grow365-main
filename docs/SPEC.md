@@ -167,12 +167,12 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
 - `group_today(p_group_id) → (study_id, title, member_count, completed_count, completed_user_ids)`: `NOT_MEMBER`. The study is the caller's local today (null if none). A member counts when they completed the study dated their own local today; IDs are ordered by joining time. §12 Q3 may cut this back to the count.
 - `create_group_post(p_group_id, p_kind, p_body, p_study_id default null, p_parent_id default null) → uuid`: `NOT_MEMBER`, `INVALID_INPUT` (kind; 1–2,000 characters, not only whitespace; a reply to a reply), `NOT_FOUND` (parent missing, in another group, deleted or hidden), `STUDY_NOT_ACCESSIBLE`, `BLOCKED_CONTENT`.
 - `edit_group_post(p_post_id, p_body)`: `NOT_FOUND` (not the author's, deleted or hidden), `EDIT_WINDOW_CLOSED` (more than 15 minutes after posting), `INVALID_INPUT`, `BLOCKED_CONTENT`.
-- `delete_group_post(p_post_id)`: a soft delete by the author, the group's owner or a moderator. Anything else, including a missing post, is `NOT_ALLOWED`.
+- `delete_group_post(p_post_id)`: a soft delete by the author, the group's owner or a moderator, and its replies go with it (Phase 4 gate fix, 2026-11-30). Anything else, including a missing post, is `NOT_ALLOWED`.
 - `report_content(p_target_type, p_target_id, p_reason) → uuid`: `INVALID_INPUT` (type; reason 1–500 after trimming; reporting yourself), `NOT_FOUND` (missing, or a post in a group the reporter isn't in). Reporting the same target again while it's open returns the open report.
 - Moderators only (`NOT_ALLOWED` otherwise):
   - `list_open_reports() → (id, reporter_id, target_type, target_id, target_text, reason, created_at)`: oldest first, with the post text, display name or group name.
   - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
-  - `hide_post(p_post_id)`: `NOT_FOUND`. It also settles every open report about the post.
+  - `hide_post(p_post_id)`: `NOT_FOUND`. Its replies are hidden with it, and it settles every open report about the post and its replies (Phase 4 gate fix, 2026-11-30).
 - `notify-report` (task 4.4), POST, called by the database (trigger `reports_notify_moderators` on new open reports, through `pg_net`, only when Vault holds `notify_report_url` and `notify_report_secret`). Body `{ report_id }`; header `x-grow365-webhook-secret`.
   - Success `200 {sent, failed}`, or `200 {sent: 0, failed: 0, skipped}` with `NOT_OPEN` (already settled), `NO_MODERATORS` or `EMAIL_NOT_CONFIGURED` (no `BREVO_API_KEY` or `NOTIFY_REPORT_SENDER`).
   - Errors (`{error: {code, message}}`): `METHOD_NOT_ALLOWED` (405), `BAD_SECRET` (401), `INVALID_INPUT` (422), `REPORT_NOT_FOUND` (404), `LOOKUP_FAILED` (500), `SEND_FAILED` (502, no email went out).
@@ -247,7 +247,7 @@ Design process: UI is designed with the `frontend-design` and `ui-ux-pro-max` sk
   "format:check": "prettier --check .",
   "test": "jest --ci",
   "test:db": "supabase test db",
-  "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts supabase/functions/ingest-study/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
+  "test:functions": "deno check --no-lock --node-modules-dir=none supabase/functions/delete-account/index.ts supabase/functions/ingest-study/index.ts supabase/functions/notify-report/index.ts && deno test --allow-env --allow-net --allow-read supabase/functions",
   "e2e": "node scripts/e2e.js",
   "e2e:smoke": "node scripts/e2e.js --include-tags smoke",
   "check:links": "node scripts/check-links.js",

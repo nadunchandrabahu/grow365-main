@@ -18,6 +18,21 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Phase 4 gate: verifier FAIL and fixes · FIXES DONE LOCALLY (cloud push of the migration and the gate re-run pending)
+The `verifier` subagent re-ran `npm run verify` (green; counts matched) and audited the phase: **FAIL** on two items, plus gaps. Fixed as follows (no argument with the FAIL):
+1. **Replies outlived their parent on the server** (FAIL). `delete_group_post` and `hide_post` marked only the one row, so replies to a deleted or hidden post stayed readable through PostgREST and Realtime; only the app dropped them, while the post sheet says "removed … with its replies" and SPEC §4 says replies go with their parent.
+   - New migration `20261130051903_post_replies_follow_parent.sql`: deleting a top-level post deletes its replies (same time; a reply already deleted keeps its own); hiding hides them (same moderator and time) and settles open reports about them. Existing replies of already removed posts are caught up. Privileges unchanged (`create or replace`).
+   - New `supabase/tests/post_replies.test.sql` (11). Before the migration it failed at test 2 ("its replies are deleted with it"); after it, all pass. `npm run test:db` → **696 passed** (21 files).
+   - SPEC §6 `delete_group_post` and `hide_post` updated.
+2. **The Moderation flow's final checks could pass without the hide working** (FAIL): it asserted absence without scrolling. It now swipes to the end of the queue and of Alice's feed before each `assertNotVisible`, also checks that Bob's reply under the hidden question is gone (end-to-end proof of item 1), takes `moderation-hidden-for-member-light`, and scrolls back to Bob's post as a control.
+Gaps also handled:
+- `notify-report` now logs (count only, never who) when a moderator's address can't be read, instead of skipping silently. Deno still **75 passed**.
+- SPEC §9 `test:functions` now matches `package.json` (it includes notify-report).
+- The stale `artifacts/screens/moderation-empty-light.png` (from the flow before the gate fix) was removed; Jest covers the empty queue.
+- Correction to the 4.1 entry's heading ("not yet on cloud dev"): its migrations were pushed to cloud dev on 2026-11-30 (see its body and the 4.4 entry). The heading stays as written (entries aren't edited); this line corrects it.
+- Not changed, for the human: SPEC §12 Q7 (moderators) and Q3 (who-read avatars or only a count) are marked for Phase 4 but are still open; the build uses the defaults (the developer's account as the only cloud dev moderator; avatars and a count).
+Still to do: push the new migration to cloud dev (asked first), run the full `npm run e2e` in one go with the final flows, and ask the verifier again.
+
 ### 2026-11-30 · Phase 4 gate fix: Moderation flow depended on flow order · DONE
 Found by the Phase 4 gate's full `npm run e2e` (18/19): Moderation expected exactly "1 open report" and tapped "More for Bob's post", but in the full suite Groups join and Groups discussion run first and leave reports of their own, and Bob's newer post sits above the one the flow meant.
 - First fix (any count, and find the card by its reason) then failed differently: "More for Bob's post" still hit Bob's newer post, which Alice had already reported, so the server kept that report (correct, R6: one open report per reporter and target) and no new one appeared. A `childOf` + `containsDescendants` selector for the exact post wasn't matched by Maestro.
