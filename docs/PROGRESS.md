@@ -18,6 +18,24 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Phase 4 gate: paused before the full e2e re-run · PAUSED (human's request)
+Where the gate stands:
+- Done: the verifier's FAIL items were fixed (`e073316`, `5ffb62c`, entry below). The new migration `20261130051903` is pushed to cloud dev, and `notify-report` was redeployed. Local checks: Jest 765 (50 suites), pgTAP 696 (21 files), Deno 75, doctor 20/20.
+- Last attempt: an earlier full `npm run e2e` failed on emulator memory starvation ("System UI isn't responding"); that was not an app bug. The human closed Chrome and Edge, which brought commit down to 20.5 of 30.3 GB.
+- Today's retry: the emulator booted, `db reset` ran, and the full suite started. The human asked to pause before any flow finished, so I stopped the run and closed the emulator. No results came out of it.
+- Not yet proven on the emulator: the scroll changes to `.maestro/moderation.yaml` in `5ffb62c`.
+- Note: the human's Pixel (57021FDCH0031G) was plugged in. `scripts/e2e.js` still picks the emulator, so it doesn't need unplugging.
+- Left running: local Metro (8082) and the human's cloud Metro (8081). The Supabase stack is up, with Studio stopped.
+To resume, in order:
+1. Check commit memory.
+2. Start the emulator with `Start-Process`.
+3. Run `npx supabase db reset`.
+4. Run `npm run e2e -- -e METRO_URL=http://10.0.2.2:8082` (all 19 flows) via `Start-Process`, polling in the foreground.
+5. Ask the `verifier` again.
+6. Run the combined device checklist on the phones.
+7. Write the "Phase 4 complete" entry. Q3 and Q7 are deferred to before launch (human, 2026-11-30).
+Local commits `e073316`, `5ffb62c` and this note are not pushed.
+
 ### 2026-11-30 · Phase 4 gate: verifier FAIL and fixes · FIXES DONE LOCALLY (cloud push of the migration and the gate re-run pending)
 The `verifier` subagent re-ran `npm run verify` (green; counts matched) and audited the phase: **FAIL** on two items, plus gaps. Fixed as follows (no argument with the FAIL):
 1. **Replies outlived their parent on the server** (FAIL). `delete_group_post` and `hide_post` marked only the one row, so replies to a deleted or hidden post stayed readable through PostgREST and Realtime; only the app dropped them, while the post sheet says "removed … with its replies" and SPEC §4 says replies go with their parent.
