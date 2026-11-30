@@ -18,6 +18,41 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Device checklists, single-account steps driven by Claude on the Pixel · PASSED · rest AWAITING the human
+Human: "phone is free now, drive the single-account steps". All steps ran on the Pixel (cloud dev, the human's account) through Maestro and adb. Screenshots are in `artifacts/screens/pixel-*`.
+Before I started, the human had already set their own photo and the name "NadunChan" on the phone. That covers the start of 5.1 step 2 and shows the cloud `avatars` bucket accepts a real upload. I did not replace or remove their photo.
+5.1/5.2 checklist:
+1. **Pass.** Header shows name, email, both streaks (4 days), "Member since November 2026" and Australia/Sydney; pull to refresh works.
+2. **Pass (by the human).** Their photo shows on Profile, Edit profile, Home's profile button, their group posts, the "read today" row and Group info → Members. "Photo saved." itself wasn't seen by me.
+3. **Not run.** Change, then Remove, would have discarded the human's own photo. Left for the human (Remove is covered by `profile.yaml` on the emulator).
+4. **Pass.** Renamed to "Nadun Test": "Name saved."; Home showed "Good morning, Nadun Test"; a new group post and Group info → Members showed it. Then renamed back to "NadunChan" ("Name saved.").
+5. **Pass.** Airplane mode on (adb), Change photo: the picker opened, the test image was chosen and cropped square (brand-blue crop toolbar), then "You're offline. Connect, then choose the photo again." The old photo stayed. Airplane mode then off.
+6. **Pass.** Light, Cream and Dark applied at once on Profile, Home, Journal and Groups.
+   - System followed the phone: light with the phone's dark mode off, dark with it on. The phone's dark mode was restored to on, as it was.
+   - In Dark, today's study opened in the reader with the app header dark and the study page in its own design.
+7. **Pass, sign-out part not run.** Picked Cream, force-stopped the app, relaunched and captured 25 frames: brand-blue splash, then the dev client's grey bundle-download screen (dev build only), then the first app frame already in Cream. No flash of another theme. Sign-out wasn't run, because I don't have the account password to sign back in.
+8. **Not run** (needs the second phone).
+9. **Not run** (needs a test account to delete).
+10. **Not judged** (motion needs a person).
+Then the theme was set back to Dark, the account's theme before the check.
+Phase 4 combined checklist:
+1. **Pass.** My groups and Discover; search "Killara" shows only Killara; locked groups show the lock.
+2. **Not run.** Every group on cloud dev was started by this account, so there's nothing to join; it needs the second account.
+3. **Pass.** Created "Claude Device Check" with a password: the group opened with "You started this group", "Asks for a password to join" and 1 member, and it was in My groups.
+4. **Partly.** A message posted and showed with the photo. The other phone's live view and the read-count change were not checked.
+5. **Partly.** Reply, edit within 15 minutes (shows "Edited"), then Delete on the post with a reply: both gone, "No posts yet". The other phone's view was not checked.
+6. **Not run** (needs another author's post).
+7. **Partly.** Edited the group's details and removed its password ("Open to everyone"); the change-password sheet opened. Remove member, transfer owner and leave need a second member.
+8. **Not run** (needs the second account and the email inbox). Profile shows "Moderation: 0 open reports" for this account.
+9. **Pass.** Deleted "Claude Device Check" after the confirmation; it's gone from Groups.
+10. **Not judged.**
+Found during the check (not fixed yet; proposed below):
+- **Name flicker on cold start (5.1).** Home first shows the sign-up name ("Nadun") and the initial for about a second, then the saved name and photo once the profile loads. The fallback comes from the auth user metadata, which a rename doesn't update. Fix options: update the metadata on Save name, or keep the last profile on the phone.
+- **Autofill on group passwords (4.2).** Tapping the group password field on New group opens Google Password Manager, offering the account's saved sign-in passwords. Fix: mark the group password inputs as not autofillable (`autoComplete="off"`, `importantForAutofill="no"`; `textContentType` none on iOS).
+- Script quirks (not app faults): `eraseText` after a tap left part of a post's text ("…(edited)m Claude"); Dpad Down moved focus from the group name to the description, so the edit landed there.
+Left on the phone: `avatar-test-photo.png` (a grey test image) in the Pixel's gallery; the edited post's test text was deleted with the post.
+Still for the human: 5.1/5.2 steps 3, 7 (sign-out part), 8, 9, 10; Phase 4 steps 2, 4–8 (second-account parts) and 10.
+
 ### 2026-12-01 · Cloud dev and Pixel build for 5.1/5.2 · DONE · device checklists AWAITING the human
 Human: "ok to push to cloud dev. run the phase 4 combined checklist. run the next checklists too".
 - **Cloud dev (Grow365-data):**
