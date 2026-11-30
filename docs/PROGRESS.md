@@ -18,6 +18,33 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-11-30 · Phase 4 gate: verifier PASS · AWAITING DEVICE CHECK (combined Phase 4 checklist)
+**Verifier verdict: PASS** (re-check after the earlier FAIL; Phase 4 = 4.1–4.4 plus fixes `e073316` and `5ffb62c`).
+- It re-ran `npm run verify`:
+  - typecheck and lint clean; Jest **765 passed** (50 suites); pgTAP **696 passed** (21 files); Deno **75 passed**.
+  - The first try failed typechecking in the generated `.expo/types/router.d.ts`, which both running Metro servers (8081, 8082) rewrite. The same clash hit the Stop hook afterwards: the file had a stray tail, which I trimmed, and `verify:fast` then passed (765/765). That's a tooling timing clash, not a code fault. Avoid it by running only one Metro while checks run.
+- It audited the e2e evidence (19/19; every Moderation step COMPLETED) and the screenshots.
+- Spot checks: RLS on all 8 Phase 4 tables; all 17 public RPCs are SECURITY INVOKER wrappers; every SPEC §10.4 row is tested; no weakened tests or secrets.
+Corrections from its notes (entries aren't edited, so recorded here):
+- The 4.4 gate-fix entry (below) calls the Maestro check that Bob's reply has gone "end-to-end proof of item 1". **That's overstated.** The app already drops replies whose parent isn't loaded (`toThreads`), so that check passes with or without migration `20261130051903`. The server-side fix is proven by `supabase/tests/post_replies.test.sql` (row counts under RLS after delete and hide). The flow's comments now say so, and the stale "Alice reports Bob's post" comment now names Carol's question.
+- SPEC §12 Q3 and Q7 now record the human's deferral (to before launch, 2026-11-30); PLAN 4.4's status mentions it.
+Follow-up (not fixed in the gate):
+- A rare timing race: `private.create_group_post` checks that a reply's parent isn't deleted or hidden, but doesn't lock the parent row. A reply committed at the same instant as the parent's delete or hide stays readable through the API (the app still hides it, as above). Fix: `for share` on that parent lookup, in a new migration. Proposed for Phase 6 hardening, or sooner if the human prefers.
+- Jest's "worker failed to exit gracefully" warning is still there (pre-existing).
+Combined Phase 4 device checklist (human; Pixel, plus a second account on another phone; cloud dev). Each task was already signed off on its own, so this is one pass through everything together, including the server fix pushed to cloud dev today:
+1. Groups tab: My groups and Discover; search finds a group by name; locked groups show the lock.   [ ] Android
+2. Join an open group; join a locked group with a wrong password (refused), then the right one.   [ ] Android
+3. Create a group with a password; it appears in My groups.   [ ] Android
+4. With the second phone in the same group: post a message, and a question linked to today's study. Each phone sees the other's post without refreshing; the "N of M members read today" count updates after one of you reads today's study.   [ ] Android
+5. Reply to a post, edit your own post within 15 minutes, then delete a post that has a reply. **The post and its reply both disappear on both phones** (pull to refresh on the other phone).   [ ] Android
+6. More → Report post, then Block the author: their posts disappear for you only; Unblock brings them back.   [ ] Android
+7. Owner tools: edit the group, change its password, remove a member, make another member owner, leave the group.   [ ] Android
+8. Moderation: report a post from the second account → email arrives without the post's text → Profile → Moderation → Hide post. **The post and any replies under it disappear** for the other account.   [ ] Android
+9. Delete a group you own.   [ ] Android
+10. Motion: the feed, sheets and press feedback feel smooth, with nothing janky; also fine with Remove animations (Reduce Motion) on.   [ ] Android
+iPhone: `BLOCKED: Apple Developer account`.
+Next: the human runs the checklist; then the "Phase 4 complete" entry.
+
 ### 2026-11-30 · Phase 4 gate: full e2e re-run · PASSED (verifier next)
 Resumed the paused gate (entry below), in its order:
 1. Commit memory before starting: 20.5 of 30.3 GB. It peaked at 28.7 GB during the run with no "not responding" dialogs.

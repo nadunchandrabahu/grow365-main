@@ -17,7 +17,7 @@ env:
 - runFlow: subflows/sign-out.yaml
 - runFlow: subflows/sign-in.yaml
 
-# Alice reports Bob's post.
+# Alice reports Carol's question (no other flow reports it, so the queue check below is exact).
 - tapOn: Groups
 - tapOn: Thursday Night Study
 - extendedWaitUntil:
@@ -117,7 +117,8 @@ env:
     visible: 'Today’s study was a good one.*'
     timeout: 15000
 # Carol's question sat below Bob's posts: scroll to the end of the feed before checking. Bob's
-# reply under it goes with it (replies follow their parent on the server, Phase 4 gate fix).
+# reply under it is gone too. The app would drop it anyway (a reply whose parent isn't loaded is
+# never shown), so this doesn't prove the server-side fix; post_replies.test.sql does.
 - repeat:
     times: 4
     commands:
@@ -126,7 +127,8 @@ env:
 - assertNotVisible: 'How do you keep reading on busy days.*'
 - assertNotVisible: 'I read it with my first coffee.*'
 - takeScreenshot: screens/moderation-hidden-for-member-light
-# Control: the feed is really there, and the scroll reached its end (Bob's post is still listed).
+# Control: the feed is really there (Bob's post is still listed). The screenshot above shows the
+# feed's end.
 - scrollUntilVisible:
     element: 'Today’s study was a good one.*'
     direction: UP

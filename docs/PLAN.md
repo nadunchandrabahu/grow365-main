@@ -208,7 +208,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: new reports notify moderators (`profiles.is_moderator`) by email or push; moderators can hide posts and resolve reports from a simple in-app screen; the target response time (24 hours) and the moderator list are written in SPEC.
   - Proof: Deno or pgTAP tests for moderator-only actions; a report raised in Maestro reaches the moderator queue.
   - Human: the ministry names moderators and a support email.
-  - Status (2026-11-30): Android `DONE` (the human's Pixel check on cloud dev: "it works as intended"). Email through Brevo (DECISIONS D16); cloud dev has the migration, the function and its secrets. Still open: the ministry's moderators (§12 Q7). iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-11-30): Android `DONE` (the human's Pixel check on cloud dev: "it works as intended"). Email through Brevo (DECISIONS D16); cloud dev has the migration, the function and its secrets. Still open: the ministry's moderators (§12 Q7), deferred to before launch by the human (2026-11-30) and noted in SPEC §12. iOS: `BLOCKED: Apple Developer account`.
 
 ---
 

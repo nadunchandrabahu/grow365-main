@@ -345,11 +345,11 @@ UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Date
 Defaults are in place so building can continue; confirm before the listed phase.
 1. Is the streak definition in R4 right, including catching up on yesterday's study? (Phase 2)
 2. Should tomorrow's study unlock at the user's local midnight (default) or at a fixed ministry time? (Phase 2)
-3. Should group members see who has read today's study, or only a count? (Phase 4)
+3. Should group members see who has read today's study, or only a count? (Phase 4; **deferred to before launch** by the human, 2026-11-30. The build shows readers' avatars and a count.)
 4. Minimum age: **answered 2026-11-28: 13+**, not aimed at children (Terms of Use, store age ratings).
 5. Should group notifications show the message text on the lock screen? (Phase 5)
 6. What will a subscription unlock and at what price? Default: past studies you've saved, journaled or asked about. (Phase 7)
-7. Who are the moderators? (Phase 4) Support email **answered 2026-11-28: support@grow365.net** (`app_config.support_email`, `src/lib/links.ts`).
+7. Who are the moderators? (Phase 4; **deferred to before launch** by the human, 2026-11-30. Until then the developer's account is the only cloud dev moderator; R6 and SETUP §5 say how to add one.) Support email **answered 2026-11-28: support@grow365.net** (`app_config.support_email`, `src/lib/links.ts`).
 8. Are studies ever edited after publishing? (Edits on Adobe's side appear live in the app.)
 9. May the reader hide parts of Adobe's page (footer links, cookie banner)? Needs a check of Adobe's terms. (Phase 2)
 10. English only for now? (affects copy and dates)
