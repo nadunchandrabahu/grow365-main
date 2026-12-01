@@ -200,6 +200,19 @@ describe('app identity (SPEC §8) and permissions', () => {
     }
   });
 
+  it('takes the Firebase Android config from the EAS file variable when set (task 5.4)', () => {
+    const previous = process.env.GOOGLE_SERVICES_JSON;
+    process.env.GOOGLE_SERVICES_JSON = '/eas/secrets/google-services.json';
+    try {
+      expect(configFor('production').android?.googleServicesFile).toBe(
+        '/eas/secrets/google-services.json',
+      );
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
+      else process.env.GOOGLE_SERVICES_JSON = previous;
+    }
+  });
+
   it('uses the photo picker without camera or microphone access (task 5.1)', () => {
     const entry = config.plugins?.find(
       (p): p is [string, Record<string, unknown>] =>

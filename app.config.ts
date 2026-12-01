@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 import withCleartextAllowlist from './plugins/with-cleartext-allowlist';
@@ -43,6 +44,15 @@ const ICONS = {
   notification: './assets/images/placeholder/notification-icon.png',
 } as const;
 
+/** Firebase's Android config for push (task 5.4), if this machine or EAS build has it. */
+function googleServicesFile(): { googleServicesFile?: string } {
+  const fromEas = process.env.GOOGLE_SERVICES_JSON;
+  if (fromEas) return { googleServicesFile: fromEas };
+  return existsSync('./google-services.json')
+    ? { googleServicesFile: './google-services.json' }
+    : {};
+}
+
 /** The only host the e2e APK may reach over plain http (emulator → PC). */
 export const E2E_CLEARTEXT_HOSTS = ['10.0.2.2'] as const;
 
@@ -76,6 +86,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: id,
+      // Android push (task 5.4): Firebase's config, from the gitignored file locally or the EAS
+      // file variable GOOGLE_SERVICES_JSON in cloud builds. Left out when neither exists (CI, a
+      // fresh clone), so builds still work without push.
+      ...googleServicesFile(),
       adaptiveIcon: {
         backgroundColor: BRAND_BLUE,
         foregroundImage: ICONS.androidForeground,

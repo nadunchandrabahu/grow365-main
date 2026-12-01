@@ -60,3 +60,7 @@ supabase/.temp/
 
 # Personal setup notes (kept locally, not in git)
 check-these.md
+
+# Firebase config for Android push (task 5.4). Kept out of git like other keys; EAS builds get it
+# from an EAS file environment variable (GOOGLE_SERVICES_JSON).
+google-services.json

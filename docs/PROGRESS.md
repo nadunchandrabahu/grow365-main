@@ -18,6 +18,23 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Task 5.4: Firebase set up, first real push delivered · checklist step 15 PASSED (Android)
+- **Human:**
+  - Created a Firebase project with the three Android apps (`net.grow365.app.dev`, `.preview`, `net.grow365.app`) and put `google-services.json` in the project folder.
+  - Uploaded the FCM V1 service-account key to EAS themselves (`eas credentials`).
+- **Claude:**
+  - `google-services.json` is gitignored. `app.config.ts` sets `android.googleServicesFile` from the EAS file variable `GOOGLE_SERVICES_JSON`, or the local file, or leaves it out when neither exists, so CI and fresh clones still build. New app-config test.
+  - `npx expo prebuild -p android --no-install` copied the file into the Android project; a new dev build was installed on the Pixel.
+- **Registration:** the Pixel already allowed notifications, so it saved its token to cloud dev at once (`push_tokens`: 1 Android phone).
+- **First post: `NO_RECIPIENTS`, correctly.** The human signed out on the Pixel to post from the second account; sign-out removes the phone's token. The post (04:02:53Z) came 47 s before the Pixel re-registered (04:03:40Z).
+- **Second post: delivered.**
+  - The emulator was pointed at the cloud Metro and signed in to the second account. Its window rendered black, so the human typed the email and password with `adb shell input text` in their own terminal, keeping the credentials out of the chat and logs.
+  - Freezes on the emulator ("System UI isn't responding") came from memory starvation (commit 33.7 of 34.4 GB). Stopping our idle Gradle and Kotlin daemons and the local Metro freed about 6 GB.
+  - Claude posted "Push test from the emulator" in Pixel Test → the function answered **200 `{"sent":1,"failed":0,"removed":0}`**. Expo's receipt for the ticket was **`{"status":"ok"}`**.
+  - **The human confirmed the push arrived on the Pixel, and tapping it opened the group.**
+- **Noticed:** the 30-minute receipts job calls show no HTTP status in `net._http_response` (body null). The calls probably exceed pg_net's 5 s timeout while the function cold-starts. Receipts were readable directly from Expo. This needs a look before release: a longer timeout, or a warm-up. Logged as a follow-up.
+- The emulator stays signed in to the second account on cloud dev for the rest of the checklist.
+
 ### 2026-12-01 · Phase 5 gate: verifier PASS · AWAITING DEVICE CHECK (combined Phase 4 + Phase 5 checklist, with the human)
 **Verifier re-check: PASS.**
 - With nothing else running, `npm run verify` exits 0: typecheck and lint clean, Jest **876**, pgTAP **793**, Deno **119**.
@@ -45,7 +62,7 @@ Phase 4 (left from the combined Phase 4 list):
 13. Group info → Mute notifications on and off: it stays as set after reopening. Turn notifications off for Grow365 in phone settings: Profile → Notifications shows the notice with Open phone settings.   [ ] Android
 5.4 (after Firebase and FCM are set up and the Pixel is rebuilt):
 14. First time in a group on a fresh account: "Hear about new posts?" → Turn on notifications → Allow.   [ ] Android
-15. From the second account, post a message: a push arrives (title the group, body "Name: text"); tap it and the group opens.   [ ] Android
+15. From the second account, post a message: a push arrives (title the group, body "Name: text"); tap it and the group opens.   [x] Android (2026-12-01: human confirmed)
 16. With New questions off, a question sends no push; with the group muted, nothing arrives; after blocking the author, nothing from them; after signing out, nothing for that account.   [ ] Android
 All phases:
 17. Motion: feeds, sheets, the new cards and switches feel smooth; fine with Remove animations on.   [ ] Android
