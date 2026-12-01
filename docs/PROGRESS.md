@@ -18,6 +18,43 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Phase 5 gate: verifier PASS · AWAITING DEVICE CHECK (combined Phase 4 + Phase 5 checklist, with the human)
+**Verifier re-check: PASS.**
+- With nothing else running, `npm run verify` exits 0: typecheck and lint clean, Jest **876**, pgTAP **793**, Deno **119**.
+- It confirmed each fix of its FAIL (Jest workers, the first-group offer flow and screenshots, the lint reason, PLAN status, logging).
+- Its notes:
+  - **Cloud deploy of the chunked function:** it thought the deployed function was older than `3f81dd5`. It isn't: `functions deploy notify-group-post --yes` ran (Deployed) just before that commit.
+  - **New flow with the others:** `group-push-offer.yaml` had only run alone. Tagged run after `db reset` (notifications, groups): **5/5 Flows Passed in 22m 4s** (`artifacts/logs/e2e-phase5-tagged.log`: Group push offer, Groups create, Groups discussion, Groups join, Notifications).
+  - **Still open:** expired sessions keep the phone's token; no test names "a removed member gets no pushes" (it's implicit in reading `group_members`); the old Jest "worker failed to exit" warning.
+**Combined device checklist** (to run with the human; Pixel on cloud dev with the current dev build, plus a second account on another phone; iPhone: `BLOCKED: Apple Developer account`):
+Phase 4 (left from the combined Phase 4 list):
+1. Join a locked group with a wrong password (refused), then the right one.   [ ] Android
+2. With the second phone in the same group: each sees the other's message and question live; "N of M read today" updates after one of you reads.   [ ] Android
+3. Delete a post that has a reply: the post and its reply disappear on both phones.   [ ] Android
+4. Report a post from the second account, then Block its author: their posts disappear for you only; Unblock brings them back.   [ ] Android
+5. Owner tools with a second member: remove a member, make another member owner, leave the group.   [ ] Android
+6. Moderation: report from the second account → the email arrives without the text → Profile → Moderation → Hide post: the post and its replies disappear for the other account.   [ ] Android
+5.1/5.2 (left from their list):
+7. Edit profile → Change photo, then Remove photo → confirm: the initial is back everywhere. (Set your own photo again after.)   [ ] Android
+8. Pick Cream, sign out: Welcome is in Cream. Sign in on the second phone with the same account: it switches to the account's theme.   [ ] Android
+9. Delete a test account that has a photo: it's deleted, and its avatars folder is gone in Supabase Storage.   [ ] Android
+5.3 (Pixel):
+10. Profile → Notifications: no prompt has appeared before. Turn on the reminder → the system prompt → Allow → Time 7:00 am.   [ ] Android
+11. Set the time 2–3 minutes ahead, lock the phone: "Today's study is ready" arrives (Android may be a few minutes late); tap it and today's study opens.   [ ] Android
+12. On a fresh account, read a whole study: Home offers "Read every day?" once; Not now makes it go away for good.   [ ] Android
+13. Group info → Mute notifications on and off: it stays as set after reopening. Turn notifications off for Grow365 in phone settings: Profile → Notifications shows the notice with Open phone settings.   [ ] Android
+5.4 (after Firebase and FCM are set up and the Pixel is rebuilt):
+14. First time in a group on a fresh account: "Hear about new posts?" → Turn on notifications → Allow.   [ ] Android
+15. From the second account, post a message: a push arrives (title the group, body "Name: text"); tap it and the group opens.   [ ] Android
+16. With New questions off, a question sends no push; with the group muted, nothing arrives; after blocking the author, nothing from them; after signing out, nothing for that account.   [ ] Android
+All phases:
+17. Motion: feeds, sheets, the new cards and switches feel smooth; fine with Remove animations on.   [ ] Android
+Human setup for 5.4 (Android pushes):
+- (a) Create a Firebase project and an Android app with package `net.grow365.app.dev`, then download `google-services.json`.
+- (b) Claude adds it to the app config (`android.googleServicesFile`), then prebuilds and rebuilds.
+- (c) Upload an FCM V1 service-account key to EAS (`eas credentials`, needs your OK).
+After the checklist: the "Phase 5 complete" entry, tick 5.1–5.4 in PLAN (5.4 once pushes work), commit, push to GitHub.
+
 ### 2026-12-01 · Phase 5 gate: full e2e PASSED, verifier FAIL, fixes · AWAITING verifier re-run and DEVICE CHECK
 **Full suite** (emulator, local stack after `db reset`, Metro 8082): **21/21 Flows Passed in 1h 18m 56s** (`artifacts/logs/e2e-phase5-gate.log`). It ran after `e7cac3f`, so it covers 5.4's sign-out change. Groups discussion took 14m 25s while the Pixel build shared the CPU.
 **`npm run doctor`:** 20/20 checks passed; dependencies up to date.
