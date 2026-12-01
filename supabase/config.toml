@@ -460,3 +460,10 @@ verify_jwt = false
 [functions.notify-report]
 enabled = true
 verify_jwt = false
+
+# notify-group-post (task 5.4): called by the database (trigger group_posts_notify_members and the
+# check-push-receipts cron job, via pg_net), never by users. verify_jwt is off; the function checks
+# the x-grow365-webhook-secret header against NOTIFY_GROUP_POST_SECRET itself.
+[functions.notify-group-post]
+enabled = true
+verify_jwt = false

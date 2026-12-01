@@ -42,6 +42,7 @@
         "npm:expo-image-picker@~58.0.10",
         "npm:expo-image@~58.0.19",
         "npm:expo-linking@~58.0.17",
+        "npm:expo-notifications@~58.1.10",
         "npm:expo-router@~58.0.33",
         "npm:expo-secure-store@~58.0.3",
         "npm:expo-splash-screen@~58.0.15",

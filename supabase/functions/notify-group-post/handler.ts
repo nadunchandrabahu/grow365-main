@@ -1,0 +1,193 @@
+// notify-group-post (SPEC R9, §6; task 5.4). Called by the database through pg_net, never by users:
+// verify_jwt = false, and the shared secret in x-grow365-webhook-secret is checked here (Vault
+// notify_group_post_secret = function secret NOTIFY_GROUP_POST_SECRET).
+//   - { post_id }: a new post. Reads it with the service role, picks the recipients
+//     (recipients.ts), sends one push per phone through Expo (expo.ts), removes tokens Expo says
+//     are dead (DeviceNotRegistered) and keeps the other tickets for the receipts check.
+//   - { check_receipts: true }: from pg_cron every 30 minutes. Reads the receipts of tickets older
+//     than 15 minutes, removes dead tokens and forgets the tickets.
+//
+// Pure module: the database and fetch are injected (index.ts wires the real ones), so the Deno
+// tests need no network or keys. Log lines carry counts and codes only: never tokens, names or text.
+import { errorResponse, jsonResponse } from '../_shared/http.ts';
+import { sameSecret } from '../_shared/secret.ts';
+import { readReceipts, sendPushes } from './expo.ts';
+import { composePush } from './message.ts';
+import { type PostKind, recipientTokens } from './recipients.ts';
+
+export const SECRET_HEADER = 'x-grow365-webhook-secret';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const RECEIPT_DELAY_MS = 15 * 60 * 1000;
+export const TICKET_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export type GroupPost = {
+  id: string;
+  groupId: string;
+  authorId: string;
+  kind: PostKind;
+  body: string;
+  hidden: boolean;
+  deleted: boolean;
+};
+
+export type PendingTicket = { ticketId: string; token: string };
+
+export type NotifyGroupPostDeps = {
+  /** NOTIFY_GROUP_POST_SECRET. Empty means not configured: every call is refused. */
+  secret: string;
+  /** EXPO_ACCESS_TOKEN, only needed if the Expo account requires it. */
+  accessToken: string | null;
+  fetch: (input: string, init: RequestInit) => Promise<Response>;
+  now: () => Date;
+  getPost: (id: string) => Promise<GroupPost | null>;
+  getGroupName: (groupId: string) => Promise<string>;
+  getAuthorName: (userId: string) => Promise<string>;
+  getMembers: (groupId: string) => Promise<{ userId: string; muted: boolean }[]>;
+  getPrefs: (
+    userIds: string[],
+  ) => Promise<{ userId: string; groupMessages: boolean; groupQuestions: boolean }[]>;
+  /** Of these users, the ones who have blocked the author. */
+  getBlockersOf: (authorId: string, userIds: string[]) => Promise<string[]>;
+  getTokens: (userIds: string[]) => Promise<{ userId: string; token: string }[]>;
+  removeTokens: (tokens: string[]) => Promise<void>;
+  savePending: (tickets: PendingTicket[]) => Promise<void>;
+  /** Tickets created before this instant (oldest first, at most 1,000). */
+  listPending: (before: Date) => Promise<PendingTicket[]>;
+  deletePending: (ticketIds: string[]) => Promise<void>;
+  deletePendingBefore: (before: Date) => Promise<void>;
+  log?: (line: Record<string, unknown>) => void;
+};
+
+type Body = { kind: 'post'; postId: string } | { kind: 'receipts' } | null;
+
+async function readBody(request: Request): Promise<Body> {
+  try {
+    const body: unknown = await request.json();
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+    const b = body as Record<string, unknown>;
+    if (b.check_receipts === true) return { kind: 'receipts' };
+    if (typeof b.post_id === 'string' && UUID.test(b.post_id)) return { kind: 'post', postId: b.post_id };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
+  const log = deps.log ??
+    ((line) => console.log(JSON.stringify({ fn: 'notify-group-post', ...line })));
+
+  async function notifyPost(postId: string): Promise<Response> {
+    let post: GroupPost | null;
+    try {
+      post = await deps.getPost(postId);
+    } catch {
+      log({ event: 'lookup_failed', step: 'post' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The post could not be read.');
+    }
+    if (post === null) return errorResponse(404, 'POST_NOT_FOUND', 'No such post.');
+    // Deleted or hidden before the queue got to it (R9: never for hidden posts).
+    if (post.hidden || post.deleted) return jsonResponse({ sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
+
+    let tokens: string[];
+    let groupName: string;
+    let authorName: string;
+    try {
+      const members = await deps.getMembers(post.groupId);
+      const others = members.map((m) => m.userId).filter((id) => id !== post.authorId);
+      if (others.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      const [prefs, blockedAuthor, phoneTokens] = await Promise.all([
+        deps.getPrefs(others),
+        deps.getBlockersOf(post.authorId, others),
+        deps.getTokens(others),
+      ]);
+      tokens = recipientTokens({
+        authorId: post.authorId,
+        kind: post.kind,
+        members,
+        prefs,
+        blockedAuthor,
+        tokens: phoneTokens,
+      });
+      if (tokens.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      [groupName, authorName] = await Promise.all([
+        deps.getGroupName(post.groupId),
+        deps.getAuthorName(post.authorId),
+      ]);
+    } catch {
+      log({ event: 'lookup_failed', step: 'recipients' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The recipients could not be read.');
+    }
+
+    const content = composePush({ id: post.id, groupId: post.groupId, groupName, authorName, kind: post.kind, body: post.body });
+    const results = await sendPushes(deps.fetch, tokens, content, deps.accessToken);
+    const dead = results.filter((r) => r.ticket.status === 'error' && r.ticket.error === 'DeviceNotRegistered')
+      .map((r) => r.token);
+    const pending = results.flatMap((r) =>
+      r.ticket.status === 'ok' ? [{ ticketId: r.ticket.id, token: r.token }] : []
+    );
+    const sent = pending.length;
+    const failed = results.length - sent;
+    try {
+      if (dead.length > 0) await deps.removeTokens(dead);
+      if (pending.length > 0) await deps.savePending(pending);
+    } catch {
+      // The pushes went out; only the bookkeeping failed. The next receipts check catches up.
+      log({ event: 'bookkeeping_failed' });
+    }
+    log({
+      event: 'sent',
+      sent,
+      failed,
+      removed: dead.length,
+      errors: [...new Set(results.flatMap((r) => (r.ticket.status === 'error' ? [r.ticket.error] : [])))],
+    });
+    if (sent === 0) return errorResponse(502, 'SEND_FAILED', 'No push could be sent.');
+    return jsonResponse({ sent, failed, removed: dead.length });
+  }
+
+  async function checkReceipts(): Promise<Response> {
+    const now = deps.now().getTime();
+    let pending: PendingTicket[];
+    try {
+      pending = await deps.listPending(new Date(now - RECEIPT_DELAY_MS));
+    } catch {
+      log({ event: 'lookup_failed', step: 'pending' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The pending tickets could not be read.');
+    }
+    if (pending.length === 0) return jsonResponse({ checked: 0, removed: 0 });
+
+    const receipts = await readReceipts(deps.fetch, pending.map((p) => p.ticketId), deps.accessToken);
+    const tokenOf = new Map(pending.map((p) => [p.ticketId, p.token]));
+    const dead = new Set<string>();
+    for (const [id, receipt] of receipts) {
+      if (receipt.status === 'error' && receipt.error === 'DeviceNotRegistered') {
+        const token = tokenOf.get(id);
+        if (token) dead.add(token);
+      }
+    }
+    try {
+      if (dead.size > 0) await deps.removeTokens([...dead]);
+      if (receipts.size > 0) await deps.deletePending([...receipts.keys()]);
+      // Tickets Expo never answered for within a day won't be answered: forget them.
+      await deps.deletePendingBefore(new Date(now - TICKET_MAX_AGE_MS));
+    } catch {
+      log({ event: 'bookkeeping_failed' });
+      return errorResponse(500, 'UPDATE_FAILED', 'The receipts could not be recorded.');
+    }
+    log({ event: 'receipts', checked: receipts.size, removed: dead.size });
+    return jsonResponse({ checked: receipts.size, removed: dead.size });
+  }
+
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST.');
+    if (!(await sameSecret(request.headers.get(SECRET_HEADER), deps.secret))) {
+      return errorResponse(401, 'BAD_SECRET', 'This call is not allowed.');
+    }
+    const body = await readBody(request);
+    if (body === null) {
+      return errorResponse(422, 'INVALID_INPUT', 'Send { "post_id": "<uuid>" } or { "check_receipts": true }.');
+    }
+    return body.kind === 'post' ? notifyPost(body.postId) : checkReceipts();
+  };
+}

@@ -1,0 +1,49 @@
+import { assertEquals } from 'jsr:@std/assert@1.0.13';
+
+import { composePush, snippet } from './message.ts';
+
+// R9 text (task 5.4): the group's name as the title, "{author}: {first 80 characters}" as the body.
+
+const POST = {
+  id: '00000000-0000-4000-8000-0000000000b1',
+  groupId: '00000000-0000-4000-8000-0000000000c1',
+  groupName: 'Morning Psalms',
+  authorName: 'Bob',
+  kind: 'message' as const,
+  body: 'Verse 4 stayed with me all morning.',
+};
+
+Deno.test('title is the group, body is the author and the text, tap opens the group', () => {
+  assertEquals(composePush(POST), {
+    title: 'Morning Psalms',
+    body: 'Bob: Verse 4 stayed with me all morning.',
+    data: { kind: 'group-post', groupId: POST.groupId, postId: POST.id },
+    channelId: 'group-messages',
+  });
+});
+
+Deno.test('questions go to the questions channel', () => {
+  assertEquals(composePush({ ...POST, kind: 'question' }).channelId, 'group-questions');
+});
+
+Deno.test('long text is cut at 80 characters with an ellipsis; short text is left alone', () => {
+  const long = 'a'.repeat(79) + ' bcdefgh';
+  assertEquals(snippet(long), 'a'.repeat(79) + '…');
+  assertEquals([...snippet('x'.repeat(200))].length, 81);
+  assertEquals(snippet('x'.repeat(80)), 'x'.repeat(80));
+});
+
+Deno.test('line breaks and runs of spaces become single spaces', () => {
+  assertEquals(snippet('  Line one\n\n  line   two  '), 'Line one line two');
+});
+
+Deno.test('counts characters, not UTF-16 units (emoji are one each)', () => {
+  const text = '🙏'.repeat(85);
+  assertEquals(snippet(text), '🙏'.repeat(80) + '…');
+});
+
+Deno.test('missing names still read sensibly', () => {
+  const push = composePush({ ...POST, authorName: '  ', groupName: '' });
+  assertEquals(push.title, 'Grow365');
+  assertEquals(push.body, 'Someone: Verse 4 stayed with me all morning.');
+});

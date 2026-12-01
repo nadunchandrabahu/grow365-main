@@ -18,6 +18,26 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Task 5.4 Push for group posts · IN PROGRESS (backend done locally; app side next)
+Plan approved by the human (2026-12-01), with three decisions:
+- Also ask in context after joining or creating a first group (to be added to R9).
+- Show the message text on the lock screen (open question 5 answered).
+- Keep the daily reminder best-effort.
+Done so far:
+- **Migration `20261130235752_group_push.sql`:**
+  - `push_tokens` (own read and delete RLS; registered through `register_push_token`, which validates the token, moves it to the account now on the phone, and keeps 10 per account).
+  - `push_receipts_pending` (server only).
+  - Trigger `group_posts_notify_members` (pg_net to `notify-group-post`, only with the Vault values).
+  - pg_cron `check-push-receipts` every 30 minutes.
+- **Edge Function `notify-group-post`:** pure modules for recipients, message, Expo calls and the handler, wired in `index.ts`; `verify_jwt = false` in `config.toml`.
+- **Proof:** pgTAP **793 passed** (new `group_push.test.sql`, 41 tests; security allowlist +`register_push_token`). Deno **119 passed** (35 new).
+Left:
+- App: register the token after sign-in on real phones when permission is granted; remove it on sign-out; the one-time first-group card; Jest tests.
+- SPEC updates.
+- SQL and app mutants.
+- Cloud dev: push the migration, deploy the function, set `NOTIFY_GROUP_POST_SECRET`, and add the two Vault values.
+- Human: Firebase project, `google-services.json` and the FCM key in EAS (`eas credentials` needs an OK); new Pixel build; Phase 5 gate and the device checklists.
+
 ### 2026-12-01 · Task 5.3 Notification settings and the daily reminder · AWAITING DEVICE CHECK (Pixel needs a new dev build; iOS BLOCKED: Apple Developer account)
 Human: "yes, start 5.3, you have my ok for anything that pushes to cloud dev. complete phase 5". The device checklists are to be run together once Phase 5 is done.
 Changed:

@@ -106,7 +106,7 @@ select results_eq(
             ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
             ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'),
-            ('record_study_view'), ('remove_group_member'), ('report_content'), ('resolve_report'),
+            ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
             ('set_group_password'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
