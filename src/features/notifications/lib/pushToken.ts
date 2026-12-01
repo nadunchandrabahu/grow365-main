@@ -69,9 +69,12 @@ export async function unregisterThisPhone(client: AppSupabaseClient): Promise<vo
   }
   if (token === null) return;
   try {
-    await client.from('push_tokens').delete().eq('expo_token', token);
+    const { error } = await client.from('push_tokens').delete().eq('expo_token', token);
+    // Kept on the phone when the server didn't take it, so a later sign-out (or the next person's
+    // registration, which moves the token) can still clear it.
+    if (error) return;
   } catch {
-    // Offline: the token stays until the next person on this phone registers it, which moves it.
+    return;
   }
   await AsyncStorage.removeItem(TOKEN_KEY).catch(() => undefined);
 }

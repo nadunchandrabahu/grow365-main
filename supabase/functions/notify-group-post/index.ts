@@ -7,7 +7,16 @@
 // @supabase/server provides the admin client from the platform's secret key (never in code).
 import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
+import { chunks } from './expo.ts';
 import { createNotifyGroupPostHandler, type GroupPost } from './handler.ts';
+
+// A group has up to 200 members; user-id lists go in the query string, so they're read 50 at a
+// time to stay well under gateway URL limits (about 2 KB of ids per request).
+const ID_CHUNK = 50;
+async function inChunks<T>(ids: string[], read: (part: string[]) => Promise<T[]>): Promise<T[]> {
+  const parts = await Promise.all(chunks(ids, ID_CHUNK).map(read));
+  return parts.flat();
+}
 
 Deno.serve(async (request) => {
   const { data: ctx, error } = await createSupabaseContext(request.clone(), { auth: 'none' });
@@ -50,7 +59,11 @@ Deno.serve(async (request) => {
       return post;
     },
     getGroupName: async (groupId) => {
-      const { data, error: e } = await admin.from('groups').select('name').eq('id', groupId).maybeSingle();
+      const { data, error: e } = await admin
+        .from('groups')
+        .select('name')
+        .eq('id', groupId)
+        .maybeSingle();
       if (e) fail('group');
       return data?.name ?? '';
     },
@@ -71,35 +84,38 @@ Deno.serve(async (request) => {
       if (e) fail('members');
       return (data ?? []).map((m) => ({ userId: m.user_id, muted: m.muted }));
     },
-    getPrefs: async (userIds) => {
-      const { data, error: e } = await admin
-        .from('notification_prefs')
-        .select('user_id, group_messages, group_questions')
-        .in('user_id', userIds);
-      if (e) fail('prefs');
-      return (data ?? []).map((p) => ({
-        userId: p.user_id,
-        groupMessages: p.group_messages,
-        groupQuestions: p.group_questions,
-      }));
-    },
-    getBlockersOf: async (authorId, userIds) => {
-      const { data, error: e } = await admin
-        .from('user_blocks')
-        .select('blocker_id')
-        .eq('blocked_id', authorId)
-        .in('blocker_id', userIds);
-      if (e) fail('blocks');
-      return (data ?? []).map((b) => b.blocker_id);
-    },
-    getTokens: async (userIds) => {
-      const { data, error: e } = await admin
-        .from('push_tokens')
-        .select('user_id, expo_token')
-        .in('user_id', userIds);
-      if (e) fail('tokens');
-      return (data ?? []).map((t) => ({ userId: t.user_id, token: t.expo_token }));
-    },
+    getPrefs: (userIds) =>
+      inChunks(userIds, async (part) => {
+        const { data, error: e } = await admin
+          .from('notification_prefs')
+          .select('user_id, group_messages, group_questions')
+          .in('user_id', part);
+        if (e) fail('prefs');
+        return (data ?? []).map((p) => ({
+          userId: p.user_id,
+          groupMessages: p.group_messages,
+          groupQuestions: p.group_questions,
+        }));
+      }),
+    getBlockersOf: (authorId, userIds) =>
+      inChunks(userIds, async (part) => {
+        const { data, error: e } = await admin
+          .from('user_blocks')
+          .select('blocker_id')
+          .eq('blocked_id', authorId)
+          .in('blocker_id', part);
+        if (e) fail('blocks');
+        return (data ?? []).map((b) => b.blocker_id);
+      }),
+    getTokens: (userIds) =>
+      inChunks(userIds, async (part) => {
+        const { data, error: e } = await admin
+          .from('push_tokens')
+          .select('user_id, expo_token')
+          .in('user_id', part);
+        if (e) fail('tokens');
+        return (data ?? []).map((t) => ({ userId: t.user_id, token: t.expo_token }));
+      }),
     removeTokens: async (tokens) => {
       const { error: e } = await admin.from('push_tokens').delete().in('expo_token', tokens);
       if (e) fail('remove tokens');
@@ -121,7 +137,10 @@ Deno.serve(async (request) => {
       return (data ?? []).map((t) => ({ ticketId: t.ticket_id, token: t.expo_token }));
     },
     deletePending: async (ticketIds) => {
-      const { error: e } = await admin.from('push_receipts_pending').delete().in('ticket_id', ticketIds);
+      const { error: e } = await admin
+        .from('push_receipts_pending')
+        .delete()
+        .in('ticket_id', ticketIds);
       if (e) fail('delete tickets');
     },
     deletePendingBefore: async (before) => {

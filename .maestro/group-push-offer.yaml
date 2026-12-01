@@ -1,0 +1,97 @@
+# Task 5.4 (R9): the first time someone is in a group, the group home offers pushes for new posts
+# once ("Hear about new posts?"), only while the phone hasn't been asked. A fresh account and a
+# reset notification permission, so the card always appears; Not now closes it for good. The group
+# is deleted at the end.
+appId: ${APP_ID}
+name: Group push offer
+tags:
+  - notifications
+  - groups
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      notifications: unset
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# Start a group: its home is the first group home this account sees.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-new
+    timeout: 15000
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-screen
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: Push Offer Readers
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group-push-offer
+    timeout: 20000
+    label: The one-time offer of group pushes
+- assertVisible: Hear about new posts?
+- assertNotVisible:
+    id: com.android.permissioncontroller:id/permission_allow_button
+- takeScreenshot: screens/group-push-offer-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-push-offer-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Not now: the card goes, nothing is asked, and it doesn't come back.
+- tapOn:
+    id: group-push-offer-dismiss
+- extendedWaitUntil:
+    notVisible:
+      id: group-push-offer
+    timeout: 10000
+- assertNotVisible:
+    id: com.android.permissioncontroller:id/permission_allow_button
+- back
+- extendedWaitUntil:
+    visible: Push Offer Readers
+    timeout: 15000
+- tapOn: Push Offer Readers
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- assertNotVisible:
+    id: group-push-offer
+
+# Clean up.
+- tapOn:
+    id: group-info
+- scrollUntilVisible:
+    element:
+      id: group-delete
+- tapOn:
+    id: group-delete
+- extendedWaitUntil:
+    visible: Delete Push Offer Readers?
+    timeout: 5000
+- tapOn: Delete
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000

@@ -66,7 +66,8 @@ async function readBody(request: Request): Promise<Body> {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
     const b = body as Record<string, unknown>;
     if (b.check_receipts === true) return { kind: 'receipts' };
-    if (typeof b.post_id === 'string' && UUID.test(b.post_id)) return { kind: 'post', postId: b.post_id };
+    if (typeof b.post_id === 'string' && UUID.test(b.post_id))
+      return { kind: 'post', postId: b.post_id };
     return null;
   } catch {
     return null;
@@ -74,8 +75,8 @@ async function readBody(request: Request): Promise<Body> {
 }
 
 export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
-  const log = deps.log ??
-    ((line) => console.log(JSON.stringify({ fn: 'notify-group-post', ...line })));
+  const log =
+    deps.log ?? ((line) => console.log(JSON.stringify({ fn: 'notify-group-post', ...line })));
 
   async function notifyPost(postId: string): Promise<Response> {
     let post: GroupPost | null;
@@ -87,7 +88,8 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     }
     if (post === null) return errorResponse(404, 'POST_NOT_FOUND', 'No such post.');
     // Deleted or hidden before the queue got to it (R9: never for hidden posts).
-    if (post.hidden || post.deleted) return jsonResponse({ sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
+    if (post.hidden || post.deleted)
+      return jsonResponse({ sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
 
     let tokens: string[];
     let groupName: string;
@@ -95,7 +97,8 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     try {
       const members = await deps.getMembers(post.groupId);
       const others = members.map((m) => m.userId).filter((id) => id !== post.authorId);
-      if (others.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      if (others.length === 0)
+        return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
       const [prefs, blockedAuthor, phoneTokens] = await Promise.all([
         deps.getPrefs(others),
         deps.getBlockersOf(post.authorId, others),
@@ -109,7 +112,8 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
         blockedAuthor,
         tokens: phoneTokens,
       });
-      if (tokens.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      if (tokens.length === 0)
+        return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
       [groupName, authorName] = await Promise.all([
         deps.getGroupName(post.groupId),
         deps.getAuthorName(post.authorId),
@@ -119,12 +123,20 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       return errorResponse(500, 'LOOKUP_FAILED', 'The recipients could not be read.');
     }
 
-    const content = composePush({ id: post.id, groupId: post.groupId, groupName, authorName, kind: post.kind, body: post.body });
+    const content = composePush({
+      id: post.id,
+      groupId: post.groupId,
+      groupName,
+      authorName,
+      kind: post.kind,
+      body: post.body,
+    });
     const results = await sendPushes(deps.fetch, tokens, content, deps.accessToken);
-    const dead = results.filter((r) => r.ticket.status === 'error' && r.ticket.error === 'DeviceNotRegistered')
+    const dead = results
+      .filter((r) => r.ticket.status === 'error' && r.ticket.error === 'DeviceNotRegistered')
       .map((r) => r.token);
     const pending = results.flatMap((r) =>
-      r.ticket.status === 'ok' ? [{ ticketId: r.ticket.id, token: r.token }] : []
+      r.ticket.status === 'ok' ? [{ ticketId: r.ticket.id, token: r.token }] : [],
     );
     const sent = pending.length;
     const failed = results.length - sent;
@@ -140,7 +152,9 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       sent,
       failed,
       removed: dead.length,
-      errors: [...new Set(results.flatMap((r) => (r.ticket.status === 'error' ? [r.ticket.error] : [])))],
+      errors: [
+        ...new Set(results.flatMap((r) => (r.ticket.status === 'error' ? [r.ticket.error] : []))),
+      ],
     });
     if (sent === 0) return errorResponse(502, 'SEND_FAILED', 'No push could be sent.');
     return jsonResponse({ sent, failed, removed: dead.length });
@@ -157,7 +171,11 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     }
     if (pending.length === 0) return jsonResponse({ checked: 0, removed: 0 });
 
-    const receipts = await readReceipts(deps.fetch, pending.map((p) => p.ticketId), deps.accessToken);
+    const receipts = await readReceipts(
+      deps.fetch,
+      pending.map((p) => p.ticketId),
+      deps.accessToken,
+    );
     const tokenOf = new Map(pending.map((p) => [p.ticketId, p.token]));
     const dead = new Set<string>();
     for (const [id, receipt] of receipts) {
@@ -186,7 +204,11 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     }
     const body = await readBody(request);
     if (body === null) {
-      return errorResponse(422, 'INVALID_INPUT', 'Send { "post_id": "<uuid>" } or { "check_receipts": true }.');
+      return errorResponse(
+        422,
+        'INVALID_INPUT',
+        'Send { "post_id": "<uuid>" } or { "check_receipts": true }.',
+      );
     }
     return body.kind === 'post' ? notifyPost(body.postId) : checkReceipts();
   };

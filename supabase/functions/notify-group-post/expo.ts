@@ -11,9 +11,7 @@ export const RECEIPT_BATCH = 1000;
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
-export type Ticket =
-  | { status: 'ok'; id: string }
-  | { status: 'error'; error: string };
+export type Ticket = { status: 'ok'; id: string } | { status: 'error'; error: string };
 
 /** What happened to each token: a ticket to check later, or an error now. */
 export type SendResult = { token: string; ticket: Ticket }[];
@@ -81,7 +79,8 @@ export async function sendPushes(
     batch.forEach((token, i) => {
       results.push({
         token,
-        ticket: i < tickets.length ? toTicket(tickets[i]) : { status: 'error', error: 'RequestFailed' },
+        ticket:
+          i < tickets.length ? toTicket(tickets[i]) : { status: 'error', error: 'RequestFailed' },
       });
     });
   }

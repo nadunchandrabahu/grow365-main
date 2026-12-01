@@ -18,6 +18,39 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Phase 5 gate: full e2e PASSED, verifier FAIL, fixes · AWAITING verifier re-run and DEVICE CHECK
+**Full suite** (emulator, local stack after `db reset`, Metro 8082): **21/21 Flows Passed in 1h 18m 56s** (`artifacts/logs/e2e-phase5-gate.log`). It ran after `e7cac3f`, so it covers 5.4's sign-out change. Groups discussion took 14m 25s while the Pixel build shared the CPU.
+**`npm run doctor`:** 20/20 checks passed; dependencies up to date.
+**`npm run verify`:**
+- The first run after the e2e suite failed 1 pgTAP test: `notification_prefs` "only each owner's own changes landed".
+  - The test read the whole table, and the Notifications flow had left its own row.
+  - Fix `bf6d22c`: the file clears the table first, inside its rolled-back transaction. No assertion changed.
+- Then **PASS**: typecheck and lint clean; Jest 875; pgTAP 793; Deno 119.
+**Verifier verdict: FAIL.** Security, migrations, account deletion and the claimed counts all held. The failures and fixes:
+1. **A flaky Jest test.** The first test of `deleteAccount.test.tsx` timed out at 5 s in a full run, and a Stop-hook run failed 14 tests the same way.
+   - Root cause: the first test of a full-app suite pays for the first render (678 ms on an idle machine, against about 200 ms for the rest). Two full Jest runs at once (the verifier's plus the Stop hook's, each with cores-1 workers) beside the emulator oversubscribe the CPU past 5 s. Alone, the suites pass (25/25 in 18 s; 11/11).
+   - Fix: Jest `maxWorkers: "50%"` (package.json), so overlapping runs can't starve each other. The 5 s timeout is unchanged.
+   - The "worker failed to exit gracefully" warning predates Phase 5 (noted at the Phase 4 gate) and is still open.
+2. **No Maestro proof for the first-group offer.** New flow `.maestro/group-push-offer.yaml` (tags notifications, groups).
+   - It resets the notification permission, starts a group on a fresh account, and checks "Hear about new posts?" appears with no system prompt.
+   - Screenshots `group-push-offer-light/dark` (checked: readable, brand-blue button, cream or navy card).
+   - Not now closes it without a prompt, and it stays gone after reopening the group; the group is deleted at the end.
+   - Result: all steps completed, none failed.
+3. **The blanket `eslint-disable` in `src/test/notificationsMock.js`** now says why: a CommonJS Jest stand-in outside the TypeScript project.
+4. **Out-of-date PLAN status lines** for 5.1 and 5.2 are updated.
+5. **`bf6d22c` wasn't logged:** it is now (above).
+Also acted on:
+- `notify-group-post` reads prefs, blockers and tokens 50 user ids at a time, so a 200-member group never builds an oversized query string.
+- `unregisterThisPhone` keeps the token on the phone when the server delete returns an error (new Jest test), so a later sign-out can still clear it.
+- SPEC R9 now records that replies notify like posts (the built default; the ministry may limit it) and how token ownership moves.
+Corrections:
+- The 5.3 entry says tapping the reminder "opened today's study in the reader". The screenshot shows the reader on today's study, still loading ("Opening the study…"). The navigation is proven; the page load isn't shown in that shot (the Reader flow covers page loading).
+- 5.4's mutant results can't be reproduced from the repo; the scripts were in the session's scratchpad.
+Still open from the verifier (not failures):
+- Expired sessions don't remove the phone's token; only Sign out does.
+- A member removed from a group stops getting pushes only because recipients are read from `group_members`. No test names it.
+Next: re-run the verifier, then the combined device checklist with the human.
+
 ### 2026-12-01 · Task 5.4 Push for group posts · AWAITING HUMAN (Firebase/FCM for Android pushes; iOS BLOCKED: Apple Developer account) and DEVICE CHECK
 Plan approved by the human (2026-12-01): build as proposed, add a first-group ask, show the text on the lock screen, keep the reminder best-effort. This finishes the entry below.
 Changed (app side, after the backend in `bb90927`):

@@ -1,4 +1,5 @@
-/* eslint-disable */
+/* eslint-disable -- a plain CommonJS module loaded by jest.mock() (jest.setup.js), outside the
+   TypeScript project: it uses `jest` and `module.exports`, which the app lint rules forbid. */
 // expo-notifications is a native module (task 5.3). This stand-in keeps the state the app reads
 // back: the permission, Android channels and scheduled notifications, plus the tap listeners.
 // Tests drive it through `__mock` (reset, set the permission and the answer to the prompt, tap a

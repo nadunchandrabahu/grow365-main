@@ -86,6 +86,8 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
     - members who blocked the author.
   - Android channel: Group messages or Group questions. Tokens Expo reports as `DeviceNotRegistered` are removed (at send time, and from receipts every 30 minutes).
   - Open question 5 answered (2026-12-01): the text shows on the lock screen. People can hide notification content in their phone's settings.
+  - Replies notify the group like any post of their kind (a reply is a message or a question). That's the built default; the ministry can ask to limit it, for example to the post's author.
+  - Token ownership: a token moves to whichever signed-in account registers it (a phone that changes hands). Tokens can't be read by other users, so taking over someone's pushes would need their token from their phone.
 - Group activity: push for new messages and new questions in the user's groups, each with its own toggle (default on), plus per-group mute. Never sent to the author, to users who blocked the author, or for hidden posts. Text: the group name as the title and "{author name}: {first 80 characters}" as the body (see open question 5).
 - Tapping opens the group (or today's study for the reminder).
 

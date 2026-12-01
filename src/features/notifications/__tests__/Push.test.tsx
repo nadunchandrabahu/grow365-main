@@ -143,6 +143,18 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
     expect(await AsyncStorage.getItem('grow365-push-token')).toBeNull();
   });
 
+  it('keeps the token on the phone when the server didn’t remove it, so it can be cleared later', async () => {
+    phone.setPermission('granted');
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    await waitFor(async () => expect(await AsyncStorage.getItem('grow365-push-token')).toBe(TOKEN));
+    fake.deletes.mockResolvedValueOnce({
+      error: { message: 'TypeError: Network request failed', code: '' },
+    });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    await waitFor(() => expect(fake.auth.signOut).toHaveBeenCalled());
+    expect(await AsyncStorage.getItem('grow365-push-token')).toBe(TOKEN);
+  });
+
   it('signs out normally on a phone that never registered', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));

@@ -31,27 +31,33 @@ Deno.test('chunks splits into batches of the given size', () => {
   assertEquals(chunks([], 100), []);
 });
 
-Deno.test('sends 100 per request, on the right channel, and matches tickets to tokens', async () => {
-  const tokens = Array.from({ length: 250 }, (_, i) => token(i));
-  const { fn, calls } = fakeFetch((body) =>
-    Response.json({ data: (body as unknown[]).map((_, i) => ({ status: 'ok', id: `id-${i}` })) })
-  );
-  const results = await sendPushes(fn, tokens, CONTENT, null);
+Deno.test(
+  'sends 100 per request, on the right channel, and matches tickets to tokens',
+  async () => {
+    const tokens = Array.from({ length: 250 }, (_, i) => token(i));
+    const { fn, calls } = fakeFetch((body) =>
+      Response.json({ data: (body as unknown[]).map((_, i) => ({ status: 'ok', id: `id-${i}` })) }),
+    );
+    const results = await sendPushes(fn, tokens, CONTENT, null);
 
-  assertEquals(calls.map((c) => (c.body as unknown[]).length), [100, 100, 50]);
-  assertEquals(calls[0].url, EXPO_SEND_URL);
-  assertEquals((calls[0].body as Record<string, unknown>[])[0], {
-    to: token(0),
-    title: 'Morning Psalms',
-    body: 'Bob: Hello',
-    data: { kind: 'group-post', groupId: 'g', postId: 'p' },
-    channelId: 'group-messages',
-    sound: 'default',
-    priority: 'high',
-  });
-  assertEquals(results.length, 250);
-  assertEquals(results[101], { token: token(101), ticket: { status: 'ok', id: 'id-1' } });
-});
+    assertEquals(
+      calls.map((c) => (c.body as unknown[]).length),
+      [100, 100, 50],
+    );
+    assertEquals(calls[0].url, EXPO_SEND_URL);
+    assertEquals((calls[0].body as Record<string, unknown>[])[0], {
+      to: token(0),
+      title: 'Morning Psalms',
+      body: 'Bob: Hello',
+      data: { kind: 'group-post', groupId: 'g', postId: 'p' },
+      channelId: 'group-messages',
+      sound: 'default',
+      priority: 'high',
+    });
+    assertEquals(results.length, 250);
+    assertEquals(results[101], { token: token(101), ticket: { status: 'ok', id: 'id-1' } });
+  },
+);
 
 Deno.test('a ticket error names the reason (DeviceNotRegistered)', async () => {
   const { fn } = fakeFetch(() =>
@@ -60,26 +66,34 @@ Deno.test('a ticket error names the reason (DeviceNotRegistered)', async () => {
         { status: 'ok', id: 'a' },
         { status: 'error', message: 'gone', details: { error: 'DeviceNotRegistered' } },
       ],
-    })
+    }),
   );
   const results = await sendPushes(fn, [token(1), token(2)], CONTENT, null);
   assertEquals(results[1].ticket, { status: 'error', error: 'DeviceNotRegistered' });
 });
 
-Deno.test('a failed request marks its batch RequestFailed and the next batch still goes', async () => {
-  const tokens = Array.from({ length: 150 }, (_, i) => token(i));
-  const { fn } = fakeFetch((body, call) =>
-    call === 1
-      ? new Response('busy', { status: 503 })
-      : Response.json({ data: (body as unknown[]).map(() => ({ status: 'ok', id: 'x' })) })
-  );
-  const results = await sendPushes(fn, tokens, CONTENT, null);
-  assertEquals(results[0].ticket, { status: 'error', error: 'RequestFailed' });
-  assertEquals(results[120].ticket.status, 'ok');
-});
+Deno.test(
+  'a failed request marks its batch RequestFailed and the next batch still goes',
+  async () => {
+    const tokens = Array.from({ length: 150 }, (_, i) => token(i));
+    const { fn } = fakeFetch((body, call) =>
+      call === 1
+        ? new Response('busy', { status: 503 })
+        : Response.json({ data: (body as unknown[]).map(() => ({ status: 'ok', id: 'x' })) }),
+    );
+    const results = await sendPushes(fn, tokens, CONTENT, null);
+    assertEquals(results[0].ticket, { status: 'error', error: 'RequestFailed' });
+    assertEquals(results[120].ticket.status, 'ok');
+  },
+);
 
 Deno.test('a network failure is a RequestFailed, not a crash', async () => {
-  const results = await sendPushes(() => Promise.reject(new Error('down')), [token(1)], CONTENT, null);
+  const results = await sendPushes(
+    () => Promise.reject(new Error('down')),
+    [token(1)],
+    CONTENT,
+    null,
+  );
   assertEquals(results, [{ token: token(1), ticket: { status: 'error', error: 'RequestFailed' } }]);
 });
 
@@ -98,14 +112,18 @@ Deno.test('reads receipts by id, 1,000 per request, keeping each error reason', 
     const asked = (body as { ids: string[] }).ids;
     const data: Record<string, unknown> = {};
     for (const id of asked) {
-      data[id] = id === 'id-5'
-        ? { status: 'error', details: { error: 'DeviceNotRegistered' } }
-        : { status: 'ok' };
+      data[id] =
+        id === 'id-5'
+          ? { status: 'error', details: { error: 'DeviceNotRegistered' } }
+          : { status: 'ok' };
     }
     return Response.json({ data });
   });
   const receipts = await readReceipts(fn, ids, null);
-  assertEquals(calls.map((c) => (c.body as { ids: string[] }).ids.length), [1000, 1]);
+  assertEquals(
+    calls.map((c) => (c.body as { ids: string[] }).ids.length),
+    [1000, 1],
+  );
   assertEquals(calls[0].url, EXPO_RECEIPTS_URL);
   assertEquals(receipts.get('id-5'), { status: 'error', error: 'DeviceNotRegistered' });
   assertEquals(receipts.get('id-1000'), { status: 'ok' });
@@ -114,7 +132,7 @@ Deno.test('reads receipts by id, 1,000 per request, keeping each error reason', 
 
 Deno.test('receipts not ready yet are simply missing; a failed request is skipped', async () => {
   const { fn } = fakeFetch((_body, call) =>
-    call === 1 ? new Response('no', { status: 500 }) : Response.json({ data: {} })
+    call === 1 ? new Response('no', { status: 500 }) : Response.json({ data: {} }),
   );
   assertEquals((await readReceipts(fn, ['a'], null)).size, 0);
   assertEquals((await readReceipts(fn, ['a'], null)).size, 0);

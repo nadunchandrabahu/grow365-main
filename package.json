@@ -29,7 +29,8 @@
     ],
     "setupFilesAfterEnv": [
       "<rootDir>/jest.afterEnv.js"
-    ]
+    ],
+    "maxWorkers": "50%"
   },
   "dependencies": {
     "@expo-google-fonts/lexend": "^0.4.1",

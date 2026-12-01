@@ -29,7 +29,10 @@ Deno.test('every other member is told, on each of their phones; never the author
 });
 
 Deno.test('a member who muted the group is skipped', () => {
-  const input = { ...base, members: base.members.map((m) => (m.userId === 'ben' ? { ...m, muted: true } : m)) };
+  const input = {
+    ...base,
+    members: base.members.map((m) => (m.userId === 'ben' ? { ...m, muted: true } : m)),
+  };
   assertEquals(recipientUserIds(input), ['amy']);
 });
 
@@ -54,7 +57,11 @@ Deno.test('someone who blocked the author hears nothing from them (R6)', () => {
 Deno.test('tokens of people outside the group, or repeated, are not used twice', () => {
   const input = {
     ...base,
-    tokens: [...base.tokens, { userId: 'stranger', token: 'T-stranger' }, { userId: 'ben', token: 'T-ben' }],
+    tokens: [
+      ...base.tokens,
+      { userId: 'stranger', token: 'T-stranger' },
+      { userId: 'ben', token: 'T-ben' },
+    ],
   };
   assertEquals(recipientTokens(input).sort(), ['T-amy-phone', 'T-amy-tablet', 'T-ben']);
 });

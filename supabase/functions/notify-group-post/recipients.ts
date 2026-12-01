@@ -29,9 +29,8 @@ export function recipientUserIds(input: RecipientInput): string[] {
   for (const member of input.members) {
     if (member.userId === input.authorId || member.muted || blockers.has(member.userId)) continue;
     const saved = prefs.get(member.userId);
-    const wanted = input.kind === 'question'
-      ? (saved?.groupQuestions ?? true)
-      : (saved?.groupMessages ?? true);
+    const wanted =
+      input.kind === 'question' ? (saved?.groupQuestions ?? true) : (saved?.groupMessages ?? true);
     if (wanted) chosen.add(member.userId);
   }
   return [...chosen];
