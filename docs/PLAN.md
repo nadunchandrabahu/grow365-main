@@ -214,28 +214,28 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 ## Phase 5: Profile, themes and notifications
 
-- [ ] **5.1 Profile and avatar**
+- [x] **5.1 Profile and avatar**
   - Acceptance: avatar from the system photo picker, cropped square, resized to 512 px and compressed (≤ 1 MB), uploaded to `avatars/{user_id}/…`; edit display name; shows email, member since, timezone, current and longest streak.
   - Proof: pgTAP on Storage policies (users write only their own folder; size and type limits); RNTL tests; Maestro flow using a seeded image on the emulator.
   - Account deletion (R10, from 1.5): extend `delete-account` to remove every object under `avatars/{user_id}/` before deleting the auth user. Deno test with a mocked Storage client; extend the Maestro flow to delete an account that has an avatar.
-  - Status (2026-12-01): `AWAITING DEVICE CHECK` (Phase 5 combined checklist). Cloud dev has the avatars migration and the `delete-account` redeploy; the Pixel has a current dev build (rebuilt 2026-12-01 for 5.3). Single-account steps 1, 2, 4, 5, 6 and 7 (all but sign-out) were run on the Pixel by Claude on 2026-12-01. Local proof done: pgTAP 717 (storage 29, 8/8 SQL mutants), Deno 84, Jest 801, Maestro Profile and Delete account with a seeded photo, full suite 21/21, 7/7 app and function mutants. iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-12-01): Android `DONE` (the human ran the Phase 5 combined checklist on the Pixel and the emulator: "everything is checked and works"). Cloud dev has the avatars migration and the `delete-account` redeploy; the Pixel has a current dev build (rebuilt 2026-12-01 for 5.3). Single-account steps 1, 2, 4, 5, 6 and 7 (all but sign-out) were run on the Pixel by Claude on 2026-12-01. Local proof done: pgTAP 717 (storage 29, 8/8 SQL mutants), Deno 84, Jest 801, Maestro Profile and Delete account with a seeded photo, full suite 21/21, 7/7 app and function mutants. iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **5.2 Appearance**
+- [x] **5.2 Appearance**
   - Acceptance: theme picker (System, Light, Cream, Dark) applied instantly, remembered locally and in `profiles.theme`; the reader keeps the study's own styling.
   - Proof: contrast test from 0.5 passes for all themes; Maestro screenshots of Home, Journal and Groups in every theme.
-  - Status (2026-12-01): `AWAITING DEVICE CHECK` (the second phone and motion feel; Light, Cream, Dark, System and reopening in Cream were checked on the Pixel by Claude on 2026-12-01). Local proof done: contrast tests pass, Themes flow screenshots in Light, Cream, Dark and System (light and dark), Jest for persistence and sign-in sync. iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-12-01): Android `DONE` (the human's Phase 5 combined checklist, incl. the second phone and motion). Light, Cream, Dark, System and reopening in Cream were checked on the Pixel by Claude on 2026-12-01). Local proof done: contrast tests pass, Themes flow screenshots in Light, Cream, Dark and System (light and dark), Jest for persistence and sign-in sync. iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **5.3 Notification settings and the daily reminder**
+- [x] **5.3 Notification settings and the daily reminder**
   - Acceptance: `notification_prefs` table; settings screen with a daily reminder toggle and time picker, group messages and group questions toggles, and per-group mute in group info. The reminder is a local daily notification rescheduled whenever settings change. Notification permission is asked in context (when the user turns on the reminder or first finishes a study), never at first launch. Android notification channels are set up.
   - Proof: unit tests with a mocked `expo-notifications` (schedule, reschedule, cancel); pgTAP for prefs RLS.
   - Human: device check that the reminder fires at the chosen time on both phones.
-  - Status (2026-12-01): `AWAITING DEVICE CHECK` (Pixel needs a new dev build; checklist in PROGRESS, to run with the Phase 5 gate). Local proof done: Jest 862, pgTAP 752 (10/10 SQL mutants), 8/8 app mutants, the reminder fired and opened today's study on the emulator, tagged e2e 14/14. Migration on cloud dev. Android delivery is best-effort (exact alarms blocked); iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-12-01): Android `DONE` (the human's Phase 5 combined checklist: the reminder fired on the Pixel and opened today's study). Local proof done: Jest 862, pgTAP 752 (10/10 SQL mutants), 8/8 app mutants, the reminder fired and opened today's study on the emulator, tagged e2e 14/14. Migration on cloud dev. Android delivery is best-effort (exact alarms blocked); iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **5.4 Push for group messages and questions** `[plan-first]` `[human]`
+- [x] **5.4 Push for group messages and questions** `[plan-first]` `[human]`
   - Acceptance: `push_tokens` table; token registered after sign-in on physical devices; a database webhook on new `group_posts` calls `notify-group-post`, which picks recipients per R9 and sends through the Expo Push API in batches, then removes tokens reported as `DeviceNotRegistered`. Tapping a notification opens the group.
   - Proof: Deno tests for recipient selection (author excluded, prefs, mutes, blocks) and receipt handling.
   - Human: iOS needs the APNs key set up through EAS credentials and Android needs FCM credentials uploaded to EAS; then confirm a push arrives on both phones and opens the right group.
-  - Status (2026-12-01): `AWAITING HUMAN` (Firebase project, `google-services.json`, FCM key in EAS) then `AWAITING DEVICE CHECK`. Built and proven locally: pgTAP 793, Deno 119, Jest 875, 13/13 mutants, local end to end through the trigger and function. On cloud dev: migration, function, secret, Vault values. iOS: `BLOCKED: Apple Developer account`.
+  - Status (2026-12-01): Android `DONE` (Firebase and the FCM key in EAS set up by the human; a real push arrived on the Pixel and opened the group; the no-push cases passed in the combined checklist). Built and proven locally: pgTAP 793, Deno 119, Jest 875, 13/13 mutants, local end to end through the trigger and function. On cloud dev: migration, function, secret, Vault values. iOS: `BLOCKED: Apple Developer account`.
 
 ---
 

@@ -18,6 +18,33 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Phase 5 complete (Android) · DONE (iOS BLOCKED: Apple Developer account)
+Tasks 5.1 Profile and avatar, 5.2 Appearance, 5.3 Notification settings and the daily reminder, 5.4 Push for group posts: all ticked in PLAN.
+**Verifier:** PASS on re-check (after its FAIL and the fixes, both logged below).
+**Checks at the gate:**
+- `npm run verify`: typecheck and lint clean, Jest 876, pgTAP 793 (re-run 793 after `02b62a1`), Deno 119.
+- Full `npm run e2e`: 21/21 in 1h 18m 56s; tagged run (notifications, groups) 5/5 incl. the new `group-push-offer.yaml`.
+- `npm run doctor`: 20/20.
+**Device sign-off (human, 2026-12-01):** "everything is checked and works". Every step of the combined checklist (in the "Phase 5 gate: verifier PASS" entry) passed on Android: the Pixel on cloud dev, with the emulator signed in to the second account as the second phone.
+- Phase 4 left-overs 1–6: locked join, live posts and read count, delete with reply, report and block, owner tools, moderation email and Hide post.
+- 5.1/5.2, 7–9: change and remove photo, Cream after sign-out and on the second phone, deleting an account with a photo.
+- 5.3, 10–13: permission asked in context, the reminder fired and opened today's study, the one-time "Read every day?" offer, mute and the blocked-notifications notice.
+- 5.4, 14–16: "Hear about new posts?" on a fresh account, a real push that opened the group (step 15, logged below), and no push with New questions off, when muted, after blocking the author, or after sign-out.
+- 17: motion, incl. Remove animations on.
+**Still open (carried forward, not failures):**
+- iOS for every Phase 5 task, incl. the APNs key in EAS: `BLOCKED: Apple Developer account`.
+- Expired sessions don't remove the phone's push token; only Sign out does.
+- No test names "a removed member gets no pushes" (it follows from reading `group_members`).
+- The old Jest "worker failed to exit gracefully" warning.
+- `create_group_post` could lock the parent post `for share` (from the Phase 4 gate).
+**SPEC §12 questions for Phase 6:**
+- Q7 moderators and Q3 who-read-today were deferred by the human to before launch; 6.4 store readiness needs Q7 (review notes on moderation).
+- Q8 (studies edited after publishing) and Q9 (may the reader hide parts of Adobe's page) matter for 6.4's review notes.
+- Q10 (English only?) affects 6.3's copy and dates checks.
+- Q6 (what a subscription unlocks) stays Phase 7.
+- Also deferred by the human and due in Phase 6: 1.6 legal pages published (by 6.4), and the Google/Expo account migrations (6.5).
+Next: Phase 6 starts with 6.1 Sign in with Apple and Google (`[plan-first]`, `[human]`), when the human asks.
+
 ### 2026-12-01 · Task 5.4: Firebase set up, first real push delivered · checklist step 15 PASSED (Android)
 - **Human:**
   - Created a Firebase project with the three Android apps (`net.grow365.app.dev`, `.preview`, `net.grow365.app`) and put `google-services.json` in the project folder.
