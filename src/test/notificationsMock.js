@@ -31,6 +31,8 @@ const state = {
   channels: {},
   listeners: [],
   lastResponse: null,
+  pushToken: 'ExponentPushToken[test-phone-token-1]',
+  tokenListeners: [],
 };
 
 function permissionResponse() {
@@ -84,6 +86,16 @@ const mock = {
     };
   }),
   addNotificationReceivedListener: jest.fn(() => ({ remove: () => undefined })),
+  // Push tokens (task 5.4): the phone's Expo token, and a listener for a renewed one.
+  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: state.pushToken })),
+  addPushTokenListener: jest.fn((listener) => {
+    state.tokenListeners.push(listener);
+    return {
+      remove: () => {
+        state.tokenListeners = state.tokenListeners.filter((l) => l !== listener);
+      },
+    };
+  }),
   getLastNotificationResponse: jest.fn(() => state.lastResponse),
   getLastNotificationResponseAsync: jest.fn(async () => state.lastResponse),
   clearLastNotificationResponse: jest.fn(() => {
@@ -104,6 +116,13 @@ const mock = {
       state.channels = {};
       state.listeners = [];
       state.lastResponse = null;
+      state.pushToken = 'ExponentPushToken[test-phone-token-1]';
+      state.tokenListeners = [];
+    },
+    /** The push service issues this phone a new token (task 5.4). */
+    renewToken(token) {
+      state.pushToken = token;
+      for (const listener of [...state.tokenListeners]) listener({ type: 'expo', data: token });
     },
     /** The permission the phone has now, and whether it may still ask. */
     setPermission(permission, canAskAgain = permission === 'undetermined') {

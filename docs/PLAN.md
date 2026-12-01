@@ -235,6 +235,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: `push_tokens` table; token registered after sign-in on physical devices; a database webhook on new `group_posts` calls `notify-group-post`, which picks recipients per R9 and sends through the Expo Push API in batches, then removes tokens reported as `DeviceNotRegistered`. Tapping a notification opens the group.
   - Proof: Deno tests for recipient selection (author excluded, prefs, mutes, blocks) and receipt handling.
   - Human: iOS needs the APNs key set up through EAS credentials and Android needs FCM credentials uploaded to EAS; then confirm a push arrives on both phones and opens the right group.
+  - Status (2026-12-01): `AWAITING HUMAN` (Firebase project, `google-services.json`, FCM key in EAS) then `AWAITING DEVICE CHECK`. Built and proven locally: pgTAP 793, Deno 119, Jest 875, 13/13 mutants, local end to end through the trigger and function. On cloud dev: migration, function, secret, Vault values. iOS: `BLOCKED: Apple Developer account`.
 
 ---
 

@@ -18,6 +18,47 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Task 5.4 Push for group posts · AWAITING HUMAN (Firebase/FCM for Android pushes; iOS BLOCKED: Apple Developer account) and DEVICE CHECK
+Plan approved by the human (2026-12-01): build as proposed, add a first-group ask, show the text on the lock screen, keep the reminder best-effort. This finishes the entry below.
+Changed (app side, after the backend in `bb90927`):
+- `notifications/lib/pushToken.ts`:
+  - `registerThisPhone`: real phones only (`expo-device`), only when notifications are allowed (never asks), Expo token with the EAS project id → `register_push_token`. The token is kept on the phone.
+  - `unregisterThisPhone`: deletes the account's row for this phone's token.
+- `NotificationsRoot`: `PushRegistration` registers at start, when the app returns to the front, the moment notifications are allowed in the app (`onNotificationsAllowed` in `reminder.ts`), and on a renewed token.
+- `useSignOut` removes this phone's token before signing out.
+- `GroupPushOffer`, the one-time "Hear about new posts?" card in group home. It's marked due the first time someone is in a group, and shows only while the phone hasn't been asked; it closes itself if notifications are already allowed or refused.
+  - The offer store now serves both offers (`reminder`, `group-push`).
+- SPEC: R9 built notes (third ask, recipients, receipts, Q5); §5 `push_tokens` row (read and delete own; insert via RPC); §6 `register_push_token` and `notify-group-post`; §12 Q5 answered.
+Proof:
+- `npm run verify:fast`: typecheck and lint clean, Jest **875 passed** (57 suites). New: `Push.test.tsx` (8), group push offer (5).
+- `npm run test:db`: **793 passed**. `npm run test:functions`: **119 passed** (`notify-group-post`: 35).
+- **Mutants: 13/13 caught.**
+  - Function: muted still notified, blockers notified, toggles ignored, author notified, dead tokens kept.
+  - App: registers without permission, registers on emulators, sign-out keeps the token.
+  - SQL: register for anyone, delete anyone's token, hidden posts notify, direct inserts allowed, no token validation.
+- **Local end to end** (local stack restarted so the runtime loads the new function; Vault values set locally): a new post went through the trigger, pg_net and Kong to `notify-group-post` → **200 `{"sent":0,"failed":0,"skipped":"NO_RECIPIENTS"}`** (no phone registered). The receipts call → **200 `{"checked":0,"removed":0}`**. No real Expo call was made.
+- **Cloud dev:**
+  - The dry run listed only `20261130235752_group_push.sql`; it was then pushed.
+  - `functions deploy notify-group-post` done.
+  - `NOTIFY_GROUP_POST_SECRET`: random, set from a temporary env file (deleted, never printed).
+  - Vault `notify_group_post_url` and `notify_group_post_secret` set (read-only check: 2 names).
+  - The cron job `check-push-receipts` exists.
+  - A call without the secret gets the function's own `401 BAD_SECRET`.
+Not verified / needs the human:
+- **Android pushes need Firebase:**
+  1. a Firebase project for the Android package;
+  2. its `google-services.json` in the app config (then prebuild and a new build);
+  3. an FCM V1 service account key uploaded to EAS (`eas credentials`, needs the human's OK).
+  - Until then `getExpoPushTokenAsync` fails on Android and the app quietly skips registration. Nothing breaks, but no push arrives.
+- iPhone: APNs through EAS credentials. `BLOCKED: Apple Developer account`.
+- The emulator can't show real pushes without FCM. Recipient rules and Expo handling are proven in Deno, the wiring end to end locally.
+- If sign-out happens offline, the token stays on the old account until the next person on that phone registers (which moves it).
+Device check (human, after the Firebase steps and a new build; Pixel plus a second phone or account):
+1. Open a group for the first time on a fresh account: "Hear about new posts?" → Turn on notifications → Allow.   [ ] Android
+2. From the other account, post a message in that group: a push arrives with the group as title and "Name: text"; tap it and the group opens.   [ ] Android
+3. Post a question with New questions off on the receiving phone: no push. Mute the group: no push for messages either.   [ ] Android
+4. Block the author: no more pushes from them. Sign out: no pushes for that account on this phone.   [ ] Android
+
 ### 2026-12-01 · Task 5.4 Push for group posts · IN PROGRESS (backend done locally; app side next)
 Plan approved by the human (2026-12-01), with three decisions:
 - Also ask in context after joining or creating a first group (to be added to R9).

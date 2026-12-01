@@ -76,6 +76,16 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
   - After the first finished study, Home shows a one-time card, "Read every day?", with Turn on reminder and Not now; it isn't shown again.
   - Android delivery is best-effort: without the exact-alarm permission (not requested), Android may deliver it up to about an hour late; iOS delivers on time.
   - Android channels: Daily reminder, Group messages, Group questions.
+- Group pushes, built in 5.4 (plan approved 2026-12-01):
+  - A third in-context ask: the first time someone is in a group (just joined or started it), the group home shows a one-time card, "Hear about new posts?". It only appears while the phone hasn't been asked yet.
+  - After sign-in, a real phone saves its Expo push token to the account (`register_push_token`), but only once notifications are allowed; the app never asks just for this. Sign-out removes the token first.
+  - A new visible post makes the database call `notify-group-post`. The function sends to each phone of every member except:
+    - the author;
+    - members who muted the group;
+    - members whose toggle for that kind is off;
+    - members who blocked the author.
+  - Android channel: Group messages or Group questions. Tokens Expo reports as `DeviceNotRegistered` are removed (at send time, and from receipts every 30 minutes).
+  - Open question 5 answered (2026-12-01): the text shows on the lock screen. People can hide notification content in their phone's settings.
 - Group activity: push for new messages and new questions in the user's groups, each with its own toggle (default on), plus per-group mute. Never sent to the author, to users who blocked the author, or for hidden posts. Text: the group name as the title and "{author name}: {first 80 characters}" as the body (see open question 5).
 - Tapping opens the group (or today's study for the reminder).
 
@@ -142,7 +152,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `user_blocks` | own | own | – | own |
 | `blocked_terms` | – | – | – | – |
 | `notification_prefs` | own | own | own | – |
-| `push_tokens` | own | own | own | own |
+| `push_tokens` | own | via RPC (`register_push_token`) | – | own |
 | `entitlements` | own | – | – | – |
 
 ## 6. RPCs and Edge Functions
@@ -186,6 +196,17 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
   - `list_open_reports() → (id, reporter_id, target_type, target_id, target_text, reason, created_at)`: oldest first, with the post text, display name or group name.
   - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
   - `hide_post(p_post_id)`: `NOT_FOUND`. Its replies are hidden with it, and it settles every open report about the post and its replies (Phase 4 gate fix, 2026-11-30).
+- `register_push_token(p_token, p_platform) → void` (task 5.4):
+  - Saves this phone's Expo token for the caller. A token another account had moves to the caller (the phone changed hands).
+  - Keeps the 10 most recently seen tokens per account.
+  - Error `INVALID_INPUT` (not an `ExponentPushToken[…]`, or a platform other than `ios` or `android`).
+  - Removing a token is a plain delete of the caller's own row (RLS).
+- `notify-group-post` (task 5.4), POST, called by the database. Two triggers:
+  - Trigger `group_posts_notify_members` on new visible posts, through `pg_net`, only when Vault holds `notify_group_post_url` and `notify_group_post_secret`. Body `{ post_id }`.
+  - pg_cron `check-push-receipts` every 30 minutes. Body `{ check_receipts: true }`.
+  - Header `x-grow365-webhook-secret` (function secret `NOTIFY_GROUP_POST_SECRET`; `EXPO_ACCESS_TOKEN` only if the Expo account requires it).
+  - Answers: `200 {sent, failed, removed}`, `200 {sent: 0, failed: 0, skipped}` with `NOT_VISIBLE` or `NO_RECIPIENTS`, `200 {checked, removed}` for receipts.
+  - Errors: `401 BAD_SECRET`, `404 POST_NOT_FOUND`, `422 INVALID_INPUT`, `500 LOOKUP_FAILED` or `UPDATE_FAILED`, `502 SEND_FAILED`.
 - `notify-report` (task 4.4), POST, called by the database (trigger `reports_notify_moderators` on new open reports, through `pg_net`, only when Vault holds `notify_report_url` and `notify_report_secret`). Body `{ report_id }`; header `x-grow365-webhook-secret`.
   - Success `200 {sent, failed}`, or `200 {sent: 0, failed: 0, skipped}` with `NOT_OPEN` (already settled), `NO_MODERATORS` or `EMAIL_NOT_CONFIGURED` (no `BREVO_API_KEY` or `NOTIFY_REPORT_SENDER`).
   - Errors (`{error: {code, message}}`): `METHOD_NOT_ALLOWED` (405), `BAD_SECRET` (401), `INVALID_INPUT` (422), `REPORT_NOT_FOUND` (404), `LOOKUP_FAILED` (500), `SEND_FAILED` (502, no email went out).
@@ -360,7 +381,7 @@ Defaults are in place so building can continue; confirm before the listed phase.
 2. Should tomorrow's study unlock at the user's local midnight (default) or at a fixed ministry time? (Phase 2)
 3. Should group members see who has read today's study, or only a count? (Phase 4; **deferred to before launch** by the human, 2026-11-30. The build shows readers' avatars and a count.)
 4. Minimum age: **answered 2026-11-28: 13+**, not aimed at children (Terms of Use, store age ratings).
-5. Should group notifications show the message text on the lock screen? (Phase 5)
+5. Should group notifications show the message text on the lock screen? (Phase 5) **Answered 2026-12-01 by the human: yes** (title the group, body "{name}: {first 80 characters}"). People can hide notification content in their phone's settings.
 6. What will a subscription unlock and at what price? Default: past studies you've saved, journaled or asked about. (Phase 7)
 7. Who are the moderators? (Phase 4; **deferred to before launch** by the human, 2026-11-30. Until then the developer's account is the only cloud dev moderator; R6 and SETUP §5 say how to add one.) Support email **answered 2026-11-28: support@grow365.net** (`app_config.support_email`, `src/lib/links.ts`).
 8. Are studies ever edited after publishing? (Edits on Adobe's side appear live in the app.)

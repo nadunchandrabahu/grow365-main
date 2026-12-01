@@ -87,11 +87,26 @@ export async function askForNotificationPermission(): Promise<NotificationPermis
   await ensureNotificationChannels();
   const current = await notificationPermission();
   if (current !== 'undetermined') return current;
-  return toNotificationPermission(
+  const answer = toNotificationPermission(
     await Notifications.requestPermissionsAsync({
       ios: { allowAlert: true, allowBadge: false, allowSound: true },
     }),
   );
+  if (answer === 'granted') grantedListeners.forEach((listener) => listener());
+  return answer;
+}
+
+const grantedListeners = new Set<() => void>();
+
+/**
+ * Called whenever the person allows notifications from inside the app (task 5.4: the phone then
+ * registers for group pushes at once). Returns the unsubscribe function.
+ */
+export function onNotificationsAllowed(listener: () => void): () => void {
+  grantedListeners.add(listener);
+  return () => {
+    grantedListeners.delete(listener);
+  };
 }
 
 /** Removes the reminder; fine when none is scheduled. */

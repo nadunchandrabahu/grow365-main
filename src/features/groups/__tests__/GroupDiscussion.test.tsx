@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { Alert, type AlertButton } from 'react-native';
 
@@ -232,6 +234,66 @@ async function answerAlert(alert: jest.SpyInstance, text: string) {
   const buttons: AlertButton[] = alert.mock.calls.at(-1)?.[2] ?? [];
   await act(async () => buttons.find((b) => b.text === text)?.onPress?.());
 }
+
+describe('the one-time offer of group pushes (task 5.4, R9)', () => {
+  const offerKey = `grow365-group-push-offer-${ME}`;
+  const phone = (
+    Notifications as typeof Notifications & {
+      __mock: {
+        setPermission: (p: string, c?: boolean) => void;
+        answerPromptWith: (a: string) => void;
+      };
+    }
+  ).__mock;
+
+  beforeEach(async () => {
+    await AsyncStorage.removeItem(offerKey);
+  });
+
+  it('shows the first time the person is in a group, while the phone hasn’t been asked', async () => {
+    await openHome();
+    const offer = await screen.findByTestId('group-push-offer');
+    expect(offer).toHaveTextContent(/Hear about new posts\?/);
+    expect(await AsyncStorage.getItem(offerKey)).toBe('due');
+  });
+
+  it('asks for permission when accepted, then goes away for good', async () => {
+    phone.answerPromptWith('granted');
+    await openHome();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Turn on notifications' }));
+    await waitFor(() => expect(screen.queryByTestId('group-push-offer')).toBeNull());
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem(offerKey)).toBe('done');
+  });
+
+  it('goes away for good with Not now, without asking', async () => {
+    await openHome();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Not now' }));
+    await waitFor(() => expect(screen.queryByTestId('group-push-offer')).toBeNull());
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem(offerKey)).toBe('done');
+  });
+
+  it('isn’t shown once answered', async () => {
+    await AsyncStorage.setItem(offerKey, 'done');
+    await openHome();
+    await act(async () => undefined);
+    expect(screen.queryByTestId('group-push-offer')).toBeNull();
+  });
+
+  it('isn’t shown, and is closed, when notifications are already allowed or refused', async () => {
+    for (const [permission, canAskAgain] of [
+      ['granted', false],
+      ['denied', false],
+    ] as const) {
+      await AsyncStorage.removeItem(offerKey);
+      phone.setPermission(permission, canAskAgain);
+      await openHome();
+      await waitFor(async () => expect(await AsyncStorage.getItem(offerKey)).toBe('done'));
+      expect(screen.queryByTestId('group-push-offer')).toBeNull();
+    }
+  });
+});
 
 describe('the group home', () => {
   it('shows today’s study with how many members have read it, and opens it', async () => {

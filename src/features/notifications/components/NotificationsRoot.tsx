@@ -8,9 +8,11 @@ import { useAuth } from '@/features/auth/components/AuthProvider';
 import { fetchHomePages, homeKeys } from '@/features/home/api/homeStudies';
 import { useNotificationPrefs } from '@/features/notifications/api/prefs';
 import { notificationTarget } from '@/features/notifications/lib/notificationTarget';
+import { registerThisPhone } from '@/features/notifications/lib/pushToken';
 import {
   cancelDailyReminder,
   ensureNotificationChannels,
+  onNotificationsAllowed,
   syncDailyReminder,
 } from '@/features/notifications/lib/reminder';
 
@@ -45,9 +47,35 @@ export function NotificationsRoot({ signedIn }: { signedIn: boolean }) {
   return (
     <>
       <ReminderSync />
+      <PushRegistration />
       <NotificationTaps />
     </>
   );
+}
+
+/**
+ * Group pushes (task 5.4): registers this phone's push token with the account when the app opens,
+ * when it comes back to the front (notifications may have been allowed in the phone's settings),
+ * the moment the person allows notifications in the app, and if the push service issues a new
+ * token. It never asks for permission itself.
+ */
+function PushRegistration() {
+  const { client } = useAuth();
+  useEffect(() => {
+    const register = (token?: string) => void registerThisPhone(client, token);
+    register();
+    const allowed = onNotificationsAllowed(() => register());
+    const appState = AppState.addEventListener('change', (next) => {
+      if (next === 'active') register();
+    });
+    const renewed = Notifications.addPushTokenListener(() => register());
+    return () => {
+      allowed();
+      appState.remove();
+      renewed.remove();
+    };
+  }, [client]);
+  return null;
 }
 
 function ReminderSync() {

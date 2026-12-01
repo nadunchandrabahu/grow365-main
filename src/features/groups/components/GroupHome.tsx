@@ -31,6 +31,7 @@ import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { PostItem } from '@/features/groups/components/PostItem';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
+import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
 import { deviceTimeZone, now, withinMinutes } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -122,6 +123,8 @@ export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
   const header = (
     <View style={{ gap: spacing.xl, paddingBottom: spacing.md }}>
       <HomeHeader group={group} role={role} />
+      {/* Once, the first time this person is in a group (task 5.4, R9). */}
+      <GroupPushOffer />
       <TodayCard
         today={today}
         members={byId}

@@ -225,6 +225,34 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"push_receipts_pending": {
+                  Row: {
+                    "created_at": string,"expo_token": string,"ticket_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expo_token": string,"ticket_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expo_token"?: string,"ticket_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"push_tokens": {
+                  Row: {
+                    "created_at": string,"expo_token": string,"id": string,"last_seen_at": string,"platform": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expo_token": string,"id"?: string,"last_seen_at"?: string,"platform": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expo_token"?: string,"id"?: string,"last_seen_at"?: string,"platform"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"reports": {
                   Row: {
                     "created_at": string,"id": string,"reason": string,"reporter_id": string,"resolved_at": string | null,"resolved_by": string | null,"status": string,"target_id": string,"target_type": string
@@ -370,6 +398,9 @@ isOneToOne: false
 { Args: { "p_seconds": number,"p_study_id": string }; Returns: {
               "completed": boolean,"current_streak": number
             }[]
+                           },
+"register_push_token":
+{ Args: { "p_platform": string,"p_token": string }; Returns: undefined
                            },
 "remove_group_member":
 { Args: { "p_group_id": string,"p_user_id": string }; Returns: undefined
