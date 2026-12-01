@@ -32,7 +32,11 @@ Next: <next task or what is needed from the human>
   - Freezes on the emulator ("System UI isn't responding") came from memory starvation (commit 33.7 of 34.4 GB). Stopping our idle Gradle and Kotlin daemons and the local Metro freed about 6 GB.
   - Claude posted "Push test from the emulator" in Pixel Test → the function answered **200 `{"sent":1,"failed":0,"removed":0}`**. Expo's receipt for the ticket was **`{"status":"ok"}`**.
   - **The human confirmed the push arrived on the Pixel, and tapping it opened the group.**
-- **Noticed:** the 30-minute receipts job calls show no HTTP status in `net._http_response` (body null). The calls probably exceed pg_net's 5 s timeout while the function cold-starts. Receipts were readable directly from Expo. This needs a look before release: a longer timeout, or a warm-up. Logged as a follow-up.
+- **Noticed, then fixed:** the 30-minute receipts calls timed out in pg_net.
+  - `net._http_response`: "Timeout of 5000 ms reached", about 4.9 s in the request/response stage, while the function cold-started. A cold start could cut off a new-post push or a moderator email the same way.
+  - New migration `20261201042848_webhook_timeouts.sql` re-creates `private.notify_new_report()` and `private.call_notify_group_post(jsonb)` with `timeout_milliseconds := 30000`; the earlier migrations aren't edited. pg_net sends after commit, so posting never waits.
+  - pgTAP: the two queue-shape assertions now expect 30000; **793 passed**.
+  - Cloud dev: the dry run listed only this migration, which was then pushed.
 - The emulator stays signed in to the second account on cloud dev for the rest of the checklist.
 
 ### 2026-12-01 · Phase 5 gate: verifier PASS · AWAITING DEVICE CHECK (combined Phase 4 + Phase 5 checklist, with the human)

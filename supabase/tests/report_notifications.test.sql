@@ -58,8 +58,8 @@ select is(pg_temp.queued(), (select n from q) + 1, 'a new open report queues one
 select results_eq(
   $$ select method::text, url, timeout_milliseconds
        from net.http_request_queue order by id desc limit 1 $$,
-  $$ values ('POST'::text, 'http://notify.test/functions/v1/notify-report'::text, 5000) $$,
-  'the call is a POST to the address in Vault');
+  $$ values ('POST'::text, 'http://notify.test/functions/v1/notify-report'::text, 30000) $$,
+  'the call is a POST to the address in Vault, waiting up to 30 s (cold starts)');
 select is(
   (select convert_from(body, 'utf8')::jsonb from net.http_request_queue order by id desc limit 1),
   pg_catalog.jsonb_build_object('report_id', (select id from public.reports where reason = 'Rude')),
