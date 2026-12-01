@@ -26,6 +26,10 @@ select is(
       and (p.with_check is null or p.with_check like '%user_id = ( SELECT auth.uid()%')),
   3, 'every policy is limited to the caller''s own row in each of its clauses');
 
+-- This file owns the table: clear rows other runs left (the e2e Notifications flow saves one).
+-- Rolled back at the end.
+delete from public.notification_prefs;
+
 select tests.create_grow365_user('nia', 'Nia', 'UTC');
 select tests.create_grow365_user('omar', 'Omar', 'Australia/Sydney');
 
