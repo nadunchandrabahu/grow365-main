@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
@@ -13,11 +14,16 @@ const NOTICES: Record<AccountNotice, string> = {
   accountDeleted: 'Your account has been deleted.',
 };
 
+// The app icon (PLACEHOLDER artwork from scripts/make-icons.mjs, same file as app.config.ts's
+// icon; swap both when the designer's exports arrive). Shown as a rounded tile, as on a home screen.
+const APP_LOGO = require('../../../../assets/images/placeholder/icon.png') as number;
+const LOGO_SIZE = 96;
+
 // The one animated moment here: the notice fades in (instantly with Reduce Motion on).
 const NOTICE_ENTERING = FadeIn.duration(250).reduceMotion(ReduceMotion.System);
 
 /**
- * The signed-out entry point (SPEC §2): logo, tagline, then Continue with Apple / Google /
+ * The signed-out entry point (SPEC §2): app logo, name, tagline, then Continue with Apple / Google /
  * Facebook (task 6.1) and, below "or", Create account and Sign in with email. After an account
  * deletion (task 1.5) it shows a one-off notice above the buttons. It scrolls at large text sizes.
  */
@@ -40,6 +46,13 @@ export function WelcomeScreen() {
     >
       <ScrollView contentContainerStyle={[styles.content, { padding: spacing.xl }]}>
         <View style={[styles.header, { gap: spacing.sm, paddingVertical: spacing.xxl }]}>
+          <Image
+            testID="welcome-logo"
+            source={APP_LOGO}
+            accessible={false}
+            importantForAccessibility="no"
+            style={[styles.logo, { borderRadius: radii.xl, marginBottom: spacing.md }]}
+          />
           <Text accessibilityRole="header" style={[typography.display, { color: colors.heading }]}>
             Grow365
           </Text>
@@ -104,6 +117,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Decorative: the "Grow365" header below names the app for screen readers.
+  logo: {
+    width: LOGO_SIZE,
+    height: LOGO_SIZE,
   },
   centered: {
     textAlign: 'center',

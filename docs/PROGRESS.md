@@ -18,6 +18,11 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Welcome: app logo above the name (human's request) · DONE
+- `WelcomeScreen` shows the app icon (`assets/images/placeholder/icon.png`, the same placeholder as `app.config.ts`; swap both when the designer's exports arrive) as a 96 px rounded tile (`radii.xl`) above "Grow365". Decorative: hidden from screen readers, since the header names the app.
+- Jest: `authFlows` welcome test asserts the logo (fails without the change). `.maestro/sign-up.yaml` asserts `welcome-logo`.
+- `npm run e2e -- --include-tags sign-up,smoke` → 4/4 passed (`artifacts/logs/e2e-welcome-logo.log`). Screenshots checked: `artifacts/screens/auth-welcome-light.png`, `auth-welcome-dark.png` (blue tile reads on both).
+
 ### 2026-12-01 · Task 6.1 Sign in with Apple, Google and Facebook · DONE (Android) · Apple: BLOCKED: Apple Developer account
 Plan approved by the human (2026-12-01), with Facebook added at their request through the browser (no Facebook SDK), the two native packages, and removing `react-native-pager-view` in the same rebuild.
 Changed:

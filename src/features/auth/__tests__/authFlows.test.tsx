@@ -63,6 +63,8 @@ describe('welcome', () => {
     await open('/');
     expect(await screen.findByRole('header', { name: 'Grow365' })).toBeOnTheScreen();
     expect(screen.getByText('Following Jesus Every Day')).toBeOnTheScreen();
+    // The app logo sits above the name; decorative, so it's hidden from screen readers.
+    expect(screen.getByTestId('welcome-logo', { includeHiddenElements: true })).toBeOnTheScreen();
 
     await press('Create account');
     expect(await screen.findByRole('header', { name: 'Create your account' })).toBeOnTheScreen();

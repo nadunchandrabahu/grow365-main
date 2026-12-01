@@ -13,6 +13,8 @@ env:
 - setDarkMode: disabled
 - runFlow: subflows/start-app.yaml
 - runFlow: subflows/sign-out.yaml
+- assertVisible:
+    id: welcome-logo
 - takeScreenshot: screens/auth-welcome-light
 
 # Empty form: every field explains itself; nothing is sent.
