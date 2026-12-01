@@ -24,6 +24,7 @@ export type NotificationPrefs = {
   reminderTime: ClockTime;
   groupMessages: boolean;
   groupQuestions: boolean;
+  groupPrayer: boolean;
 };
 
 /** R9: the reminder is off (07:00) until the person turns it on; group activity is on. */
@@ -32,16 +33,18 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   reminderTime: { hour: 7, minute: 0 },
   groupMessages: true,
   groupQuestions: true,
+  groupPrayer: true,
 };
 
 const PREFS_COLUMNS =
-  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions';
+  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions, group_prayer';
 
 const prefsRow = z.object({
   daily_reminder_enabled: z.boolean(),
   daily_reminder_time: z.string(),
   group_messages: z.boolean(),
   group_questions: z.boolean(),
+  group_prayer: z.boolean(),
 });
 
 export function toNotificationPrefs(row: unknown): NotificationPrefs {
@@ -52,6 +55,7 @@ export function toNotificationPrefs(row: unknown): NotificationPrefs {
     reminderTime: parseClockTime(parsed.daily_reminder_time) ?? DEFAULT_PREFS.reminderTime,
     groupMessages: parsed.group_messages,
     groupQuestions: parsed.group_questions,
+    groupPrayer: parsed.group_prayer,
   };
 }
 
@@ -60,6 +64,7 @@ type PrefsColumns = Partial<{
   daily_reminder_time: string;
   group_messages: boolean;
   group_questions: boolean;
+  group_prayer: boolean;
 }>;
 
 /** Only the settings that changed go to the server, so two quick changes can't undo each other. */
@@ -70,6 +75,7 @@ export function toPrefsColumns(patch: Partial<NotificationPrefs>): PrefsColumns 
     columns.daily_reminder_time = clockTimeText(patch.reminderTime);
   if (patch.groupMessages !== undefined) columns.group_messages = patch.groupMessages;
   if (patch.groupQuestions !== undefined) columns.group_questions = patch.groupQuestions;
+  if (patch.groupPrayer !== undefined) columns.group_prayer = patch.groupPrayer;
   return columns;
 }
 

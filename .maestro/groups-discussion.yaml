@@ -1,9 +1,11 @@
 # Task 4.3: the group home and discussion with two seed people (SPEC §11): Alice opens "Thursday
 # Night Study" (today's study card, "N of M members read today", Bob's and Carol's posts) →
-# writes a message linked to today's study → edits it → replies to Carol's question → Bob posts
-# from the PC and it appears for Alice live → Alice reports Bob's post → blocks Bob (his posts
-# leave) → unblocks him from his profile (they come back) → deletes her message → Bob signs in and
-# sees Alice's reply, with the owner's tools in Group info.
+# writes a message linked to today's study → edits it → replies to Carol's question on the
+# Questions tab → shares a prayer request on the Prayer tab and taps "I prayed" → back on
+# Discussion, Bob posts from the PC and it appears for Alice live → Alice reports Bob's post →
+# blocks Bob (his posts leave) → unblocks him from his profile (they come back) → deletes her
+# message → Bob signs in, sees Alice's reply, prays for her request (2 prayed), and has the
+# owner's tools in Group info. Tabs: Discussion, Questions, Prayer (2026-12-02).
 # Needs `npm run e2e` (it passes the local key for the PC-side post), the local stack with the seed
 # (`npx supabase db reset`) and Metro with the local .env.
 appId: ${APP_ID}
@@ -35,9 +37,11 @@ env:
 - assertVisible:
     id: group-today-count
     text: '[0-9]+ of 3 members read today'
+- assertVisible:
+    id: group-tabs
 - assertVisible: 'Today’s study was a good one.*'
-- assertVisible: 'How do you keep reading on busy days.*'
-- assertVisible: 'I read it with my first coffee.*'
+# Carol's question is on the Questions tab, not Discussion.
+- assertNotVisible: 'How do you keep reading on busy days.*'
 - takeScreenshot: screens/group-home-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
@@ -91,7 +95,16 @@ env:
     timeout: 15000
 - assertVisible: Edited
 
-# Reply to Carol's question (one level deep).
+# Reply to Carol's question (one level deep), on the Questions tab.
+- tapOn:
+    id: group-tab-question
+- extendedWaitUntil:
+    visible: 'How do you keep reading on busy days.*'
+    timeout: 15000
+    label: The Questions tab lists Carol's question
+- assertVisible: 'I read it with my first coffee.*'
+- assertNotVisible: Grace and peace to you all from Alice
+- takeScreenshot: screens/group-questions-light
 - scrollUntilVisible:
     element: Reply to Carol
 - tapOn: Reply to Carol
@@ -111,7 +124,54 @@ env:
     timeout: 15000
     label: Alice's reply is under Carol's question
 
-# Bob posts from his phone (the PC): it appears without a refresh.
+# A prayer request on the Prayer tab (no study link), and "I prayed".
+- scrollUntilVisible:
+    element:
+      id: group-tab-prayer
+    direction: UP
+- tapOn:
+    id: group-tab-prayer
+- assertNotVisible: 'How do you keep reading on busy days.*'
+- tapOn:
+    id: group-write
+- extendedWaitUntil:
+    visible: Share a prayer request
+    timeout: 10000
+- assertNotVisible:
+    id: compose-link-toggle
+- tapOn:
+    id: compose-body
+- inputText: Please pray for my sister as she starts a new job
+- hideKeyboard
+- takeScreenshot: screens/group-prayer-compose-light
+- tapOn:
+    id: compose-submit
+- extendedWaitUntil:
+    visible: Please pray for my sister as she starts a new job
+    timeout: 15000
+    label: Alice's prayer request is at the top of the Prayer tab
+- tapOn:
+    id: feed-post-0-prayed
+- extendedWaitUntil:
+    visible: You prayed
+    timeout: 10000
+    label: I prayed is saved
+- assertVisible:
+    id: feed-post-0-prayed-count
+    text: '· 1'
+- takeScreenshot: screens/group-prayer-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-prayer-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Bob posts from his phone (the PC) on Discussion: it appears without a refresh.
+- tapOn:
+    id: group-tab-message
+- extendedWaitUntil:
+    visible: Grace and peace to you all from Alice
+    timeout: 15000
 - runScript:
     file: scripts/group-post.js
     env:
@@ -240,11 +300,32 @@ env:
     visible:
       id: group-today
     timeout: 15000
+- tapOn:
+    id: group-tab-question
 - scrollUntilVisible:
     element: A short reading at lunch helps me
     timeout: 15000
     label: Bob sees Alice's reply
 - takeScreenshot: screens/group-home-bob-light
+# Bob prays for Alice's request: 2 prayed.
+- scrollUntilVisible:
+    element:
+      id: group-tab-prayer
+    direction: UP
+- tapOn:
+    id: group-tab-prayer
+- extendedWaitUntil:
+    visible: Please pray for my sister as she starts a new job
+    timeout: 15000
+- tapOn:
+    id: feed-post-0-prayed
+- extendedWaitUntil:
+    visible: You prayed
+    timeout: 10000
+- assertVisible:
+    id: feed-post-0-prayed-count
+    text: '· 2'
+- takeScreenshot: screens/group-prayer-bob-light
 - tapOn:
     id: group-info
 - extendedWaitUntil:

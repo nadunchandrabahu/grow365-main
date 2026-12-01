@@ -22,6 +22,7 @@ const POST: GroupPost = {
   groupId: GROUP_ID,
   authorId: 'bob',
   kind: 'question',
+  tab: 'question',
   body: 'How do you pray through a psalm?',
   hidden: false,
   deleted: false,
@@ -70,7 +71,9 @@ function setup(
         { userId: 'dee', muted: false },
       ]),
     getPrefs: () =>
-      Promise.resolve([{ userId: 'dee', groupMessages: true, groupQuestions: false }]),
+      Promise.resolve([
+        { userId: 'dee', groupMessages: true, groupQuestions: false, groupPrayer: false },
+      ]),
     getBlockersOf: () => Promise.resolve([]),
     getTokens: (ids) =>
       Promise.resolve(
@@ -156,8 +159,32 @@ Deno.test(
     assertEquals(messages[0].title, 'Morning Psalms');
     assertEquals(messages[0].body, 'Bob: How do you pray through a psalm?');
     assertEquals(messages[0].channelId, 'group-questions');
-    assertEquals(messages[0].data, { kind: 'group-post', groupId: GROUP_ID, postId: POST_ID });
+    assertEquals(messages[0].data, {
+      kind: 'group-post',
+      groupId: GROUP_ID,
+      postId: POST_ID,
+      tab: 'question',
+    });
     assertEquals(world.saved, [{ ticketId: 'ticket-T-amy', token: 'T-amy' }]);
+  },
+);
+
+Deno.test(
+  'pushes a prayer request to members who want prayer requests, on its channel',
+  async () => {
+    const { handler, world } = setup({
+      getPost: () => Promise.resolve({ ...POST, kind: 'prayer', tab: 'prayer' }),
+    });
+    const res = await json(await handler(call({ post_id: POST_ID })));
+    assertEquals(res.body, { sent: 1, failed: 0, removed: 0 });
+    const messages = world.sentBodies[0] as Record<string, unknown>[];
+    // dee turned prayer requests off; cal muted the group; bob wrote it.
+    assertEquals(
+      messages.map((m) => m.to),
+      ['T-amy'],
+    );
+    assertEquals(messages[0].channelId, 'group-prayer');
+    assertEquals((messages[0].data as { tab: string }).tab, 'prayer');
   },
 );
 

@@ -27,11 +27,16 @@ type NotificationsMock = typeof Notifications & {
 const mock = (Notifications as NotificationsMock).__mock;
 
 describe('channels', () => {
-  it('creates the reminder, messages and questions channels on Android', async () => {
+  it('creates the reminder, messages, questions and prayer channels on Android', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await ensureNotificationChannels();
     expect(Object.keys(mock.channels()).sort()).toEqual(
-      [CHANNELS.reminder, CHANNELS.groupMessages, CHANNELS.groupQuestions].sort(),
+      [
+        CHANNELS.reminder,
+        CHANNELS.groupMessages,
+        CHANNELS.groupQuestions,
+        CHANNELS.groupPrayer,
+      ].sort(),
     );
     expect(mock.channels()[CHANNELS.reminder].name).toBe('Daily reminder');
   });
@@ -166,5 +171,18 @@ describe('what a tapped notification opens', () => {
     for (const bad of [null, {}, { kind: 'group-post', groupId: 'not-a-uuid' }, { kind: 'url' }]) {
       expect(notificationTarget(bad)).toBeNull();
     }
+  });
+
+  it('opens the group on the push’s tab; an unknown tab still opens the group', () => {
+    const group = '00000000-0000-4000-8000-000000000001';
+    expect(notificationTarget({ kind: 'group-post', groupId: group, tab: 'prayer' })).toEqual({
+      kind: 'group-post',
+      groupId: group,
+      tab: 'prayer',
+    });
+    expect(notificationTarget({ kind: 'group-post', groupId: group, tab: 'poll' })).toEqual({
+      kind: 'group-post',
+      groupId: group,
+    });
   });
 });

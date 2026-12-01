@@ -13,7 +13,7 @@ import { errorResponse, jsonResponse } from '../_shared/http.ts';
 import { sameSecret } from '../_shared/secret.ts';
 import { readReceipts, sendPushes } from './expo.ts';
 import { composePush } from './message.ts';
-import { type PostKind, recipientTokens } from './recipients.ts';
+import { type GroupPrefs, type PostKind, recipientTokens } from './recipients.ts';
 
 export const SECRET_HEADER = 'x-grow365-webhook-secret';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,6 +25,8 @@ export type GroupPost = {
   groupId: string;
   authorId: string;
   kind: PostKind;
+  /** The kind of the thread: its own for a top-level post, the parent's for a reply. */
+  tab: PostKind;
   body: string;
   hidden: boolean;
   deleted: boolean;
@@ -43,9 +45,7 @@ export type NotifyGroupPostDeps = {
   getGroupName: (groupId: string) => Promise<string>;
   getAuthorName: (userId: string) => Promise<string>;
   getMembers: (groupId: string) => Promise<{ userId: string; muted: boolean }[]>;
-  getPrefs: (
-    userIds: string[],
-  ) => Promise<{ userId: string; groupMessages: boolean; groupQuestions: boolean }[]>;
+  getPrefs: (userIds: string[]) => Promise<GroupPrefs[]>;
   /** Of these users, the ones who have blocked the author. */
   getBlockersOf: (authorId: string, userIds: string[]) => Promise<string[]>;
   getTokens: (userIds: string[]) => Promise<{ userId: string; token: string }[]>;
@@ -129,6 +129,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       groupName,
       authorName,
       kind: post.kind,
+      tab: post.tab,
       body: post.body,
     });
     const results = await sendPushes(deps.fetch, tokens, content, deps.accessToken);

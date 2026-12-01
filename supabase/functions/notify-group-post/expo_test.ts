@@ -9,7 +9,7 @@ import type { PushContent } from './message.ts';
 const CONTENT: PushContent = {
   title: 'Morning Psalms',
   body: 'Bob: Hello',
-  data: { kind: 'group-post', groupId: 'g', postId: 'p' },
+  data: { kind: 'group-post', groupId: 'g', postId: 'p', tab: 'message' },
   channelId: 'group-messages',
 };
 const token = (n: number) => `ExponentPushToken[t${String(n).padStart(8, '0')}]`;
@@ -49,7 +49,7 @@ Deno.test(
       to: token(0),
       title: 'Morning Psalms',
       body: 'Bob: Hello',
-      data: { kind: 'group-post', groupId: 'g', postId: 'p' },
+      data: { kind: 'group-post', groupId: 'g', postId: 'p', tab: 'message' },
       channelId: 'group-messages',
       sound: 'default',
       priority: 'high',

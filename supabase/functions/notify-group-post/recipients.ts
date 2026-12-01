@@ -8,14 +8,26 @@
 //   - they haven't blocked the author (R6: blocking stops notifications from that person).
 // Each of their phones (push_tokens) gets one copy.
 
-export type PostKind = 'message' | 'question';
+export type PostKind = 'message' | 'question' | 'prayer';
+
+/** Anything else from the database is treated as a message (the safest default switch). */
+export function asPostKind(value: unknown): PostKind {
+  return value === 'question' || value === 'prayer' ? value : 'message';
+}
+
+export type GroupPrefs = {
+  userId: string;
+  groupMessages: boolean;
+  groupQuestions: boolean;
+  groupPrayer: boolean;
+};
 
 export type RecipientInput = {
   authorId: string;
   kind: PostKind;
   members: { userId: string; muted: boolean }[];
-  /** Only the members who have saved settings; anyone missing has the defaults (both on). */
-  prefs: { userId: string; groupMessages: boolean; groupQuestions: boolean }[];
+  /** Only the members who have saved settings; anyone missing has the defaults (all on). */
+  prefs: GroupPrefs[];
   /** Members who have blocked the author. */
   blockedAuthor: string[];
   tokens: { userId: string; token: string }[];
@@ -30,7 +42,11 @@ export function recipientUserIds(input: RecipientInput): string[] {
     if (member.userId === input.authorId || member.muted || blockers.has(member.userId)) continue;
     const saved = prefs.get(member.userId);
     const wanted =
-      input.kind === 'question' ? (saved?.groupQuestions ?? true) : (saved?.groupMessages ?? true);
+      input.kind === 'question'
+        ? (saved?.groupQuestions ?? true)
+        : input.kind === 'prayer'
+          ? (saved?.groupPrayer ?? true)
+          : (saved?.groupMessages ?? true);
     if (wanted) chosen.add(member.userId);
   }
   return [...chosen];

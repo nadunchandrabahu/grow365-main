@@ -9,6 +9,7 @@ import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
 import { chunks } from './expo.ts';
 import { createNotifyGroupPostHandler, type GroupPost } from './handler.ts';
+import { asPostKind } from './recipients.ts';
 
 // A group has up to 200 members; user-id lists go in the query string, so they're read 50 at a
 // time to stay well under gateway URL limits (about 2 KB of ids per request).
@@ -42,16 +43,28 @@ Deno.serve(async (request) => {
     getPost: async (id) => {
       const { data, error: e } = await admin
         .from('group_posts')
-        .select('id, group_id, author_id, kind, body, hidden_at, deleted_at')
+        .select('id, group_id, author_id, kind, parent_id, body, hidden_at, deleted_at')
         .eq('id', id)
         .maybeSingle();
       if (e) fail('post');
       if (!data) return null;
+      // A reply opens its parent's tab.
+      let tab = asPostKind(data.kind);
+      if (data.parent_id) {
+        const parent = await admin
+          .from('group_posts')
+          .select('kind')
+          .eq('id', data.parent_id)
+          .maybeSingle();
+        if (parent.error) fail('parent');
+        tab = asPostKind(parent.data?.kind);
+      }
       const post: GroupPost = {
         id: data.id,
         groupId: data.group_id,
         authorId: data.author_id,
-        kind: data.kind === 'question' ? 'question' : 'message',
+        kind: asPostKind(data.kind),
+        tab,
         body: data.body,
         hidden: data.hidden_at !== null,
         deleted: data.deleted_at !== null,
@@ -88,13 +101,14 @@ Deno.serve(async (request) => {
       inChunks(userIds, async (part) => {
         const { data, error: e } = await admin
           .from('notification_prefs')
-          .select('user_id, group_messages, group_questions')
+          .select('user_id, group_messages, group_questions, group_prayer')
           .in('user_id', part);
         if (e) fail('prefs');
         return (data ?? []).map((p) => ({
           userId: p.user_id,
           groupMessages: p.group_messages,
           groupQuestions: p.group_questions,
+          groupPrayer: p.group_prayer,
         }));
       }),
     getBlockersOf: (authorId, userIds) =>

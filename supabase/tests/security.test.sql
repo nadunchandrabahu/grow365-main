@@ -105,9 +105,9 @@ select results_eq(
   $$ values ('accept_terms'::text), ('add_bookmark'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
             ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
-            ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'),
+            ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'), ('prayer_counts'),
             ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
-            ('set_group_password'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
+            ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
 -- Policy helpers (task 4.1): RLS on group_members and group_posts needs "is the caller a member"

@@ -13,6 +13,7 @@ describe('notification settings rows', () => {
       reminderTime: { hour: 7, minute: 0 },
       groupMessages: true,
       groupQuestions: true,
+      groupPrayer: true,
     });
   });
 
@@ -23,12 +24,14 @@ describe('notification settings rows', () => {
         daily_reminder_time: '21:15:00',
         group_messages: false,
         group_questions: true,
+        group_prayer: false,
       }),
     ).toEqual({
       reminderEnabled: true,
       reminderTime: { hour: 21, minute: 15 },
       groupMessages: false,
       groupQuestions: true,
+      groupPrayer: false,
     });
   });
 
@@ -44,6 +47,7 @@ describe('notification settings rows', () => {
       daily_reminder_enabled: false,
       group_questions: false,
     });
+    expect(toPrefsColumns({ groupPrayer: false })).toEqual({ group_prayer: false });
     expect(toPrefsColumns({})).toEqual({});
   });
 });

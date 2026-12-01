@@ -18,6 +18,36 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Task 6.1a Group tabs and prayer requests (human's request) · DONE (Android); iOS BLOCKED: Apple Developer account
+Asked for by the human ("prayer requests & info" as a third tab beside Discussion and Questions). Choices (2026-12-02): the tab holds prayer requests only ("Prayer"); its own push switch, on by default; "I prayed" with a count. Plan approved ("yes go"); added to PLAN as 6.1a.
+- **Database** (`20261201194839_group_prayer.sql`, new; nothing applied was edited):
+  - `group_posts.kind` also takes `prayer`; `create_group_post` refuses a prayer request with a study link or as a reply (`INVALID_INPUT`). Index (`group_id`, `kind`, `created_at desc`) on top-level posts for one tab.
+  - `prayer_marks` (post, member, time): RLS on, no policies, no client grants. `prayer_counts(p_post_ids)` (≤ 100; only visible top-level prayer requests in the caller's groups, not by someone they blocked) and `set_prayed(p_post_id, p_prayed)` (idempotent, returns the count) are allowlisted private bodies with `assert_caller`. Marks go with the post and the account (R10).
+  - `notification_prefs.group_prayer` (default true), with column grants.
+  - Changed from the plan: refusing a mark when the author has blocked the caller would tell the caller they're blocked, so the rule is "the caller can see the request" (member, not deleted or hidden, not by someone they blocked), the same as the read policy.
+- **Push** (`notify-group-post`): prayer requests follow `group_prayer` and the `group-prayer` channel; the push data carries `tab` (the thread's kind, the parent's for a reply).
+- **App**:
+  - Group home: `GroupTabs` (Discussion · Questions · Prayer; a segmented control whose highlight glides in 200 ms with a strong ease-out and jumps with Reduce Motion; content swaps at once); one feed query per tab (`groupsKeys.feedTab`, under `feed` so Realtime and pull to refresh still reach all); a write prompt and empty state per tab; the "Question" label is gone (the tab says it).
+  - "I prayed" chip on prayer requests (outlined "I prayed · n", filled "You prayed · n"; toggle role with checked state; optimistic, back with a message if the save fails).
+  - Composer: the kind comes from the tab (`?kind=`); no Message/Question choice; prayer requests have no study link ("Share a prayer request", "Your prayer request", "Share request").
+  - Notifications: "New prayer requests" switch; Android channel Group prayer requests; a push opens `/groups/<id>?tab=…`.
+- **Proof**:
+  - pgTAP: new `group_prayer.test.sql` (48) and the allowlist in `security.test.sql`; `npm run test:db` → 885 passed (837 before).
+  - Deno: prayer recipients, channel, tab, unknown kinds → `npm run test:functions` 147 passed (142 before).
+  - Jest: tabs, Questions and Prayer feeds by kind, `prayer_counts`, marking and unmarking, failure going back, the prayer composer, empty tab, opening on `?tab=prayer`, the push tab, the switch, pure helpers. `npm run verify` (`artifacts/logs/verify-prayer.log`) → typecheck and lint clean, Jest 992 (978 before), pgTAP 885, Deno 147.
+  - Maestro: `groups-discussion.yaml` (Discussion, Questions with Carol's question and Alice's reply, Prayer: Alice shares a request and taps "I prayed" (· 1), Bob later prays too (· 2)), `moderation.yaml` (Carol's question reported and checked on the Questions tab), `notifications.yaml` (the new switch, default on, off, kept after a restart). `npm run e2e -- --include-tags discussion,moderation,notifications,smoke` → **7/7 passed** (16m 17s, `artifacts/logs/e2e-prayer.log`). Screenshots checked: `artifacts/screens/group-home-light.png`, `group-questions-light.png`, `group-prayer-compose-light.png`, `group-prayer-light.png`, `group-prayer-dark.png`, `group-prayer-bob-light.png`, `notifications-defaults-light.png`.
+- **Cloud dev** (standing OK): `db push --linked --dry-run` listed only `20261201194839_group_prayer.sql`, then pushed; `migration list` matches (22 of 22). `functions deploy notify-group-post` deployed.
+- SPEC: §2 group home and composer, R6 (prayer requests, "I prayed"), R9 (channel, tab in pushes), §4 (`group_posts.kind`, `prayer_marks`, `notification_prefs.group_prayer`), §5, §6 (`create_group_post`, `prayer_counts`, `set_prayed`), §10.4 rows.
+Device checklist (Pixel on cloud dev; reload the app from the cloud Metro first; a second account on another phone for 4–5):
+1. Open a group: Discussion, Questions, Prayer tabs under today's study; Discussion is selected; the highlight glides when you switch, and each tab shows only its own posts (old questions are on Questions).
+2. On Prayer, tap "Share a prayer request…": no study link; post it; it's at the top of Prayer, not on Discussion.
+3. Tap "I prayed": it fills in ("You prayed · 1"); tap again to take it back.
+4. On the second phone: the request arrives as a push on the Group prayer requests channel; tapping it opens the group on the Prayer tab; "I prayed" there makes it 2 on both phones (after a pull to refresh on the first).
+5. Profile → Notifications: "New prayer requests" is on; turn it off on the second phone, post another request from the Pixel: no push arrives there.
+6. Feel: tab switching is quick and smooth; with Reduce Motion (Remove animations) on, the highlight jumps.
+Device result (2026-12-02): the human ran the checklist on the Pixel → "it works well".
+iPhone: `BLOCKED: Apple Developer account`.
+
 ### 2026-12-02 · Welcome: app logo above the name (human's request) · DONE
 - `WelcomeScreen` shows the app icon (`assets/images/placeholder/icon.png`, the same placeholder as `app.config.ts`; swap both when the designer's exports arrive) as a 96 px rounded tile (`radii.xl`) above "Grow365". Decorative: hidden from screen readers, since the header names the app.
 - Jest: `authFlows` welcome test asserts the logo (fails without the change). `.maestro/sign-up.yaml` asserts `welcome-logo`.

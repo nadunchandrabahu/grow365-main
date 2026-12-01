@@ -313,6 +313,7 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     daily_reminder_time: '07:00:00',
     group_messages: true,
     group_questions: true,
+    group_prayer: true,
   };
   const upsertResults: Record<string, (call: UpsertCall) => { data: unknown; error: unknown }> = {
     notification_prefs: (call) => {

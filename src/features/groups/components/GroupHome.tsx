@@ -14,9 +14,11 @@ import {
   useGroupFeedLive,
   useGroupMembers,
   useGroupToday,
+  useSetPrayed,
   type GroupMember,
   type GroupPost,
   type GroupToday,
+  type PostKind,
   type Thread,
 } from '@/features/groups/api/discussion';
 import {
@@ -28,12 +30,13 @@ import {
 } from '@/features/groups/api/groups';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
+import { GroupTabs } from '@/features/groups/components/GroupTabs';
 import { PostItem } from '@/features/groups/components/PostItem';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
 import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
 import { deviceTimeZone, now, withinMinutes } from '@/lib/dates';
-import { isOfflineError } from '@/lib/errors';
+import { isOfflineError, prayedErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /** Avatars shown beside "N of M read today" before the rest are summed up. */
@@ -41,18 +44,30 @@ const AVATARS_SHOWN = 5;
 
 /**
  * A member's group home (task 4.3): today's study with how many members have read it (R5), then
- * the discussion (R6), newest first and live. Writing, replying and editing open the composer;
+ * the conversation (R6), newest first and live, in three tabs (2026-12-02): Discussion, Questions
+ * and Prayer, each with its own write prompt. Prayer requests have "I prayed" with a count.
+ * Writing, replying and editing open the composer;
  * every post's More button offers Report and Block (and Delete for its author or the owner); an
  * author's avatar opens their profile sheet, with Report and Block too. Group info (members,
  * leave, owner tools) is in the header.
  */
-export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
+export function GroupHome({
+  group,
+  role,
+  initialTab = 'message',
+}: {
+  group: Group;
+  role: GroupRole;
+  initialTab?: PostKind;
+}) {
   const { colors, spacing } = useTheme();
   const router = useRouter();
   const me = useUserId();
   const members = useGroupMembers(group.id);
   const today = useGroupToday(group.id);
-  const feed = useGroupFeed(group.id);
+  const [tab, setTab] = useState<PostKind>(initialTab);
+  const feed = useGroupFeed(group.id, tab);
+  const setPrayed = useSetPrayed(group.id);
   useGroupFeedLive(group.id, true);
   const titles = useStudyTitles();
   const [refreshing, setRefreshing] = useState(false);
@@ -88,7 +103,7 @@ export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
     setRefreshing(false);
   };
 
-  const compose = (params: { parentId?: string; postId?: string } = {}) =>
+  const compose = (params: { parentId?: string; postId?: string; kind?: PostKind } = {}) =>
     router.push({ pathname: '/groups/compose/[id]', params: { id: group.id, ...params } });
   const openPerson = (personId: string) =>
     router.push({ pathname: '/groups/member/[id]', params: { id: personId, groupId: group.id } });
@@ -97,10 +112,16 @@ export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
   const openStudy = (studyId: string) =>
     router.push({ pathname: '/study/[id]', params: { id: studyId } });
 
-  const renderPost = (post: GroupPost, testID: string, reply: boolean) => (
+  const renderPost = (post: GroupPost | Thread, testID: string, reply: boolean) => (
     <PostItem
       key={post.id}
       post={post}
+      prayed={!reply && post.kind === 'prayer' && 'prayed' in post ? post.prayed : null}
+      onPray={
+        !reply && post.kind === 'prayer'
+          ? (prayed: boolean) => setPrayed.mutate({ postId: post.id, prayed })
+          : undefined
+      }
       testID={testID}
       author={byId.get(post.authorId)}
       current={current}
@@ -131,7 +152,15 @@ export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
         coverUrl={today.data?.study ? (titles.cover(today.data.study.id) ?? null) : null}
         onOpen={(id) => openStudy(id)}
       />
-      <WritePrompt onPress={() => compose()} />
+      <GroupTabs
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          setPrayed.reset();
+        }}
+      />
+      <WritePrompt kind={tab} onPress={() => compose({ kind: tab })} />
+      {setPrayed.isError ? <Notice text={prayedErrorMessage(setPrayed.error)} /> : null}
       {refreshFailed ? (
         <Notice
           text={
@@ -193,6 +222,7 @@ export function GroupHome({ group, role }: { group: Group; role: GroupRole }) {
         )}
         ListEmptyComponent={
           <FeedEmpty
+            kind={tab}
             pending={feed.isPending}
             error={feed.isError && feed.data === undefined ? feed.error : null}
             onRetry={() => void feed.refetch()}
@@ -394,14 +424,35 @@ function TodayCard({
   );
 }
 
-/** The way into the composer, shaped like the field it opens. */
-function WritePrompt({ onPress }: { onPress: () => void }) {
+const WRITE_PROMPTS: Record<PostKind, { text: string; a11y: string }> = {
+  message: { text: 'Share a thought…', a11y: 'Write to the group: a message' },
+  question: { text: 'Ask the group a question…', a11y: 'Write to the group: a question' },
+  prayer: { text: 'Share a prayer request…', a11y: 'Write to the group: a prayer request' },
+};
+
+const EMPTY_TABS: Record<PostKind, { title: string; text: string }> = {
+  message: {
+    title: 'No posts yet',
+    text: 'Share what stood out to you in today’s study.',
+  },
+  question: {
+    title: 'No questions yet',
+    text: 'Wondering about something in a study? Ask the group.',
+  },
+  prayer: {
+    title: 'No prayer requests yet',
+    text: 'Share something the group can pray about.',
+  },
+};
+
+/** The way into the composer, shaped like the field it opens, worded for the tab. */
+function WritePrompt({ kind, onPress }: { kind: PostKind; onPress: () => void }) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   return (
     <Pressable
       testID="group-write"
       accessibilityRole="button"
-      accessibilityLabel="Write to the group: a message or a question"
+      accessibilityLabel={WRITE_PROMPTS[kind].a11y}
       onPress={onPress}
       style={({ pressed }) => [
         styles.prompt,
@@ -415,18 +466,18 @@ function WritePrompt({ onPress }: { onPress: () => void }) {
         },
       ]}
     >
-      <Text style={[typography.body, { color: colors.textMuted }]}>
-        Share a thought or ask a question…
-      </Text>
+      <Text style={[typography.body, { color: colors.textMuted }]}>{WRITE_PROMPTS[kind].text}</Text>
     </Pressable>
   );
 }
 
 function FeedEmpty({
+  kind,
   pending,
   error,
   onRetry,
 }: {
+  kind: PostKind;
   pending: boolean;
   error: unknown;
   onRetry: () => void;
@@ -462,10 +513,8 @@ function FeedEmpty({
   }
   return (
     <View testID="group-feed-empty" style={{ paddingVertical: spacing.xl, gap: spacing.xs }}>
-      <Text style={[typography.label, { color: colors.heading }]}>No posts yet</Text>
-      <Text style={[typography.body, { color: colors.textMuted }]}>
-        Share what stood out to you in today’s study, or ask the group a question.
-      </Text>
+      <Text style={[typography.label, { color: colors.heading }]}>{EMPTY_TABS[kind].title}</Text>
+      <Text style={[typography.body, { color: colors.textMuted }]}>{EMPTY_TABS[kind].text}</Text>
     </View>
   );
 }

@@ -124,7 +124,10 @@ function NotificationTaps() {
       const target = notificationTarget(response.notification.request.content.data);
       if (target === null) return;
       if (target.kind === 'group-post') {
-        router.push({ pathname: '/groups/[id]', params: { id: target.groupId } });
+        router.push({
+          pathname: '/groups/[id]',
+          params: target.tab ? { id: target.groupId, tab: target.tab } : { id: target.groupId },
+        });
         return;
       }
       try {

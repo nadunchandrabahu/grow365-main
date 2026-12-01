@@ -26,6 +26,9 @@ env:
     timeout: 15000
 # Carol's question: no other flow reports it, so this report is always new whatever ran first
 # (Groups discussion reports Bob's newer post, which then sits on top; seen in the Phase 4 gate).
+# It's on the Questions tab (2026-12-02).
+- tapOn:
+    id: group-tab-question
 - scrollUntilVisible:
     element: 'More for Carol’s post.*'
 - tapOn: 'More for Carol’s post.*'
@@ -116,9 +119,11 @@ env:
 - extendedWaitUntil:
     visible: 'Today’s study was a good one.*'
     timeout: 15000
-# Carol's question sat below Bob's posts: scroll to the end of the feed before checking. Bob's
-# reply under it is gone too. The app would drop it anyway (a reply whose parent isn't loaded is
-# never shown), so this doesn't prove the server-side fix; post_replies.test.sql does.
+# Carol's question is on the Questions tab: scroll to the end of it before checking. Bob's reply
+# under it is gone too. The app would drop it anyway (a reply whose parent isn't loaded is never
+# shown), so this doesn't prove the server-side fix; post_replies.test.sql does.
+- tapOn:
+    id: group-tab-question
 - repeat:
     times: 4
     commands:
@@ -127,8 +132,14 @@ env:
 - assertNotVisible: 'How do you keep reading on busy days.*'
 - assertNotVisible: 'I read it with my first coffee.*'
 - takeScreenshot: screens/moderation-hidden-for-member-light
-# Control: the feed is really there (Bob's post is still listed). The screenshot above shows the
-# feed's end.
+# Control: the feed is really there (Bob's post is still listed on Discussion). The screenshot
+# above shows the Questions tab's end.
+- scrollUntilVisible:
+    element:
+      id: group-tab-message
+    direction: UP
+- tapOn:
+    id: group-tab-message
 - scrollUntilVisible:
     element: 'Today’s study was a good one.*'
     direction: UP

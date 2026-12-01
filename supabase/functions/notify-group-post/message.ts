@@ -1,7 +1,8 @@
 // What a group push says (SPEC R9; open question 5 answered 2026-12-01: show the text). Title: the
-// group's name. Body: "{author name}: {first 80 characters}". Tapping it opens the group (the app
-// reads data.kind and data.groupId). Android puts it on the channel for its kind, so people can
-// silence messages or questions in the phone's settings too.
+// group's name. Body: "{author name}: {first 80 characters}". Tapping it opens the group on the
+// post's tab (the app reads data.kind, data.groupId and data.tab: the kind of the thread, so a reply
+// opens its parent's tab). Android puts it on the channel for its kind, so people can silence
+// messages, questions or prayer requests in the phone's settings too.
 
 import type { PostKind } from './recipients.ts';
 
@@ -9,12 +10,13 @@ export const BODY_CHARACTERS = 80;
 export const CHANNELS: Record<PostKind, string> = {
   message: 'group-messages',
   question: 'group-questions',
+  prayer: 'group-prayer',
 };
 
 export type PushContent = {
   title: string;
   body: string;
-  data: { kind: 'group-post'; groupId: string; postId: string };
+  data: { kind: 'group-post'; groupId: string; postId: string; tab: PostKind };
   channelId: string;
 };
 
@@ -32,13 +34,15 @@ export function composePush(post: {
   groupName: string;
   authorName: string;
   kind: PostKind;
+  /** The kind of the thread (the parent's, for a reply): the tab the tap opens. */
+  tab: PostKind;
   body: string;
 }): PushContent {
   const author = post.authorName.trim() || 'Someone';
   return {
     title: post.groupName.trim() || 'Grow365',
     body: `${author}: ${snippet(post.body)}`,
-    data: { kind: 'group-post', groupId: post.groupId, postId: post.id },
+    data: { kind: 'group-post', groupId: post.groupId, postId: post.id, tab: post.tab },
     channelId: CHANNELS[post.kind],
   };
 }

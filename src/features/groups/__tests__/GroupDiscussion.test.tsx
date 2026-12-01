@@ -5,12 +5,13 @@ import { Alert, type AlertButton } from 'react-native';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
+import { GROUPS_OFFLINE } from '@/lib/errors';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
 
-// Task 4.3: a member's group home (today's study, "N of M read today", the live discussion), the
-// composer, a post's and a member's sheets with Report and Block, Group info with Leave and the
+// Task 4.3: a member's group home (today's study, "N of M read today", the live discussion, in
+// three tabs since 2026-12-02: Discussion, Questions, Prayer with "I prayed"), the composer, a post's and a member's sheets with Report and Block, Group info with Leave and the
 // owner's tools. Env and the Supabase client are the boundaries; the screens, query hooks and
 // the server's answers (SPEC §6) run as written.
 jest.mock('@/lib/env', () => ({
@@ -54,7 +55,7 @@ type PostRow = {
   id: string;
   group_id: string;
   author_id: string;
-  kind: 'message' | 'question';
+  kind: 'message' | 'question' | 'prayer';
   study_id: string | null;
   parent_id: string | null;
   body: string;
@@ -81,6 +82,8 @@ let blocked: string[];
 let inGroup: boolean;
 /** The person's own group_members.muted for GROUP (task 5.3). */
 let muted: boolean;
+/** "I prayed" per prayer request: everyone who prayed (ME included when the person did). */
+let prayers: Record<string, string[]>;
 
 function feedAnswer(call: SelectCall) {
   const eq = (column: string) =>
@@ -91,7 +94,7 @@ function feedAnswer(call: SelectCall) {
     return { data: posts.filter((p) => p.parent_id && inIds.includes(p.parent_id)), error: null };
   }
   const top = posts
-    .filter((p) => p.group_id === eq('group_id') && p.parent_id === null)
+    .filter((p) => p.group_id === eq('group_id') && p.kind === eq('kind') && p.parent_id === null)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return { data: top, error: null };
 }
@@ -106,6 +109,7 @@ beforeEach(() => {
   blocked = [];
   inGroup = true;
   muted = false;
+  prayers = { [ID(36)]: [BOB, CAROL] };
   members = [
     { user_id: BOB, display_name: 'Bob', role: 'owner' },
     { user_id: CAROL, display_name: 'Carol', role: 'member' },
@@ -122,7 +126,6 @@ beforeEach(() => {
     row({
       id: ID(32),
       author_id: CAROL,
-      kind: 'question',
       body: 'How do you pray through a psalm?',
       created_at: '2026-11-30T09:00:00+00:00',
     }),
@@ -138,6 +141,28 @@ beforeEach(() => {
       author_id: GONE,
       body: 'Glad to be here.',
       created_at: '2026-11-29T08:00:00+00:00',
+    }),
+    // The Questions and Prayer tabs (2026-12-02).
+    row({
+      id: ID(35),
+      author_id: BOB,
+      kind: 'question',
+      body: 'Who wrote Psalm 90?',
+      created_at: '2026-11-30T10:00:00+00:00',
+    }),
+    row({
+      id: ID(36),
+      author_id: CAROL,
+      kind: 'prayer',
+      body: 'Please pray for my mum’s surgery on Friday.',
+      created_at: '2026-11-30T11:00:00+00:00',
+    }),
+    row({
+      id: ID(37),
+      author_id: BOB,
+      kind: 'prayer',
+      body: 'Wisdom for a job decision.',
+      created_at: '2026-11-30T08:00:00+00:00',
     }),
   ];
   fake.selectResults.group_members = (call) => {
@@ -165,8 +190,28 @@ beforeEach(() => {
     data: blocked.map((id) => ({ blocked_id: id })),
     error: null,
   });
-  fake.rpc.mockImplementation(async (name: string) => {
+  fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
     const result = fake.rpcResults[name];
+    // "I prayed" (2026-12-02), as the server answers unless a test sets a result.
+    if (name === 'prayer_counts' && !result) {
+      const ids = (args?.p_post_ids as string[] | undefined) ?? [];
+      return {
+        data: ids
+          .filter((id) => posts.some((p) => p.id === id && p.kind === 'prayer'))
+          .map((id) => ({
+            post_id: id,
+            prayed_count: (prayers[id] ?? []).length,
+            prayed_by_me: (prayers[id] ?? []).includes(ME),
+          })),
+        error: null,
+      };
+    }
+    if (name === 'set_prayed' && !result) {
+      const id = String(args?.p_post_id);
+      const others = (prayers[id] ?? []).filter((person) => person !== ME);
+      prayers[id] = args?.p_prayed === true ? [...others, ME] : others;
+      return { data: prayers[id].length, error: null };
+    }
     if ((name === 'leave_group' || name === 'delete_group') && result && !result.error) {
       inGroup = false;
     }
@@ -326,7 +371,7 @@ describe('the group home', () => {
     expect(screen.getByTestId('group-today-count')).toHaveTextContent('0 of 3 members read today');
   });
 
-  it('lists posts newest first, with replies under their post and questions marked', async () => {
+  it('lists the Discussion tab’s posts newest first, with replies under their post', async () => {
     await openHome();
     const first = within(screen.getByTestId('feed-post-0'));
     expect(first.getByText('Bob')).toBeOnTheScreen();
@@ -339,8 +384,10 @@ describe('the group home', () => {
       }),
     ).toBeOnTheScreen();
     const second = within(screen.getByTestId('feed-post-1'));
-    expect(second.getByText('Question')).toBeOnTheScreen();
     expect(second.getByText('How do you pray through a psalm?')).toBeOnTheScreen();
+    // Questions and prayer requests are in their own tabs.
+    expect(screen.queryByText('Who wrote Psalm 90?')).toBeNull();
+    expect(screen.queryByText('Wisdom for a job decision.')).toBeNull();
     expect(
       within(screen.getByTestId('feed-post-1-reply-0')).getByText('One line at a time.'),
     ).toBeOnTheScreen();
@@ -350,6 +397,7 @@ describe('the group home', () => {
     const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
     expect(reads[0]?.filters).toContainEqual(['is', 'parent_id', null]);
     expect(reads[0]?.filters).toContainEqual(['eq', 'group_id', GROUP.id]);
+    expect(reads[0]?.filters).toContainEqual(['eq', 'kind', 'message']);
     expect(reads[1]?.filters).toContainEqual(['in', 'parent_id', [ID(31), ID(32), ID(34)]]);
   });
 
@@ -413,6 +461,133 @@ describe('the group home', () => {
   });
 });
 
+describe('the three tabs (2026-12-02)', () => {
+  it('opens on Discussion, with Questions and Prayer beside it', async () => {
+    await openHome();
+    expect(screen.getByRole('tab', { name: 'Discussion' })).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Questions' })).not.toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Prayer' })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: 'Write to the group: a message' })).toHaveTextContent(
+      'Share a thought…',
+    );
+  });
+
+  it('shows only questions on Questions, read by kind', async () => {
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Questions' }));
+    expect(await screen.findByText('Who wrote Psalm 90?')).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'Questions' })).toBeSelected();
+    expect(screen.queryByText('Verse 4 stayed with me all morning.')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Write to the group: a question' }),
+    ).toHaveTextContent('Ask the group a question…');
+    const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
+    expect(reads.some((c) => c.filters.some((f) => f[1] === 'kind' && f[2] === 'question'))).toBe(
+      true,
+    );
+    // Other kinds have no "I prayed".
+    expect(screen.queryByRole('togglebutton')).toBeNull();
+    expect(rpcCalls('prayer_counts')).toEqual([]);
+  });
+
+  it('shows prayer requests on Prayer, each with how many prayed', async () => {
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Prayer' }));
+    const first = within(await screen.findByTestId('feed-post-0'));
+    expect(first.getByText('Please pray for my mum’s surgery on Friday.')).toBeOnTheScreen();
+    expect(first.getByRole('togglebutton', { name: 'I prayed for this. 2 prayed' })).toHaveProp(
+      'accessibilityState',
+      { checked: false },
+    );
+    const second = within(screen.getByTestId('feed-post-1'));
+    expect(second.getByRole('togglebutton', { name: 'I prayed for this' })).toBeOnTheScreen();
+    expect(rpcCalls('prayer_counts')).toEqual([{ p_post_ids: [ID(36), ID(37)] }]);
+    expect(
+      screen.getByRole('button', { name: 'Write to the group: a prayer request' }),
+    ).toHaveTextContent('Share a prayer request…');
+  });
+
+  it('opens on the tab in the link (a prayer-request push)', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}?tab=prayer` });
+    expect(await screen.findByText('Wisdom for a job decision.')).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'Prayer' })).toBeSelected();
+  });
+
+  it('marks and unmarks "I prayed", showing it at once', async () => {
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Prayer' }));
+    await fireEvent.press(
+      await screen.findByRole('togglebutton', { name: 'I prayed for this. 2 prayed' }),
+    );
+    const mine = await screen.findByRole('togglebutton', {
+      name: 'You prayed for this. 3 prayed',
+    });
+    expect(mine).toHaveProp('accessibilityState', { checked: true });
+    expect(within(mine).getByText('You prayed')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(rpcCalls('set_prayed')).toEqual([{ p_post_id: ID(36), p_prayed: true }]),
+    );
+    await fireEvent.press(mine);
+    expect(
+      await screen.findByRole('togglebutton', { name: 'I prayed for this. 2 prayed' }),
+    ).toHaveProp('accessibilityState', { checked: false });
+    await waitFor(() =>
+      expect(rpcCalls('set_prayed')).toEqual([
+        { p_post_id: ID(36), p_prayed: true },
+        { p_post_id: ID(36), p_prayed: false },
+      ]),
+    );
+  });
+
+  it('goes back and says why when "I prayed" can’t be saved', async () => {
+    fake.rpcResults.set_prayed = { data: null, error: OFFLINE };
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Prayer' }));
+    await fireEvent.press(
+      await screen.findByRole('togglebutton', { name: 'I prayed for this. 2 prayed' }),
+    );
+    expect(await screen.findByText(GROUPS_OFFLINE)).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('togglebutton', { name: 'I prayed for this. 2 prayed' }),
+    ).toHaveProp('accessibilityState', { checked: false });
+  });
+
+  it('shares a prayer request from the Prayer tab, without a study link', async () => {
+    fake.rpcResults.create_group_post = { data: ID(41), error: null };
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Prayer' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Write to the group: a prayer request' }),
+    );
+    expect(await screen.findByRole('header', { name: 'Share a prayer request' })).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/groups/compose/${GROUP.id}`);
+    expect(screen.queryByRole('button', { name: 'Link a study' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Your prayer request'), 'Safe travels.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Share request' }));
+    await waitFor(() =>
+      expect(rpcCalls('create_group_post')).toEqual([
+        {
+          p_group_id: GROUP.id,
+          p_kind: 'prayer',
+          p_body: 'Safe travels.',
+          p_study_id: undefined,
+          p_parent_id: undefined,
+        },
+      ]),
+    );
+    expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
+  });
+
+  it('invites the first prayer request when there are none', async () => {
+    posts = posts.filter((p) => p.kind !== 'prayer');
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Prayer' }));
+    expect(await screen.findByTestId('group-feed-empty')).toHaveTextContent(
+      /No prayer requests yet/,
+    );
+  });
+});
+
 describe('writing to the group', () => {
   it('posts a message linked to today’s study and goes back to the conversation', async () => {
     fake.rpcResults.create_group_post = { data: ID(41), error: null };
@@ -440,10 +615,14 @@ describe('writing to the group', () => {
     expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
   });
 
-  it('asks a question', async () => {
+  it('asks a question from the Questions tab', async () => {
     fake.rpcResults.create_group_post = { data: ID(41), error: null };
-    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
-    await fireEvent.press(await screen.findByRole('radio', { name: 'Question' }));
+    await openHome();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Questions' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Write to the group: a question' }));
+    expect(await screen.findByRole('header', { name: 'Ask the group' })).toBeOnTheScreen();
+    // The tab decides the kind: there's no message-or-question choice any more.
+    expect(screen.queryByRole('radio', { name: 'Question' })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Your question'), 'Who wrote Psalm 23?');
     await fireEvent.press(screen.getByRole('button', { name: 'Ask the group' }));
     await waitFor(() =>

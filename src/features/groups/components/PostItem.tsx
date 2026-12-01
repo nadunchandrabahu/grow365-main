@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { GroupMember, GroupPost } from '@/features/groups/api/discussion';
+import type { GroupMember, GroupPost, Prayed } from '@/features/groups/api/discussion';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { postTimeLabel } from '@/lib/dates';
 import { useTheme } from '@/theme';
@@ -19,6 +19,9 @@ type Props = {
   /** The linked study's title when the caller knows it (their week or My Studies). */
   studyTitle: string | null;
   reply?: boolean;
+  /** A prayer request's "I prayed" (with onPray); null or absent for other posts. */
+  prayed?: Prayed | null;
+  onPray?: (prayed: boolean) => void;
   canEdit: boolean;
   onAuthor: () => void;
   onStudy: () => void;
@@ -28,9 +31,10 @@ type Props = {
 };
 
 /**
- * One post in the discussion (R6): who wrote it and when, a "Question" label for questions, the
- * words, the linked study, and the actions. Replies sit under their post on a thin rule. Plain
- * rows rather than cards, so a long conversation reads like a conversation.
+ * One post in the conversation (R6): who wrote it and when, the words, the linked study, and the
+ * actions. Prayer requests start the actions with "I prayed" and how many have (2026-12-02; the
+ * tab says what kind a post is, so there's no label). Replies sit under their post on a thin
+ * rule. Plain rows rather than cards, so a long conversation reads like a conversation.
  */
 export function PostItem({
   post,
@@ -40,6 +44,8 @@ export function PostItem({
   timeZone,
   studyTitle,
   reply = false,
+  prayed = null,
+  onPray,
   canEdit,
   onAuthor,
   onStudy,
@@ -86,14 +92,6 @@ export function PostItem({
             <Text style={[typography.caption, { color: colors.textMuted }]}>Edited</Text>
           ) : null}
         </View>
-        {question ? (
-          <Text
-            testID={`${testID}-question`}
-            style={[typography.caption, styles.questionLabel, { color: colors.textAccent }]}
-          >
-            Question
-          </Text>
-        ) : null}
         <Text selectable style={[typography.body, { color: colors.text }]}>
           {post.body}
         </Text>
@@ -125,6 +123,13 @@ export function PostItem({
           </Pressable>
         ) : null}
         <View style={[styles.actions, { gap: spacing.xs, marginLeft: -spacing.sm }]}>
+          {onPray ? (
+            <PrayedButton
+              testID={`${testID}-prayed`}
+              prayed={prayed ?? { count: 0, mine: false }}
+              onPress={() => onPray(!(prayed?.mine ?? false))}
+            />
+          ) : null}
           {onReply ? (
             <Action
               testID={`${testID}-reply`}
@@ -171,6 +176,75 @@ function Action({
   );
 }
 
+/** "3 prayed": the people who prayed, the caller included. */
+export function prayedCountLabel(count: number): string {
+  return `${count} prayed`;
+}
+
+/**
+ * "I prayed" on a prayer request: an outlined chip that fills in once the person has prayed
+ * ("You prayed"), with the count beside it. Tapping again takes it back.
+ */
+function PrayedButton({
+  testID,
+  prayed,
+  onPress,
+}: {
+  testID: string;
+  prayed: Prayed;
+  onPress: () => void;
+}) {
+  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const tint = prayed.mine ? colors.onPrimary : colors.link;
+  const label = prayed.mine ? 'You prayed' : 'I prayed';
+  const count = prayed.count > 0 ? prayedCountLabel(prayed.count) : null;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="togglebutton"
+      accessibilityState={{ checked: prayed.mine }}
+      accessibilityLabel={`${prayed.mine ? 'You prayed for this' : 'I prayed for this'}${
+        count ? `. ${count}` : ''
+      }`}
+      accessibilityHint={prayed.mine ? 'Takes your “I prayed” back' : undefined}
+      onPress={onPress}
+      hitSlop={{ top: 6, bottom: 6 }}
+      style={({ pressed }) => [
+        styles.action,
+        { minHeight: minTouchTarget, paddingHorizontal: spacing.xs },
+        pressed && styles.pressed,
+      ]}
+    >
+      <View
+        style={[
+          styles.chip,
+          {
+            gap: spacing.xs,
+            paddingVertical: spacing.xs,
+            paddingHorizontal: spacing.md,
+            borderRadius: radii.pill,
+            borderColor: prayed.mine ? colors.primary : colors.outline,
+            backgroundColor: prayed.mine ? colors.primary : 'transparent',
+          },
+        ]}
+      >
+        <SymbolView
+          name={{ ios: 'hands.sparkles', android: 'volunteer_activism' }}
+          size={16}
+          tintColor={tint}
+          fallback={null}
+        />
+        <Text style={[typography.caption, { color: tint }]}>{label}</Text>
+        {count ? (
+          <Text testID={`${testID}-count`} style={[typography.caption, { color: tint }]}>
+            · {prayed.count}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
 function MoreButton({
   testID,
   name,
@@ -207,9 +281,11 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' },
-  questionLabel: { alignSelf: 'flex-start' },
   study: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
   studyMark: { width: 3, height: 14, borderRadius: 2 },
   actions: { flexDirection: 'row', alignItems: 'center' },
   action: { justifyContent: 'center', alignItems: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
+  // Press feedback for the chip: a slight press-in (no animation needed at this size).
+  pressed: { transform: [{ scale: 0.97 }] },
 });

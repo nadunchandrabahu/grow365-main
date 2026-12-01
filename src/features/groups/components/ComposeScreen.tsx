@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -13,11 +13,11 @@ import {
   useGroupMembers,
   useGroupPost,
   type GroupPost,
-  type PostKind,
 } from '@/features/groups/api/discussion';
 import { GROUP_LIMITS } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { FORMER_MEMBER } from '@/features/groups/components/PostItem';
+import { postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 import { charCount, postBodyProblem } from '@/features/groups/schemas';
 import { StudyLinkPicker } from '@/features/journal/components/StudyLinkPicker';
 import { isOfflineError, postErrorMessage } from '@/lib/errors';
@@ -29,12 +29,19 @@ const COMPOSE_MIN_HEIGHT = 120;
 
 /**
  * Writing to a group (task 4.3, R6), opened as /groups/compose/<group id>:
- * - a new post: a message or a question, optionally linked to a study the person can open now;
+ * - a new post, of the kind the tab it was opened from says (`?kind=`: message, question or
+ *   prayer; a message when missing). Messages and questions may link a study the person can open
+ *   now; prayer requests don't;
  * - `?parentId=`: a reply to a post (replies go one level deep);
  * - `?postId=`: editing the person's own post, the words only, within 15 minutes.
  */
 export function ComposeScreen() {
-  const params = useLocalSearchParams<{ id: string; parentId?: string; postId?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    parentId?: string;
+    postId?: string;
+    kind?: string;
+  }>();
   const groupId = groupIdParam(params.id);
   const parentId = groupIdParam(params.parentId);
   const postId = groupIdParam(params.postId);
@@ -70,18 +77,32 @@ export function ComposeScreen() {
   return (
     <Composer
       groupId={groupId}
+      kind={postKindParam(params.kind) ?? 'message'}
       editing={postId ? (editing.data ?? null) : null}
       parent={parentId && !postId ? (parent.data ?? null) : null}
     />
   );
 }
 
+/** What the new-post composer says for each kind. */
+const NEW_POST: Record<PostKind, { title: string; field: string; submit: string }> = {
+  message: { title: 'Write to the group', field: 'Your message', submit: 'Post' },
+  question: { title: 'Ask the group', field: 'Your question', submit: 'Ask the group' },
+  prayer: {
+    title: 'Share a prayer request',
+    field: 'Your prayer request',
+    submit: 'Share request',
+  },
+};
+
 function Composer({
   groupId,
+  kind,
   editing,
   parent,
 }: {
   groupId: string;
+  kind: PostKind;
   editing: GroupPost | null;
   parent: GroupPost | null;
 }) {
@@ -91,7 +112,6 @@ function Composer({
   const edit = useEditPost();
   const members = useGroupMembers(groupId);
   const [body, setBody] = useState(editing?.body ?? '');
-  const [kind, setKind] = useState<PostKind>('message');
   const [studyId, setStudyId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = create.isPending || edit.isPending;
@@ -125,7 +145,7 @@ function Composer({
     ? 'Edit your post'
     : parent
       ? `Reply to ${parentName}`
-      : 'Write to the group';
+      : NEW_POST[kind].title;
   return (
     <AuthScreenLayout testID="compose-screen" title={title}>
       {parent ? (
@@ -138,18 +158,9 @@ function Composer({
           </Text>
         </View>
       ) : null}
-      {!editing && !parent ? <KindChoice value={kind} onChange={setKind} /> : null}
       <TextField
         testID="compose-body"
-        label={
-          editing
-            ? 'Your post'
-            : parent
-              ? 'Your reply'
-              : kind === 'question'
-                ? 'Your question'
-                : 'Your message'
-        }
+        label={editing ? 'Your post' : parent ? 'Your reply' : NEW_POST[kind].field}
         value={body}
         onChangeText={(text) => {
           setBody(text);
@@ -166,7 +177,11 @@ function Composer({
         }
         minHeight={COMPOSE_MIN_HEIGHT}
       />
-      {!editing ? (
+      {editing ? (
+        <Text style={[typography.caption, { color: colors.textMuted }]}>
+          You can change the words for 15 minutes after posting.
+        </Text>
+      ) : parent || kind !== 'prayer' ? (
         <StudyLinkPicker
           value={studyId}
           current={null}
@@ -174,71 +189,18 @@ function Composer({
           testIDPrefix="compose-link"
           noneDetail="Post without a study"
         />
-      ) : (
-        <Text style={[typography.caption, { color: colors.textMuted }]}>
-          You can change the words for 15 minutes after posting.
-        </Text>
-      )}
+      ) : null}
       <FormMessage testID="compose-error" message={failure ? postErrorMessage(failure) : null} />
       <View style={[styles.actions, { gap: spacing.md }]}>
         <Button
           testID="compose-submit"
-          label={
-            editing
-              ? 'Save changes'
-              : parent
-                ? 'Send reply'
-                : kind === 'question'
-                  ? 'Ask the group'
-                  : 'Post'
-          }
+          label={editing ? 'Save changes' : parent ? 'Send reply' : NEW_POST[kind].submit}
           busy={busy}
           onPress={submit}
         />
         <Button testID="compose-cancel" variant="secondary" label="Cancel" onPress={leave} />
       </View>
     </AuthScreenLayout>
-  );
-}
-
-/** Message or question: two radio chips (a question is marked as one in the feed). */
-function KindChoice({ value, onChange }: { value: PostKind; onChange: (kind: PostKind) => void }) {
-  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
-  const options: { kind: PostKind; label: string }[] = [
-    { kind: 'message', label: 'Message' },
-    { kind: 'question', label: 'Question' },
-  ];
-  return (
-    <View accessibilityRole="radiogroup" style={[styles.actions, { gap: spacing.sm }]}>
-      {options.map((option) => {
-        const checked = option.kind === value;
-        return (
-          <Pressable
-            key={option.kind}
-            testID={`compose-kind-${option.kind}`}
-            accessibilityRole="radio"
-            accessibilityState={{ checked }}
-            accessibilityLabel={option.label}
-            onPress={() => onChange(option.kind)}
-            style={({ pressed }) => [
-              styles.chip,
-              {
-                minHeight: minTouchTarget,
-                paddingHorizontal: spacing.lg,
-                borderRadius: radii.pill,
-                borderColor: checked ? colors.primary : colors.outline,
-                backgroundColor: checked ? colors.primary : colors.background,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <Text style={[typography.label, { color: checked ? colors.onPrimary : colors.text }]}>
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -288,5 +250,4 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
   quote: { borderLeftWidth: 2 },
-  chip: { borderWidth: 1, justifyContent: 'center' },
 });

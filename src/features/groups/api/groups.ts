@@ -26,6 +26,9 @@ export const groupsKeys = {
   today: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'today', userId, groupId] as const,
   feed: (userId: string, groupId: string) => [...groupsKeys.all, 'feed', userId, groupId] as const,
+  // One tab of the feed (Discussion, Questions, Prayer); under `feed`, so a change refreshes all.
+  feedTab: (userId: string, groupId: string, kind: string) =>
+    [...groupsKeys.feed(userId, groupId), kind] as const,
   post: (userId: string, postId: string) => [...groupsKeys.all, 'post', userId, postId] as const,
   blocks: (userId: string) => [...groupsKeys.all, 'blocks', userId] as const,
   // Task 5.3: whether the caller has muted this group's notifications.

@@ -4,14 +4,22 @@ import {
   toGroupToday,
   toMembers,
   toPosts,
+  toPrayed,
   toThreads,
   withoutPost,
+  withPrayed,
   type FeedPage,
   type GroupPost,
 } from '@/features/groups/api/discussion';
+import { postKindParam } from '@/features/groups/lib/postKind';
 import { postBodyProblem } from '@/features/groups/schemas';
 import { postTimeLabel, withinMinutes } from '@/lib/dates';
-import { groupActionErrorMessage, GROUPS_OFFLINE, postErrorMessage } from '@/lib/errors';
+import {
+  groupActionErrorMessage,
+  GROUPS_OFFLINE,
+  postErrorMessage,
+  prayedErrorMessage,
+} from '@/lib/errors';
 
 // Task 4.3: the group home's pure pieces (R5 "today in this group", R6 posts and replies).
 
@@ -73,7 +81,7 @@ describe('posts from the server', () => {
 
   it('shows each post once when refreshed pages overlap', () => {
     const page = (ids: number[]): FeedPage => ({
-      threads: ids.map((n) => ({ ...post(n), replies: [] })),
+      threads: ids.map((n) => ({ ...post(n), replies: [], prayed: null })),
       nextBefore: null,
     });
     expect(mergeFeed([page([5, 4, 3]), page([3, 2, 1])]).map((t) => t.id)).toEqual(
@@ -83,14 +91,78 @@ describe('posts from the server', () => {
   });
 
   it('removes a deleted post or reply from every page at once', () => {
-    const thread = { ...post(1), replies: [post(2, { parentId: ID(1) })] };
+    const thread = { ...post(1), replies: [post(2, { parentId: ID(1) })], prayed: null };
     const data = {
-      pages: [{ threads: [thread, { ...post(3), replies: [] }], nextBefore: null }],
+      pages: [{ threads: [thread, { ...post(3), replies: [], prayed: null }], nextBefore: null }],
       pageParams: [null],
     };
     expect(withoutPost(data, ID(3))?.pages[0]?.threads.map((t) => t.id)).toEqual([ID(1)]);
     expect(withoutPost(data, ID(2))?.pages[0]?.threads[0]?.replies).toEqual([]);
     expect(withoutPost(undefined, ID(1))).toBeUndefined();
+  });
+});
+
+describe('tabs and prayer requests (2026-12-02)', () => {
+  it('reads the three kinds of post, and a tab name from a route or push', () => {
+    expect(postKindParam('message')).toBe('message');
+    expect(postKindParam('question')).toBe('question');
+    expect(postKindParam('prayer')).toBe('prayer');
+    for (const bad of [undefined, null, '', 'poll', 'Prayer', ['prayer']]) {
+      expect(postKindParam(bad)).toBeNull();
+    }
+  });
+
+  it('gives each prayer request its count and the caller’s own mark; others get none', () => {
+    const prayed = toPrayed([{ post_id: ID(1), prayed_count: 3, prayed_by_me: true }]);
+    const threads = toThreads(
+      [post(1, { kind: 'prayer' }), post(2, { kind: 'prayer' })],
+      [],
+      prayed,
+    );
+    expect(threads.map((t) => t.prayed)).toEqual([{ count: 3, mine: true }, null]);
+    expect(toThreads([post(3)], [])[0]?.prayed).toBeNull();
+    expect(() => toPrayed([{ post_id: ID(1), prayed_count: -1, prayed_by_me: false }])).toThrow();
+    expect(() => toPrayed([{ post_id: 'x', prayed_count: 1, prayed_by_me: false }])).toThrow();
+  });
+
+  it('changes one prayer request’s count in every page, leaving the rest', () => {
+    const data = {
+      pages: [
+        {
+          threads: [
+            {
+              ...post(1, { kind: 'prayer' as const }),
+              replies: [],
+              prayed: { count: 2, mine: false },
+            },
+            { ...post(2, { kind: 'prayer' as const }), replies: [], prayed: null },
+          ],
+          nextBefore: null,
+        },
+      ],
+      pageParams: [null],
+    };
+    const marked = withPrayed(data, ID(1), (p) => ({ count: p.count + 1, mine: true }));
+    expect(marked?.pages[0]?.threads.map((t) => t.prayed)).toEqual([
+      { count: 3, mine: true },
+      null,
+    ]);
+    // A request the server sent no count for starts from nobody.
+    const first = withPrayed(data, ID(2), (p) => ({ count: p.count + 1, mine: true }));
+    expect(first?.pages[0]?.threads[1]?.prayed).toEqual({ count: 1, mine: true });
+    expect(withPrayed(undefined, ID(1), (p) => p)).toBeUndefined();
+  });
+
+  it('explains a failed "I prayed"', () => {
+    expect(prayedErrorMessage({ message: 'TypeError: Network request failed' })).toBe(
+      GROUPS_OFFLINE,
+    );
+    expect(prayedErrorMessage({ message: 'NOT_FOUND', code: 'P0001' })).toBe(
+      'That prayer request has been removed.',
+    );
+    expect(prayedErrorMessage({ message: 'boom', code: 'XX000' })).toBe(
+      'We couldn’t save that. Try again.',
+    );
   });
 });
 

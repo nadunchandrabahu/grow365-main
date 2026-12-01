@@ -46,6 +46,12 @@ env:
 - assertVisible:
     id: notifications-group-questions
     checked: true
+- scrollUntilVisible:
+    element:
+      id: notifications-group-prayer
+- assertVisible:
+    id: notifications-group-prayer
+    checked: true
 - takeScreenshot: screens/notifications-defaults-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
@@ -91,6 +97,11 @@ env:
 - assertVisible:
     id: notifications-group-questions
     checked: false
+- tapOn:
+    id: notifications-group-prayer
+- assertVisible:
+    id: notifications-group-prayer
+    checked: false
 
 # Profile shows the reminder and its time.
 - back
@@ -120,6 +131,12 @@ env:
 - assertVisible: 'Reminder time: 8:30.*'
 - assertVisible:
     id: notifications-group-questions
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: notifications-group-prayer
+- assertVisible:
+    id: notifications-group-prayer
     checked: false
 - back
 

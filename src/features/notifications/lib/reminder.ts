@@ -18,6 +18,7 @@ export const CHANNELS = {
   reminder: 'daily-reminder',
   groupMessages: 'group-messages',
   groupQuestions: 'group-questions',
+  groupPrayer: 'group-prayer',
 } as const;
 
 const CHANNEL_SETTINGS = [
@@ -37,6 +38,12 @@ const CHANNEL_SETTINGS = [
     id: CHANNELS.groupQuestions,
     name: 'Group questions',
     description: 'New questions in your groups.',
+    importance: AndroidImportance.DEFAULT,
+  },
+  {
+    id: CHANNELS.groupPrayer,
+    name: 'Group prayer requests',
+    description: 'New prayer requests in your groups.',
     importance: AndroidImportance.DEFAULT,
   },
 ] as const;

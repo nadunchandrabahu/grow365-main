@@ -173,6 +173,7 @@ describe('Profile → Notifications (R9)', () => {
       daily_reminder_time: '07:00:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await openSettings();
     await fireEvent.press(await screen.findByRole('button', { name: /^Reminder time: 7:00/ }));
@@ -201,6 +202,7 @@ describe('Profile → Notifications (R9)', () => {
       daily_reminder_time: '07:00:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await openSettings();
     await fireEvent.press(await screen.findByRole('button', { name: /^Reminder time: 7:00/ }));
@@ -219,6 +221,7 @@ describe('Profile → Notifications (R9)', () => {
       daily_reminder_time: '07:00:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await openSettings();
     const picker = await screen.findByTestId('notifications-reminder-time-picker');
@@ -238,6 +241,7 @@ describe('Profile → Notifications (R9)', () => {
       daily_reminder_time: '21:15:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     const reminder = await openSettings();
     await waitFor(() => expect(phone.scheduled()).toHaveLength(1));
@@ -253,16 +257,19 @@ describe('Profile → Notifications (R9)', () => {
     await openSettings();
     await fireEvent.press(screen.getByRole('switch', { name: 'New messages' }));
     await fireEvent.press(screen.getByRole('switch', { name: 'New questions' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'New prayer requests' }));
     await waitFor(() =>
       expect(prefsUpserts()).toEqual([
         { user_id: USER_ID, group_messages: false },
         { user_id: USER_ID, group_questions: false },
+        { user_id: USER_ID, group_prayer: false },
       ]),
     );
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: 'New messages' })).not.toBeChecked(),
     );
     expect(screen.getByRole('switch', { name: 'New questions' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'New prayer requests' })).not.toBeChecked();
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 
@@ -302,6 +309,7 @@ describe('the reminder on this phone', () => {
       daily_reminder_time: '06:45:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     await waitFor(() =>
@@ -319,6 +327,7 @@ describe('the reminder on this phone', () => {
       daily_reminder_time: '06:45:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     await screen.findByTestId('home-screen');
@@ -334,6 +343,7 @@ describe('the reminder on this phone', () => {
       daily_reminder_time: '06:45:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     await waitFor(() => expect(phone.scheduled()).toHaveLength(1));
@@ -393,6 +403,7 @@ describe('the one-time offer on Home (R9: after the first finished study)', () =
       daily_reminder_time: '07:00:00',
       group_messages: true,
       group_questions: true,
+      group_prayer: true,
     };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     await screen.findByText('Walking in the Light');
@@ -428,6 +439,14 @@ describe('tapping a notification (R9)', () => {
     await screen.findByTestId('home-screen');
     await act(async () => phone.tap({ kind: 'group-post', groupId: GROUP_ID }));
     await waitFor(() => expect(screen).toHavePathname(`/groups/${GROUP_ID}`));
+  });
+
+  it('a prayer-request notification opens its group on the Prayer tab', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByTestId('home-screen');
+    await act(async () => phone.tap({ kind: 'group-post', groupId: GROUP_ID, tab: 'prayer' }));
+    await waitFor(() => expect(screen).toHavePathname(`/groups/${GROUP_ID}`));
+    expect(screen).toHaveSearchParams({ id: GROUP_ID, tab: 'prayer' });
   });
 
   it('ignores anything it doesn’t recognise', async () => {

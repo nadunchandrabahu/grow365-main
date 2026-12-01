@@ -10,6 +10,7 @@ const POST = {
   groupName: 'Morning Psalms',
   authorName: 'Bob',
   kind: 'message' as const,
+  tab: 'message' as const,
   body: 'Verse 4 stayed with me all morning.',
 };
 
@@ -17,13 +18,25 @@ Deno.test('title is the group, body is the author and the text, tap opens the gr
   assertEquals(composePush(POST), {
     title: 'Morning Psalms',
     body: 'Bob: Verse 4 stayed with me all morning.',
-    data: { kind: 'group-post', groupId: POST.groupId, postId: POST.id },
+    data: { kind: 'group-post', groupId: POST.groupId, postId: POST.id, tab: 'message' },
     channelId: 'group-messages',
   });
 });
 
 Deno.test('questions go to the questions channel', () => {
   assertEquals(composePush({ ...POST, kind: 'question' }).channelId, 'group-questions');
+});
+
+Deno.test('prayer requests go to the prayer channel and open the Prayer tab', () => {
+  const push = composePush({ ...POST, kind: 'prayer', tab: 'prayer' });
+  assertEquals(push.channelId, 'group-prayer');
+  assertEquals(push.data.tab, 'prayer');
+});
+
+Deno.test("a reply goes to the messages channel but opens its thread's tab", () => {
+  const push = composePush({ ...POST, kind: 'message', tab: 'prayer' });
+  assertEquals(push.channelId, 'group-messages');
+  assertEquals(push.data.tab, 'prayer');
 });
 
 Deno.test('long text is cut at 80 characters with an ellipsis; short text is left alone', () => {

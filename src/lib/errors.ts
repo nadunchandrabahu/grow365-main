@@ -271,6 +271,13 @@ export function postErrorMessage(error: unknown): string {
   return 'We couldn’t send your post. Try again.';
 }
 
+/** set_prayed ("I prayed" on a prayer request). */
+export function prayedErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return GROUPS_OFFLINE;
+  if (rpcMessage(error) === 'NOT_FOUND') return 'That prayer request has been removed.';
+  return 'We couldn’t save that. Try again.';
+}
+
 /** delete_group_post, blocking, leaving and the owner tools. */
 export function groupActionErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;

@@ -14,6 +14,7 @@ import {
 } from '@/features/groups/api/groups';
 import { GroupHome } from '@/features/groups/components/GroupHome';
 import { initialOf, LockMark } from '@/features/groups/components/GroupRow';
+import { postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 import { isOfflineError, joinGroupErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -28,16 +29,16 @@ export function groupIdParam(id: unknown): string | null {
  * One group (task 4.2). Someone who isn't in it sees what Discover shows (name, description,
  * members, lock) with Join, or Join with password for a locked group (the password sheet), and
  * can report the group. A member sees the group home instead (task 4.3): today's study and the
- * conversation.
+ * conversation. `?tab=question` or `?tab=prayer` (from a push) opens that tab of the conversation.
  */
 export function GroupScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const groupId = groupIdParam(id);
   if (groupId === null) return <GroupMissing />;
-  return <GroupLoaded groupId={groupId} />;
+  return <GroupLoaded groupId={groupId} tab={postKindParam(tab) ?? 'message'} />;
 }
 
-function GroupLoaded({ groupId }: { groupId: string }) {
+function GroupLoaded({ groupId, tab }: { groupId: string; tab: PostKind }) {
   const { colors, spacing, typography } = useTheme();
   const group = useGroup(groupId);
   const mine = useMyGroups();
@@ -78,7 +79,7 @@ function GroupLoaded({ groupId }: { groupId: string }) {
     );
   }
 
-  if (role) return <GroupHome group={group.data} role={role} />;
+  if (role) return <GroupHome group={group.data} role={role} initialTab={tab} />;
 
   return (
     <SafeAreaView

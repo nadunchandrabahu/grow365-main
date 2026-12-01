@@ -23,8 +23,8 @@ Tabs (signed in):
 2. **Journal**: segments "Entries" and "My Studies". Entries: newest first, new-entry button, editor with optional study link. My Studies: studies the user has bookmarked, journaled about or asked about (R2).
 3. **Groups**: segments "My groups" and "Discover", create-group button. Group home: today's study card, "N of M read today", discussion feed, composer. Group info: members, mute, leave, report; owner tools.
    - Built in 4.2: My groups lists the caller's memberships (newest first; "You started this group" on owned ones). Discover lists every group, largest first, 30 at a time, with a search on name and description (case-insensitive, matched anywhere, the user's `%`, `_` and `\` taken literally), a lock on password groups and "Joined" on the caller's. A group's screen shows name, members, lock and description, with **Join** (open groups), **Join with password** (a native form sheet that says plainly when the password is wrong or when five wrong tries have blocked joining for 15 minutes), or "This group is full" at 200. **Report group** (a form sheet with a reason, `report_content`) is on every group the caller doesn't own. New group: name, optional description with a counter, and "Ask for a password to join" with the password typed twice; it opens the new group.
-   - Built in 4.3: a member opening a group sees its group home. Today's study card (the caller's local today, from `group_today`) shows "N of M members read today" with the readers' avatars and opens the reader. Below it is the discussion: top-level posts newest first, 30 at a time, with their replies under them (one level, oldest first), a "Question" label on questions, the linked study's title when the caller knows it (their week or My Studies), and "Former member" for people who have left. It updates live through Realtime `postgres_changes` on `group_posts` filtered by group. Deleted and hidden posts can't be announced that way (they no longer pass RLS), so the feed also refetches on pull to refresh and whenever the screen comes back into focus, and a post deleted on this phone leaves at once.
-     - The composer (a pushed screen) writes a message or a question with an optional study link, a reply (quoting its post), or an edit of the caller's own post (the words only, offered for 15 minutes).
+   - Built in 4.3: a member opening a group sees its group home. Today's study card (the caller's local today, from `group_today`) shows "N of M members read today" with the readers' avatars and opens the reader. Below it is the discussion, in three tabs (added 2026-12-02 at the human's request): **Discussion** (messages), **Questions** and **Prayer** (prayer requests). Each tab lists its own top-level posts newest first, 30 at a time, with their replies under them (one level, oldest first), the linked study's title when the caller knows it (their week or My Studies), and "Former member" for people who have left. It updates live through Realtime `postgres_changes` on `group_posts` filtered by group. Deleted and hidden posts can't be announced that way (they no longer pass RLS), so the feed also refetches on pull to refresh and whenever the screen comes back into focus, and a post deleted on this phone leaves at once.
+     - The composer (a pushed screen) writes a post of the open tab's kind (a message or a question with an optional study link, or a prayer request, which has no study link), a reply (quoting its post), or an edit of the caller's own post (the words only, offered for 15 minutes).
      - Each post's More sheet offers Report post and Block {author}, and Delete for the author and the group's owner. Moderators delete through the 4.4 queue.
      - An author's avatar opens their profile sheet: Report, Block or Unblock and, for the owner, Make owner and Remove from group.
      - Group info (header button) lists the members, with Leave group and Report group. The owner can't leave while others remain, and the last member leaving deletes the group. The owner also gets Edit name and description, the password sheet (set, change or remove), and Delete group.
@@ -59,7 +59,8 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - "Today in this group": members who have completed the study for their own local today, shown as a count and avatars.
 
 **R6. Discussion and moderation.**
-- Members post messages or questions (1–2,000 characters), optionally linked to a study the poster can access. Replies go one level deep. Authors can edit for 15 minutes and delete at any time; the owner and moderators can delete any post.
+- Members post messages, questions or prayer requests (1–2,000 characters). Messages and questions may link a study the poster can access; prayer requests can't, and are never replies. Replies go one level deep and are messages, whatever their parent is.
+- "I prayed" (2026-12-02): on each prayer request a member can mark that they prayed, and take it back. Everyone in the group sees how many prayed and whether they did themselves, never who. Marks are kept only on the server (`prayer_marks`), read and written through `prayer_counts` and `set_prayed`, and go with the post or the account. Authors can edit for 15 minutes and delete at any time; the owner and moderators can delete any post.
 - A trigger rejects posts that contain a term from `blocked_terms` (case-insensitive, whole words) with the error `BLOCKED_CONTENT`.
 - Report is available on every post, member and group, with a reason. Block hides everything the blocked user writes from the blocker and stops notifications from them.
 - Moderators (`profiles.is_moderator`, ministry staff) are notified of new reports, can hide posts and resolve reports. Target response time: 24 hours.
@@ -78,7 +79,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
   - It's removed on sign-out, and again whenever it's turned off or the phone stops allowing notifications.
   - After the first finished study, Home shows a one-time card, "Read every day?", with Turn on reminder and Not now; it isn't shown again.
   - Android delivery is best-effort: without the exact-alarm permission (not requested), Android may deliver it up to about an hour late; iOS delivers on time.
-  - Android channels: Daily reminder, Group messages, Group questions.
+  - Android channels: Daily reminder, Group messages, Group questions, Group prayer requests (2026-12-02).
 - Group pushes, built in 5.4 (plan approved 2026-12-01):
   - A third in-context ask: the first time someone is in a group (just joined or started it), the group home shows a one-time card, "Hear about new posts?". It only appears while the phone hasn't been asked yet.
   - After sign-in, a real phone saves its Expo push token to the account (`register_push_token`), but only once notifications are allowed; the app never asks just for this. Sign-out removes the token first.
@@ -87,7 +88,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
     - members who muted the group;
     - members whose toggle for that kind is off;
     - members who blocked the author.
-  - Android channel: Group messages or Group questions. Tokens Expo reports as `DeviceNotRegistered` are removed (at send time, and from receipts every 30 minutes).
+  - Android channel: Group messages, Group questions or Group prayer requests (a reply uses Group messages). The push's data names the tab of its thread (`tab`), and tapping it opens the group on that tab. Tokens Expo reports as `DeviceNotRegistered` are removed (at send time, and from receipts every 30 minutes).
   - Open question 5 answered (2026-12-01): the text shows on the lock screen. People can hide notification content in their phone's settings.
   - Replies notify the group like any post of their kind (a reply is a message or a question). That's the built default; the ministry can ask to limit it, for example to the post's author.
   - Token ownership: a token moves to whichever signed-in account registers it (a phone that changes hands). Tokens can't be read by other users, so taking over someone's pushes would need their token from their phone.
@@ -121,12 +122,13 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 | `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. Before an auth user is deleted, a trigger hands each group they own to the longest-standing member, or deletes it if empty (R10; task 4.1). |
 | `group_secrets` | `group_id uuid pk`, `password_hash text` | bcrypt (cost 10). RLS on with no policies and no grants (not even the service role): only the RPC bodies touch it. |
 | `group_members` | `group_id`, `user_id`, `role` (`owner`, `member`), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | One owner per group (partial unique index). |
-| `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by`, `hidden_at` | Realtime enabled. Index (`group_id`, `created_at desc`). Hidden means `hidden_at` is set (`hidden_by` is cleared if the moderator's account goes). Replies go with their parent. |
+| `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`, `prayer`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by`, `hidden_at` | Realtime enabled. Index (`group_id`, `created_at desc`), and (`group_id`, `kind`, `created_at desc`) on top-level posts for one tab. A prayer request has no study and no parent. Hidden means `hidden_at` is set (`hidden_by` is cleared if the moderator's account goes). Replies go with their parent. |
 | `group_join_attempts` | `id`, `group_id`, `user_id`, `succeeded bool`, `created_at` | No client access. pg_cron (`purge-group-join-attempts`, daily 03:17 UTC) deletes rows older than 7 days. |
 | `reports` | `id`, `reporter_id`, `target_type` (`post`, `user`, `group`), `target_id`, `reason` (1–500), `status` (`open`, `actioned`, `dismissed`), `created_at`, `resolved_by`, `resolved_at` | One open report per reporter and target. |
 | `user_blocks` | `blocker_id`, `blocked_id`, `created_at`; pk both | |
 | `blocked_terms` | `term text pk` | Lower-case and trimmed. Managed by moderators in the dashboard. No client access. Starts empty. |
-| `notification_prefs` | `user_id pk`, `daily_reminder_enabled bool`, `daily_reminder_time time default '07:00'`, `group_messages bool default true`, `group_questions bool default true`, `updated_at` | |
+| `prayer_marks` | `post_id` (cascade), `user_id` (cascade), `created_at`; pk (`post_id`, `user_id`) | "I prayed" on prayer requests (2026-12-02). Server only: counts through `prayer_counts`, never who. |
+| `notification_prefs` | `user_id pk`, `daily_reminder_enabled bool`, `daily_reminder_time time default '07:00'`, `group_messages bool default true`, `group_questions bool default true`, `group_prayer bool default true` (2026-12-02), `updated_at` | |
 | `push_tokens` | `id`, `user_id`, `expo_token text unique`, `platform`, `created_at`, `last_seen_at` | |
 | `entitlements` (Phase 7) | `user_id`, `entitlement`, `status`, `expires_at`, `store`, `last_event_id`, `updated_at`; pk (`user_id`, `entitlement`) | Written only by `revenuecat-webhook`. |
 
@@ -153,6 +155,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `group_secrets` | – | – | – | – |
 | `group_members` | members of the same group | via RPC | own `muted` only | via RPC |
 | `group_posts` | members; not deleted or hidden; author not blocked by viewer (Realtime uses this policy) | via RPC `create_group_post` (member, linked study accessible) | via RPC `edit_group_post` (author, body only, within 15 min) | via RPC (soft delete) |
+| `prayer_marks` | – (counts via RPC `prayer_counts`) | via RPC `set_prayed` (member; a visible top-level prayer request) | – | via RPC `set_prayed` |
 | `group_join_attempts` | – | – | – | – |
 | `reports` | own; moderators all | via RPC `report_content` | via RPC (moderators) | – |
 | `user_blocks` | own | own | – | own |
@@ -198,7 +201,9 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
 - `transfer_group_ownership(p_group_id, p_new_owner)`, `remove_group_member(p_group_id, p_user_id)`: `NOT_OWNER`, `NOT_MEMBER`, `INVALID_INPUT` (yourself).
 - `group_members(p_group_id) → (user_id, display_name, avatar_path, role, joined_at)`: `NOT_MEMBER`. Owner first, then by joining time. `avatar_path` works like `cover_path` (changed from `avatar_url`, 2026-11-30).
 - `group_today(p_group_id) → (study_id, title, member_count, completed_count, completed_user_ids)`: `NOT_MEMBER`. The study is the caller's local today (null if none). A member counts when they completed the study dated their own local today; IDs are ordered by joining time. §12 Q3 may cut this back to the count.
-- `create_group_post(p_group_id, p_kind, p_body, p_study_id default null, p_parent_id default null) → uuid`: `NOT_MEMBER`, `INVALID_INPUT` (kind; 1–2,000 characters, not only whitespace; a reply to a reply), `NOT_FOUND` (parent missing, in another group, deleted or hidden), `STUDY_NOT_ACCESSIBLE`, `BLOCKED_CONTENT`.
+- `create_group_post(p_group_id, p_kind, p_body, p_study_id default null, p_parent_id default null) → uuid`: `NOT_MEMBER`, `INVALID_INPUT` (kind: `message`, `question` or `prayer`; 1–2,000 characters, not only whitespace; a reply to a reply; a prayer request with a study link or as a reply), `NOT_FOUND` (parent missing, in another group, deleted or hidden), `STUDY_NOT_ACCESSIBLE`, `BLOCKED_CONTENT`.
+- `prayer_counts(p_post_ids uuid[]) → (post_id, prayed_count, prayed_by_me)` (2026-12-02): for each of up to 100 posts, how many marked "I prayed" and whether the caller did. Only visible top-level prayer requests in the caller's groups (not by someone they blocked) are returned; others are left out. `INVALID_INPUT` (no list, or more than 100).
+- `set_prayed(p_post_id, p_prayed boolean) → integer` (2026-12-02): marks (`true`) or unmarks (`false`) the caller's "I prayed"; doing it twice is the same as once. Returns the new count. `NOT_FOUND` (missing, or not visible to the caller: not a member, deleted, hidden, or by someone they blocked), `INVALID_INPUT` (a message, question or reply; `p_prayed` null).
 - `edit_group_post(p_post_id, p_body)`: `NOT_FOUND` (not the author's, deleted or hidden), `EDIT_WINDOW_CLOSED` (more than 15 minutes after posting), `INVALID_INPUT`, `BLOCKED_CONTENT`.
 - `delete_group_post(p_post_id)`: a soft delete by the author, the group's owner or a moderator, and its replies go with it (Phase 4 gate fix, 2026-11-30). Anything else, including a missing post, is `NOT_ALLOWED`.
 - `report_content(p_target_type, p_target_id, p_reason) → uuid`: `INVALID_INPUT` (type; reason 1–500 after trimming; reporting yourself), `NOT_FOUND` (missing, or a post in a group the reporter isn't in). Reporting the same target again while it's open returns the open report.
@@ -369,6 +374,13 @@ UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Date
 | Non-member inserts a post | rejected |
 | Post containing a blocked term | `BLOCKED_CONTENT` |
 | Member links a post to an inaccessible study | rejected |
+| Member posts a prayer request | allowed; listed on the Prayer tab only |
+| Prayer request with a study link, or as a reply | `INVALID_INPUT` |
+| Member marks "I prayed" twice | counted once; unmarking takes it back |
+| Non-member, or a hidden, deleted or blocked author's request, marks "I prayed" | `NOT_FOUND`; no count returned |
+| Member marks "I prayed" on a message, question or reply | `INVALID_INPUT` |
+| Any client role reads `prayer_marks` directly | permission denied |
+| Account deleted | its "I prayed" marks are gone |
 | U blocks V, then reads the feed | V's posts hidden for U only |
 | Author deletes own post | soft-deleted, hidden from everyone |
 | Owner deletes another member's post | allowed |

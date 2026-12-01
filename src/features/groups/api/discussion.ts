@@ -17,6 +17,7 @@ import {
   useUserId,
   type GroupRole,
 } from '@/features/groups/api/groups';
+import type { PostKind } from '@/features/groups/lib/postKind';
 import { libraryKeys } from '@/features/library/api/library';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
@@ -24,6 +25,9 @@ import type { AppSupabaseClient } from '@/lib/supabase';
  * A member's view of one group (task 4.3, R5 and R6): its members, today's study, and the
  * discussion. Posts are read through RLS (members only; deleted, hidden and blocked authors'
  * posts never arrive) and written through the RPCs in SPEC §6.
+ * The discussion has three tabs, one per kind of top-level post (2026-12-02): messages
+ * (Discussion), questions and prayer requests. Replies are messages, read with their parent.
+ * Prayer requests carry an "I prayed" count (prayer_counts / set_prayed; never who prayed).
  */
 
 /** Top-level posts per page; their replies come with them. */
@@ -137,7 +141,7 @@ const postRow = z.object({
   id: z.string().uuid(),
   group_id: z.string().uuid(),
   author_id: z.string().uuid(),
-  kind: z.enum(['message', 'question']),
+  kind: z.enum(['message', 'question', 'prayer']),
   study_id: z.string().uuid().nullable(),
   parent_id: z.string().uuid().nullable(),
   body: z.string(),
@@ -145,7 +149,7 @@ const postRow = z.object({
   edited_at: z.string().nullable(),
 });
 
-export type PostKind = 'message' | 'question';
+export { POST_KINDS, postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 export type GroupPost = {
   id: string;
   groupId: string;
@@ -157,8 +161,13 @@ export type GroupPost = {
   createdAt: string;
   editedAt: string | null;
 };
-/** A top-level post with its replies, oldest reply first (one level deep, R6). */
-export type Thread = GroupPost & { replies: GroupPost[] };
+/** "I prayed" on a prayer request: how many prayed, and whether the caller did. */
+export type Prayed = { count: number; mine: boolean };
+/**
+ * A top-level post with its replies, oldest reply first (one level deep, R6). Prayer requests
+ * also carry their "I prayed" count (null for other kinds, or if the server left it out).
+ */
+export type Thread = GroupPost & { replies: GroupPost[]; prayed: Prayed | null };
 export type FeedPage = { threads: Thread[]; nextBefore: string | null };
 
 export function toPosts(rows: unknown): GroupPost[] {
@@ -179,13 +188,33 @@ export function toPosts(rows: unknown): GroupPost[] {
 }
 
 /** Puts each reply under its parent; replies whose parent isn't in `parents` are left out. */
-export function toThreads(parents: GroupPost[], replies: GroupPost[]): Thread[] {
+export function toThreads(
+  parents: GroupPost[],
+  replies: GroupPost[],
+  prayed: Map<string, Prayed> = new Map(),
+): Thread[] {
   return parents.map((parent) => ({
     ...parent,
     replies: replies
       .filter((reply) => reply.parentId === parent.id)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+    prayed: prayed.get(parent.id) ?? null,
   }));
+}
+
+const prayedRow = z.object({
+  post_id: z.string().uuid(),
+  prayed_count: z.number().int().min(0),
+  prayed_by_me: z.boolean(),
+});
+
+export function toPrayed(rows: unknown): Map<string, Prayed> {
+  return new Map(
+    z
+      .array(prayedRow)
+      .parse(rows)
+      .map((row) => [row.post_id, { count: row.prayed_count, mine: row.prayed_by_me }]),
+  );
 }
 
 /**
@@ -208,12 +237,14 @@ export function mergeFeed(pages: FeedPage[] | undefined): Thread[] {
 async function fetchFeedPage(
   client: AppSupabaseClient,
   groupId: string,
+  kind: PostKind,
   before: string | null,
 ): Promise<FeedPage> {
   let query = client
     .from('group_posts')
     .select(POST_COLUMNS)
     .eq('group_id', groupId)
+    .eq('kind', kind)
     .is('parent_id', null);
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query
@@ -232,20 +263,26 @@ async function fetchFeedPage(
     )
     .order('created_at', { ascending: true });
   if (replies.error) throw replies.error;
+  let prayed = new Map<string, Prayed>();
+  if (kind === 'prayer') {
+    const counts = await client.rpc('prayer_counts', { p_post_ids: parents.map((p) => p.id) });
+    if (counts.error) throw counts.error;
+    prayed = toPrayed(counts.data);
+  }
   return {
-    threads: toThreads(parents, toPosts(replies.data)),
+    threads: toThreads(parents, toPosts(replies.data), prayed),
     nextBefore:
       parents.length < FEED_PAGE_SIZE ? null : (parents[parents.length - 1]?.createdAt ?? null),
   };
 }
 
-/** The discussion, newest first, a page of top-level posts at a time with their replies. */
-export function useGroupFeed(groupId: string, enabled = true) {
+/** One tab of the discussion, newest first, a page of top-level posts at a time with replies. */
+export function useGroupFeed(groupId: string, kind: PostKind, enabled = true) {
   const { client } = useAuth();
   const userId = useUserId();
   return useInfiniteQuery({
-    queryKey: groupsKeys.feed(userId, groupId),
-    queryFn: ({ pageParam }) => fetchFeedPage(client, groupId, pageParam),
+    queryKey: groupsKeys.feedTab(userId, groupId, kind),
+    queryFn: ({ pageParam }) => fetchFeedPage(client, groupId, kind, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled,
@@ -389,6 +426,72 @@ export function withoutPost(
         })),
     })),
   };
+}
+
+/** Feed pages with one prayer request's "I prayed" changed. */
+export function withPrayed(
+  data: InfiniteData<FeedPage, string | null> | undefined,
+  postId: string,
+  change: (prayed: Prayed) => Prayed,
+): InfiniteData<FeedPage, string | null> | undefined {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      threads: page.threads.map((thread) =>
+        thread.id === postId
+          ? { ...thread, prayed: change(thread.prayed ?? { count: 0, mine: false }) }
+          : thread,
+      ),
+    })),
+  };
+}
+
+type FeedData = InfiniteData<FeedPage, string | null>;
+
+/**
+ * "I prayed" (set_prayed): marks or unmarks the caller on a prayer request. Shows the change at
+ * once, then the server's count; goes back if the save fails (the screen says why). Saves run
+ * one at a time, in order, so quick taps settle on the last one.
+ */
+export function useSetPrayed(groupId: string) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  const queryClient = useQueryClient();
+  const key = groupsKeys.feedTab(userId, groupId, 'prayer');
+  return useMutation({
+    mutationFn: async ({ postId, prayed }: { postId: string; prayed: boolean }) => {
+      const { data, error } = await client.rpc('set_prayed', {
+        p_post_id: postId,
+        p_prayed: prayed,
+      });
+      if (error) throw error;
+      return z.number().int().min(0).parse(data);
+    },
+    scope: { id: `set-prayed-${groupId}` },
+    onMutate: async ({ postId, prayed }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<FeedData>(key);
+      queryClient.setQueryData<FeedData>(key, (data) =>
+        withPrayed(data, postId, (now) =>
+          now.mine === prayed
+            ? now
+            : { mine: prayed, count: Math.max(0, now.count + (prayed ? 1 : -1)) },
+        ),
+      );
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      queryClient.setQueryData(key, context?.previous);
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    onSuccess: (count, { postId, prayed }) => {
+      queryClient.setQueryData<FeedData>(key, (data) =>
+        withPrayed(data, postId, () => ({ count, mine: prayed })),
+      );
+    },
+  });
 }
 
 // ---- Blocking (R6) ---------------------------------------------------------------------------

@@ -213,17 +213,37 @@ isOneToOne: false
                   ]
                 },"notification_prefs": {
                   Row: {
-                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
+                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_prayer": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"prayer_marks": {
+                  Row: {
+                    "created_at": string,"post_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"post_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"post_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "prayer_marks_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "group_posts"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"profiles": {
                   Row: {
@@ -411,6 +431,11 @@ isOneToOne: false
               "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"study_date": string,"study_id": string,"title": string
             }[]
                            },
+"prayer_counts":
+{ Args: { "p_post_ids": (string)[] }; Returns: {
+              "post_id": string,"prayed_by_me": boolean,"prayed_count": number
+            }[]
+                           },
 "record_study_view":
 { Args: { "p_seconds": number,"p_study_id": string }; Returns: {
               "completed": boolean,"current_streak": number
@@ -433,6 +458,9 @@ isOneToOne: false
                            },
 "set_my_timezone":
 { Args: { "p_tz": string }; Returns: undefined
+                           },
+"set_prayed":
+{ Args: { "p_post_id": string,"p_prayed": boolean }; Returns: number
                            },
 "transfer_group_ownership":
 { Args: { "p_group_id": string,"p_new_owner": string }; Returns: undefined

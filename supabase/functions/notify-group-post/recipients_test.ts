@@ -1,6 +1,11 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.13';
 
-import { recipientTokens, recipientUserIds, type RecipientInput } from './recipients.ts';
+import {
+  asPostKind,
+  recipientTokens,
+  recipientUserIds,
+  type RecipientInput,
+} from './recipients.ts';
 
 // R9 recipient rules (task 5.4): author excluded, muted groups, the toggle for the post's kind
 // (missing settings = on), and people who blocked the author (R6).
@@ -38,11 +43,27 @@ Deno.test('a member who muted the group is skipped', () => {
 
 Deno.test('messages follow the New messages toggle, questions the New questions toggle', () => {
   const prefs = [
-    { userId: 'amy', groupMessages: false, groupQuestions: true },
-    { userId: 'ben', groupMessages: true, groupQuestions: false },
+    { userId: 'amy', groupMessages: false, groupQuestions: true, groupPrayer: true },
+    { userId: 'ben', groupMessages: true, groupQuestions: false, groupPrayer: true },
   ];
   assertEquals(recipientUserIds({ ...base, prefs, kind: 'message' }), ['ben']);
   assertEquals(recipientUserIds({ ...base, prefs, kind: 'question' }), ['amy']);
+});
+
+Deno.test('prayer requests follow the Prayer requests toggle only', () => {
+  const prefs = [
+    { userId: 'amy', groupMessages: false, groupQuestions: false, groupPrayer: true },
+    { userId: 'ben', groupMessages: true, groupQuestions: true, groupPrayer: false },
+  ];
+  assertEquals(recipientUserIds({ ...base, prefs, kind: 'prayer' }), ['amy']);
+  assertEquals(recipientUserIds({ ...base, kind: 'prayer' }).sort(), ['amy', 'ben']);
+});
+
+Deno.test("a kind the database might send that we don't know is treated as a message", () => {
+  assertEquals(asPostKind('prayer'), 'prayer');
+  assertEquals(asPostKind('question'), 'question');
+  assertEquals(asPostKind('poll'), 'message');
+  assertEquals(asPostKind(null), 'message');
 });
 
 Deno.test('no saved settings means both toggles are on (R9 defaults)', () => {
