@@ -18,6 +18,36 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · iOS preview on Appetize for a friend with an iPhone (human's request) · DONE (built); waiting on the human's upload
+Human: wanted a friend with an Apple device to view and use the app; asked for a more native way, otherwise Appetize with the latest app, and approved the EAS build.
+- More native ways all need the Apple Developer Program: TestFlight (the right route once the ministry's account exists), and ad hoc installs (registered devices). Expo Go can't run this app (native modules). So Appetize for now.
+- First EAS build `1e548d86-2ccd-4488-92be-54f3d5abea4f` **FAILED** in Install pods: `AppCheckCore` (pulled in by GoogleSignIn, from react-native-nitro-google-signin since 6.1) needs modular headers for `GoogleUtilities` and `RecaptchaInterop`. The library's config plugin adds them, but `app.config.ts` only uses that plugin when `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is set, and the EAS preview environment has none. Every iOS build since 6.1 would have failed the same way.
+- Fix:
+  - new `plugins/with-google-signin-pods.js` (+ `.d.ts`) adds the same three `pod … :modular_headers => true` lines, with the library's own tag, to every iOS build. Running it twice, or together with the library's plugin, changes nothing.
+  - `app.config.ts` applies it to every variant. No change on Android.
+- Test: `app-config.test.ts` adds a test for the lines, their position before `use_native_modules!`, no duplicates, and the mod being present in all 4 variants. It fails when the config change is removed (`Expected: Any<Function>`).
+- `npm run verify:fast` → 61 suites, 993 tests passed; typecheck and lint clean.
+- Windows can't prebuild iOS (`expo prebuild -p ios` skips it), so the EAS build is the proof.
+- Second EAS build `687991c9-7e70-4949-aa66-c0d77f09bdea` (profile `ios-simulator`) → **FINISHED**.
+  - Downloaded to the gitignored `artifacts/ios/grow365-preview-ios-simulator.tar.gz` (31.6 MB, `Grow365Preview.app`). This replaces the 2026-11-29 file.
+  - Info.plist: `net.grow365.app.preview`, "Grow365 Preview", 1.0.0 (1), iphonesimulator. URL schemes include `grow365-preview`.
+  - Bundle check: cloud dev URL present; no `10.0.2.2` or `:54321`. The only `sb_secret_` is the guard string in `src/lib/env.ts`. The 6.1a strings ("I prayed") are present.
+- Same app as APK 1.0.0 (everything up to 6.1a).
+- On iOS: Google is hidden (no iOS client ID in EAS preview). Facebook goes through the browser, for Meta app testers only. Apple shows but can't work until the Apple Developer account exists.
+- Waiting on the human: on Appetize, upload this file as a new version of the existing app, so the link stays the same, then share the link.
+
+### 2026-12-02 · Android test APK for friends (human's request) · DONE (built); sign-in providers follow-up
+Asked for: an .apk that installs on friends' phones. Choice: a local **Preview** build (no EAS, nothing sent to the cloud), connected to cloud dev.
+- How: `APP_VARIANT=preview npx expo prebuild -p android --clean --no-install`, then `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64` with `.env.cloud` loaded into the environment and `NODE_ENV=production` (BUILD SUCCESSFUL in 18m 50s, `artifacts/logs/apk-preview.log`). Afterwards `android/` was regenerated for the dev variant (`npx expo prebuild -p android --clean --no-install`); the next dev build starts from scratch.
+- Output: `artifacts/apk/Grow365-Preview-1.0.0.apk` (gitignored; 83 MB). `aapt`: package `net.grow365.app.preview`, label "Grow365 Preview", version 1.0.0 (1), minSdk 24 (Android 7.0+), target 36, ABIs arm64-v8a, armeabi-v7a, x86_64. `apksigner verify`: verifies (v2, one signer: the template debug key, so it can be sideloaded but not uploaded to Google Play). The JS bundle has the cloud dev URL and no `10.0.2.2` or `:54321`.
+- Check: installed on the emulator (`adb install`), launched with cleared data: Welcome screen, no crash in logcat (`artifacts/screens/apk-preview-launch.png`).
+- Permissions to review before a store release (not added by this build; they come from the Expo template and libraries): `SYSTEM_ALERT_WINDOW`, `USE_BIOMETRIC`/`USE_FINGERPRINT`, launcher badge permissions.
+- Follow-ups for sign-in providers on the Preview identity (email sign-in works as is):
+  1. Google (native sign-in, needs the package and signing key registered): Google Cloud → Credentials → an Android OAuth client for `net.grow365.app.preview` with SHA-1 `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` (the APK's signer per `apksigner --print-certs`; the same template debug key as the dev build).
+  2. Facebook (browser sheet, no SDK, so nothing per package at Meta): Supabase (dev) → Authentication → URL Configuration → Redirect URLs: add `grow365-preview://auth/callback`. While the Meta app is in Development mode only people with an app role can sign in with Facebook: add testers under App roles, or make the app Live (needs the privacy policy and data-deletion URLs, tasks 1.6/6.4/6.5).
+  3. Apple: still `BLOCKED: Apple Developer account` (no provider configured in any build).
+  No rebuild is needed for 1 or 2: the Google Web client ID is already in the APK (the Google button shows).
+
 ### 2026-12-02 · Task 6.1a Group tabs and prayer requests (human's request) · DONE (Android); iOS BLOCKED: Apple Developer account
 Asked for by the human ("prayer requests & info" as a third tab beside Discussion and Questions). Choices (2026-12-02): the tab holds prayer requests only ("Prayer"); its own push switch, on by default; "I prayed" with a count. Plan approved ("yes go"); added to PLAN as 6.1a.
 - **Database** (`20261201194839_group_prayer.sql`, new; nothing applied was edited):

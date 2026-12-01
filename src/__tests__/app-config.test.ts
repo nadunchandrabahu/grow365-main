@@ -12,6 +12,7 @@ import {
   buildNetworkSecurityConfig,
   setNetworkSecurityConfig,
 } from '../../plugins/with-cleartext-allowlist';
+import { addGoogleSignInPods } from '../../plugins/with-google-signin-pods';
 
 const context = {
   config: {},
@@ -226,6 +227,34 @@ describe('app identity (SPEC §8) and permissions', () => {
       'react-native-nitro-google-signin',
       { iosUrlScheme: 'com.googleusercontent.apps.123456-abc123' },
     ]);
+  });
+
+  it('gives Google sign-in pods modular headers in every iOS build, once (pod install fix)', () => {
+    const podfile = [
+      "target 'Grow365Preview' do",
+      '  config = use_native_modules!(config_command)',
+      'end',
+      '',
+    ].join('\n');
+    const patched = addGoogleSignInPods(podfile);
+    for (const pod of ['AppCheckCore', 'GoogleUtilities', 'RecaptchaInterop']) {
+      expect(patched).toContain(`pod '${pod}', :modular_headers => true`);
+    }
+    // Inside the target, before use_native_modules!.
+    expect(patched.indexOf('AppCheckCore')).toBeLessThan(patched.indexOf('use_native_modules'));
+    expect(patched.indexOf("target 'Grow365Preview'")).toBeLessThan(
+      patched.indexOf('AppCheckCore'),
+    );
+    // Running again (or after the library's own plugin, same tag) adds nothing.
+    expect(addGoogleSignInPods(patched)).toBe(patched);
+    // Applied for every variant, with or without an iOS client ID.
+    for (const variant of ['development', 'preview', 'production', 'e2e']) {
+      // withPodfile registers an `ios.podfile` mod (not in ModConfig's type).
+      const { mods } = configFor(variant) as ExpoConfig & {
+        mods?: { ios?: Record<string, unknown> };
+      };
+      expect(mods?.ios?.podfile).toEqual(expect.any(Function));
+    }
   });
 
   it('uses the photo picker without camera or microphone access (task 5.1)', () => {

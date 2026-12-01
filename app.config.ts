@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 import withCleartextAllowlist from './plugins/with-cleartext-allowlist';
+import withGoogleSignInPods from './plugins/with-google-signin-pods';
 
 /**
  * APP_VARIANT picks the identity (DECISIONS D13). Every EAS profile sets it
@@ -192,7 +193,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
   };
 
+  // iOS: Google sign-in's pods need modular headers in every build, with or without the
+  // Google plugin above (otherwise `pod install` fails).
+  const withPods = withGoogleSignInPods(expoConfig);
   return variant === 'e2e'
-    ? withCleartextAllowlist(expoConfig, { hosts: [...E2E_CLEARTEXT_HOSTS] })
-    : expoConfig;
+    ? withCleartextAllowlist(withPods, { hosts: [...E2E_CLEARTEXT_HOSTS] })
+    : withPods;
 };

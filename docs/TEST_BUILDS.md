@@ -1,0 +1,72 @@
+# Test APKs (Android, sideloaded)
+
+Android APKs we share with friends and testers (installed straight from the file, not through Google Play). Started 2026-12-02 at the human's request. Store builds (EAS, Google Play, App Store) are separate and come in Phase 6/7.
+
+## Version numbers (the human's rule, 2026-12-02)
+
+Every new test APK gets the next version. The middle number goes up in steps of 2, from 0 to 8. After `x.8.0`, the next version is the next whole number:
+
+```
+1.0.0 → 1.2.0 → 1.4.0 → 1.6.0 → 1.8.0 → 2.0.0 → 2.2.0 → … → 2.8.0 → 3.0.0 → …
+```
+
+The last number stays 0.
+
+Android also needs a whole number (`versionCode`) that goes up by 1 with each build, so a new APK installs over the old one and keeps the tester's sign-in and data. It follows from the version:
+
+`versionCode = (major − 1) × 5 + minor ÷ 2 + 1`
+
+| Version | versionCode |
+|---|---|
+| 1.0.0 | 1 |
+| 1.2.0 | 2 |
+| 1.4.0 | 3 |
+| 1.6.0 | 4 |
+| 1.8.0 | 5 |
+| 2.0.0 | 6 |
+| 2.2.0 | 7 |
+
+**Next version: 1.2.0 (versionCode 2).** Update this line after each build.
+
+## How to build one
+
+1. Set the version in `app.config.ts`: `version` (e.g. `'1.2.0'`) and `android.versionCode` (e.g. `2`). These are shared by every variant. EAS builds take `versionCode` from EAS (`appVersionSource: "remote"`), so this only matters for local APKs.
+2. Make sure there's enough memory: stop our own emulator and local Metro (port 8082). The build needs about 4 GB.
+3. Regenerate the native project for the Preview identity:
+   ```
+   APP_VARIANT=preview npx expo prebuild -p android --clean --no-install
+   ```
+4. Build with the cloud dev values in the environment. Load `.env.cloud` without printing it, then set `APP_VARIANT=preview` and `NODE_ENV=production`. Then run:
+   ```
+   cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-daemon
+   ```
+   A build from a clean start takes about 20 minutes.
+5. Check it:
+   - `aapt dump badging`: the package is `net.grow365.app.preview` and the version is the new one.
+   - `apksigner verify --print-certs`: it verifies, and the SHA-1 is `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`. Google sign-in only works with this key.
+   - The JS bundle contains the cloud dev URL, and no `10.0.2.2` or `:54321`.
+   - Install it on the emulator and launch it.
+6. Copy it to `artifacts/apk/Grow365-Preview-<version>.apk` (gitignored), and add a row to the log below.
+7. Put `android/` back for development: `npx expo prebuild -p android --clean --no-install`.
+
+What testers get:
+- **App:** "Grow365 Preview", which installs beside the dev build.
+- **Backend:** cloud dev.
+- **Sign-in:** email and Google work. Facebook works only for people with a role on the Meta app while it's in Development mode. Apple is blocked until the Apple Developer account exists.
+
+## iPhone viewers (Appetize)
+
+Until the Apple Developer account exists, iPhone users can't install the app; TestFlight is the route after that. Until then they use it in the browser through Appetize, which runs an iOS simulator build:
+
+1. `npx eas build --profile ios-simulator --platform ios` (ask the human first; it needs no Apple credentials).
+2. Download the `.tar.gz` to `artifacts/ios/grow365-preview-ios-simulator.tar.gz`. Check Info.plist and the bundle, as for the APK.
+3. The human uploads it on Appetize as a new version of the existing app, so the shared link stays the same.
+
+It uses the same version as the APK built from the same code. In the log, the Version column then reads "(iOS sim)".
+
+## Log
+
+| Version | versionCode | Date | What's in it | File |
+|---|---|---|---|---|
+| 1.0.0 | 1 | 2026-12-02 | Everything up to task 6.1a (group tabs and "I prayed"). | `artifacts/apk/Grow365-Preview-1.0.0.apk` |
+| 1.0.0 (iOS sim) | 1 | 2026-12-02 | Same code as the 1.0.0 APK, plus the iOS pods fix. EAS build `687991c9`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator.tar.gz` |
