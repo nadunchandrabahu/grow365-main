@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 
+import { signOutOfGoogle } from '@/features/auth/api/socialSignIn';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { unregisterThisPhone } from '@/features/notifications/lib/pushToken';
 
@@ -17,6 +18,8 @@ export function useSignOut() {
       await unregisterThisPhone(client);
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) throw error;
+      // Task 6.1: forget the Google account picked on this phone, so the next person chooses.
+      await signOutOfGoogle();
     },
   });
 }

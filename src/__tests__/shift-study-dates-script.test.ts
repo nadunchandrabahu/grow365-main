@@ -11,6 +11,8 @@ import {
   parseShiftDays,
   shiftSql,
   shiftStudyDates,
+  socialSql,
+  makeSocialAccount,
 } from '../../scripts/shift-study-dates';
 
 describe('parseShiftDays', () => {
@@ -132,10 +134,51 @@ describe('createShiftServer', () => {
     expect(shift).not.toHaveBeenCalled();
   });
 
+  it('turns an e2e account into a new social account on request (task 6.1)', async () => {
+    const social = jest.fn();
+    const shifts = createShiftServer({ token: 'abc123', shift: jest.fn(), social });
+    const port = await shifts.listen();
+    expect(
+      (await post(port, '/abc123/social?email=e2e.1764560000000%40test.local&provider=google'))
+        .status,
+    ).toBe(200);
+    expect((await post(port, '/wrong/social?email=x&provider=google')).status).toBe(404);
+    await shifts.close();
+    expect(social.mock.calls).toEqual([['e2e.1764560000000@test.local', 'google']]);
+  });
+
   it('listens only on 127.0.0.1', async () => {
     const shifts = createShiftServer({ token: 't', shift: jest.fn() });
     await shifts.listen();
     expect(shifts.server.address()).toMatchObject({ address: '127.0.0.1' });
     await shifts.close();
+  });
+});
+
+describe('socialSql (task 6.1)', () => {
+  it('sets the provider and clears the Terms for one e2e account', () => {
+    const sql = socialSql('e2e.1764560000000@test.local', 'facebook');
+    expect(sql).toContain("where email = 'e2e.1764560000000@test.local'");
+    expect(sql).toContain(
+      "jsonb_build_object('provider', 'facebook', 'providers', jsonb_build_array('facebook'))",
+    );
+    expect(sql).toContain('update public.profiles set terms_accepted_at = null');
+  });
+
+  it.each([
+    ['alice@test.local', 'google'],
+    ["e2e.1764560000000@test.local'; drop table x; --", 'google'],
+    ['e2e.1764560000000@test.local', 'email'],
+    ['e2e.1764560000000@test.local', "google'"],
+    [null, 'google'],
+  ])('refuses %j / %j', (email, provider) => {
+    expect(() => socialSql(email, provider)).toThrow();
+  });
+
+  it('checks the target is local before changing anything', () => {
+    const run = jest.fn(() => '');
+    makeSocialAccount('e2e.1764560000000@test.local', 'google', run);
+    expect(run.mock.calls[0]).toEqual(['select 1']);
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });

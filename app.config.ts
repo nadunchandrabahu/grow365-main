@@ -53,6 +53,26 @@ function googleServicesFile(): { googleServicesFile?: string } {
     : {};
 }
 
+/**
+ * Google sign-in on iOS (task 6.1) returns to the app through the reversed iOS client ID as a
+ * URL scheme. It comes from the same public variable the app reads; without it the plugin is
+ * left out (Android needs no plugin: the Web client ID is passed at runtime) and the app hides
+ * the Google button on iOS.
+ */
+export function googleSignInPlugin(
+  iosClientId: string | undefined,
+): [string, { iosUrlScheme: string }] | null {
+  const match = /^([0-9]+-[a-z0-9]+)\.apps\.googleusercontent\.com$/.exec(
+    iosClientId?.trim() ?? '',
+  );
+  return match
+    ? [
+        'react-native-nitro-google-signin',
+        { iosUrlScheme: `com.googleusercontent.apps.${match[1]}` },
+      ]
+    : null;
+}
+
 /** The only host the e2e APK may reach over plain http (emulator → PC). */
 export const E2E_CLEARTEXT_HOSTS = ['10.0.2.2'] as const;
 
@@ -69,6 +89,7 @@ function readVariant(raw: string | undefined): AppVariant {
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = readVariant(process.env.APP_VARIANT);
   const { name, id, scheme } = VARIANTS[variant];
+  const googlePlugin = googleSignInPlugin(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
 
   const expoConfig: ExpoConfig = {
     ...config,
@@ -83,6 +104,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       bundleIdentifier: id,
       icon: ICONS.icon,
+      // Sign in with Apple (task 6.1): the capability must also be on the App ID (EAS syncs it).
+      usesAppleSignIn: true,
     },
     android: {
       package: id,
@@ -145,6 +168,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           enableBackgroundRemoteNotifications: false,
         },
       ],
+      // Sign in with Apple (task 6.1, iOS only): adds the entitlement.
+      'expo-apple-authentication',
+      ...(googlePlugin ? [googlePlugin] : []),
       [
         'expo-splash-screen',
         {

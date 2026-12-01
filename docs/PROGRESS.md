@@ -18,6 +18,112 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Task 6.1 Sign in with Apple, Google and Facebook · DONE (Android) · Apple: BLOCKED: Apple Developer account
+Plan approved by the human (2026-12-01), with Facebook added at their request through the browser (no Facebook SDK), the two native packages, and removing `react-native-pager-view` in the same rebuild.
+Changed:
+- Database (migration `20261201064605_social_sign_in.sql`):
+  - `profiles.terms_accepted_at` may be null.
+  - The sign-up trigger gives a new Google, Apple or Facebook user a profile without the Terms. The name comes from `full_name`, then `name`, cut to 40 characters, otherwise "Friend". Social is recognised only by `raw_app_meta_data.provider`, which only Supabase Auth writes; user metadata can't skip the Terms.
+  - `accept_terms(name, timezone)` (definer body in private, allowlisted, `assert_caller`) records the Terms once.
+  - `apple_auth_tokens` is server only.
+- Edge Functions:
+  - New `apple-token` exchanges Apple's one-time code for a refresh token and stores it, only for the caller's own Apple ID and allowed bundle IDs.
+  - `delete-account` revokes that token with Apple after removing the avatars and before deleting. If the revoke fails, the account is kept and the person sees "try again".
+  - Shared `_shared/apple.ts` signs Apple's ES256 client secret with WebCrypto (no new dependency).
+- App:
+  - Welcome and Sign in show Continue with Google and Continue with Facebook, plus Apple's own button on iPhones (`SocialSignInButtons`).
+  - Google uses `react-native-nitro-google-signin` (Credential Manager), and Apple uses `expo-apple-authentication`. Both send an ID token with a nonce (Google and Apple get the SHA-256; Supabase gets the original).
+  - Facebook uses `signInWithOAuth`, then `WebBrowser.openAuthSessionAsync`, and returns to `<scheme>://auth/callback?code=…` (PKCE). `+native-intent` keeps the router off that link, and `authCallback.ts` validates it with zod.
+  - The client now uses `flowType: 'pkce'`. Email codes are unaffected (proved by the full e2e).
+  - New social accounts land on **Finish sign-up**, with the name, the Terms box, Sign out or Delete this account. The `(app)` guard shows only that screen (and Delete account) until the profile says the Terms are accepted. Social accounts wait for their profile, so the app never flashes first; email accounts don't wait.
+  - Profile hides Change password for accounts without a password. Sign out also clears the Google account choice on the phone.
+  - Optional `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` are checked by `env.ts`. Without them the Google button is hidden.
+  - `app.config.ts` adds `usesAppleSignIn` and the Apple plugin. The Google plugin is added only when the iOS client ID exists, and gets its reversed URL scheme from it.
+  - Theme tokens: Google's light and dark button colours and Meta's blue (`#0866FF`, 4.8:1 with white), each with a contrast rule. The logos are SVGs in `assets/images/brands/`, rendered by expo-image.
+  - `react-native-pager-view` is removed (D12 updated; Jest mock and CLAUDE.md stack line too).
+- Docs:
+  - SPEC: §2 sign-in screens, §4 profiles and `apple_auth_tokens`, §6 `accept_terms`, `apple-token` and the `delete-account` step.
+  - SETUP §4b: step-by-step Google, Facebook and Apple setup, with secrets going only into the dashboard.
+  - DECISIONS D7 (Facebook and why browser) and D12.
+  - PLAN 6.1 and STORE_COMPLIANCE 4.8.
+- Test support:
+  - `tests.create_social_user()` pgTAP helper.
+  - The e2e helper server gains `POST /<token>/social`, local only, for `e2e.<n>@test.local` accounts only, with Jest tests. `.maestro/scripts/make-social.js` drives it.
+Proof:
+- `npm run verify` (`artifacts/logs/verify-6.1.log`) → typecheck and lint clean (0 warnings), Jest 967 passed (894 before), pgTAP 837 (795 before), Deno 142 (119 before).
+  - The first `verify` while the Pixel build was compiling timed out in 78 Jest tests (5 s test limits, a suite took 78 s); the same run on an idle PC passed everything.
+  - pgTAP (`social_sign_in.test.sql`, 41):
+    - Google, Facebook and Apple profiles with the right name and no Terms.
+    - Long, blank and control-character names.
+    - Another provider, an email user without Terms, and spoofed user metadata are all refused, leaving no user behind.
+    - `accept_terms`: a refused name records nothing; it saves name, timezone and time once, then changes nothing; an invalid timezone is ignored; another user is refused (NOT_ALLOWED); anon is refused (42501); a direct update of the column is refused.
+    - `apple_auth_tokens`: no policies; no access for signed-in users or anon; the service role can write; cascade on delete.
+    - Plus the allowlist in `security.test.sql`.
+  - Deno (23 new):
+    - The ES256 secret verified with the public key.
+    - Exchange and revoke: success, Apple errors, network errors and bad replies.
+    - `apple-token`: success, another Apple ID, no Apple identity, client ID not allowed, no session, method, bad bodies, not configured, exchange failure, save failure.
+    - `delete-account`: revoke before delete, no token, Apple refuses, Apple unreachable, secrets missing, token unreadable.
+  - Jest (65 new):
+    - Buttons per build and platform.
+    - Google nonce hashing and the account picker (every account on the phone; Google's dialog when there's none).
+    - Cancels are quiet; Play services, misconfiguration, banned and offline messages.
+    - Facebook URL, browser sheet and code exchange, dismiss, no email, provider off, bad return link.
+    - Apple token, name and `apple-token` call, including that call failing harmlessly, and cancel.
+    - The Terms step: blocks the app, needs the box, saves name and timezone then opens Home, Apple name suggestion, never suggests "Friend", refused name, sign out (clears Google), delete.
+    - A returning account goes straight to Home; Profile has no Change password.
+    - Callback parsing, env, errors, app config, the e2e helper.
+- Cloud dev (the human's standing OK for cloud dev): `db push` → `20261201064605_social_sign_in.sql` applied; `functions deploy apple-token delete-account` → deployed.
+  - Probes without a session: `apple-token` → 401 NOT_AUTHENTICATED; `rpc/accept_terms` → 401 / 42501.
+- Native: `expo prebuild -p android` then `expo run:android` → BUILD SUCCESSFUL on the emulator (6m 42s) and the Pixel (installed, opens on the cloud Metro).
+- Maestro `.maestro/social-sign-in.yaml` (tags auth, backend, social; `artifacts/logs/e2e-social-sign-in.log`) → passed in 3m 7s.
+  - Welcome and Sign in buttons.
+  - A new account turned into a first-time Google account sees only Finish sign-up; Continue without the box is refused.
+  - Name and Terms → Home greets "Sam Social"; Profile has no Change password.
+  - Signing in again goes straight to Home.
+- Full `npm run e2e` (required: session client and route guard changed; `artifacts/logs/e2e-6.1-full.log`) → **incomplete**. The first 14 flows passed, including every auth one: Auth session, Change password, Delete account, Group push offer, Groups create, discussion and join, Health, Home, Journal, Launch, Bookmarks and My Studies, Moderation, Notifications. Then Claude Code's low-memory reaper stopped the emulator and the local Metro, and the last 9 flows failed at once with no device (each in under 5 s): Password reset, Profile links, Profile, Reader, Sign up, Social sign-in, Reader spike, Streak, Themes. Social sign-in had passed on its own just before. Re-run.
+  - 2026-12-01/02, second full `npm run e2e` after the Google picker and Android Apple changes (`artifacts/logs/e2e-6.1-full-rerun.log`) → 19/23 passed, including all 9 that hadn't run. Four failures, none from the app:
+    - Groups discussion and Moderation: Carol's seeded post was still hidden by the first run's Moderation flow (the database hadn't been reset since); confirmed `hidden_at` set on the post.
+    - Bookmarks and My Studies and Social sign-in: the local test helper refused ("the Supabase CLI did not report the local stack as its target") while the PC had about 1 GB of memory free; the CLI answered normally once tested by hand.
+    - The new Apple steps passed: the Apple button is first, tapping it with Apple switched off shows "Signing in with Apple isn't available right now…" and Welcome stays; screenshots `social-apple-off-light`, `social-welcome-dark` (white Apple button, black logo) checked.
+  - `npx supabase db reset` (local), then those 4 again (`--include-tags library,discussion,moderation,social`; `artifacts/logs/e2e-6.1-failed-rerun.log`) → Groups discussion, Bookmarks and My Studies, Moderation passed; Social sign-in refused again at the same helper step with about 1 GB free (the Apple steps passed again).
+  - The helper's refusal now includes the CLI's exit status and signal (never its output), so a CLI that didn't start can be told from a wrong target (`scripts/shift-study-dates.js`; its 28 Jest tests pass).
+  - Social sign-in re-run with about 4.6 GB commit free (2026-12-02): `npm run e2e -- --include-tags social -e METRO_URL=http://10.0.2.2:8082` **1/1 passed** (5m 57s), log `artifacts/logs/e2e-social-rerun2.log`. Screenshots checked: `artifacts/screens/social-welcome-light.png`, `social-welcome-dark.png` (Apple black on light, white on dark), `social-apple-off-light.png` (the not-available message, Welcome stays), `social-sign-in-light.png`, `social-finish-light.png`, `social-finish-dark.png`, `social-profile-light.png` (no Change password). Every e2e flow has now passed since the 6.1 changes.
+- Screenshots: `artifacts/screens/social-welcome-light.png`, `social-welcome-dark.png`, `social-sign-in-light.png`, `social-finish-light.png`, `social-finish-dark.png`, `social-profile-light.png`.
+  - Checked: Google's light and dark buttons with the full-colour G, Facebook's blue with the white "f", the "or use your email" divider, Finish sign-up in dark, Profile without Change password.
+  - For these screenshots Metro had a **placeholder** Google client ID in the shell (no file), only so the Google button rendered; it can't sign in. The light Welcome is the Cream theme left by the previous account; dark was retaken after it signed out.
+Human setup needed first (docs/SETUP.md §4b):
+1. Google Cloud: consent screen; Web client (ID and secret into Supabase dev → Providers → Google); Android client for `net.grow365.app.dev` with SHA-1 `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` (the dev build's debug key).
+2. Tell Claude the Web client ID (public) for `.env.cloud`; then restart `npm run start:cloud`. (2026-12-01: received; added to `.env.cloud` as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, placeholder documented in `.env.example`. The Android client ID needs no entry in the app.)
+3. Meta: Facebook Login app, redirect URI `https://<dev-ref>.supabase.co/auth/v1/callback`; App ID and secret into Supabase dev → Providers → Facebook; add yourself or testers under App roles.
+4. Supabase dev → URL Configuration → Redirect URLs: `grow365-dev://auth/callback`.
+Device results so far: 2026-12-01: Google set up on cloud dev (consent screen, Web and Android clients, Supabase provider). Claude restarted the cloud Metro with the Web client ID; the human reports Google sign-in works on the Pixel.
+  - Found on the Pixel: after signing out, Continue with Google offered only the account used before. Cause: the picker started with the library's `signIn()`, which lists only accounts already used with the app. Fix: the button now opens `createAccount()` (every Google account on the phone), with Google's own dialog when the phone has none. Jest: socialSignIn 31 passed (the picker test now asserts the unfiltered sheet); `npm run verify:fast` → 968 passed, typecheck and lint clean. Re-checked on the Pixel by the human: all accounts listed, "all good".
+  - Facebook set up on cloud dev (Meta app `Grow365 Dev` in Development mode, `email` + `public_profile`, redirect URI = Supabase callback; Supabase provider on; redirect URL `grow365-dev://auth/callback`). The human reports Facebook sign-in works on the Pixel.
+  - Added at the human's request (2026-12-01; D7 updated): **Continue with Apple on Android**, first of the three buttons, drawn to Apple's rules (black with the white logo on light and Cream, white with the black logo on dark; tokens `appleButton`/`onAppleButton` with a contrast rule; logos `assets/images/brands/apple-white.svg`, `apple-black.svg`). It opens Apple's page in the browser sheet like Facebook (`signInInBrowser`, scopes `name email`), so it works on Android once Apple is set up in Supabase (SETUP §4b steps 3–4: Services ID and a 6-month client secret); iPhones keep Apple's native button. Code only, no rebuild.
+    - Both browser providers now first read the backend's public `/auth/v1/settings` (publishable key only). Found while doing this: with a provider switched off, `signInWithOAuth` makes no request, so the sheet would have opened on Supabase's raw "provider is not enabled" JSON; now the app says "Signing in with Apple/Facebook isn't available right now. Sign in another way." and the browser stays closed. Unreadable settings fall back to opening the browser; offline shows the offline message.
+    - Proof: Jest socialSignIn 38 (7 new: Android button order Apple → Google → Facebook, Apple's page and code exchange, Apple switched off, closing the sheet; Facebook switched off, settings unreadable, offline) and themes contrast; `npm run verify:fast` → 978 passed, typecheck and lint clean. `.maestro/social-sign-in.yaml` now taps Apple on Welcome (Apple is off locally) and expects the message, screenshot `social-apple-off-light`: passed in both e2e runs below.
+    - Gap (D7): an Apple account made through the browser has no stored Apple token, so deleting it can't revoke Apple's access until that Apple ID signs in once on an iPhone. Follow-up once the Apple Developer account exists.
+    - Pixel check: Welcome and Sign in show Continue with Apple first (black in light, white in dark); tapping it on cloud dev (Apple off) shows the "isn't available right now" message without opening a sheet; Facebook still opens. → Human: "works" (2026-12-01).
+  - 2026-12-02: checklist items 5 (same email opens the existing account, no Terms step), 6 (Google-only account: no Change password; Delete account returns to Welcome) and 7 (email sign-in, Forgot password) → Human: "those checks work too". The interrupted Maestro flows have all passed since (e2e section above). Final `npm run verify:fast` (`artifacts/logs/verify-fast-6.1-final.log`) → 978 passed, typecheck and lint clean.
+Device checklist (Pixel, cloud dev, after the setup):
+1. Welcome shows Continue with Google, Continue with Facebook, then "or use your email"; Sign in shows them below the form.
+2. Google with an account not used before → Google's account sheet → Finish sign-up with your Google name → tick the Terms → Continue → Home.
+3. Sign out, Continue with Google again → you choose the account again → straight to Home (no Terms).
+4. Facebook → Facebook's page in a sheet → log in → back in the app → Finish sign-up → Home. Closing the sheet instead does nothing.
+5. If your Google email is the same as an existing email account, Google opens that same account (its journal and streak), with no Terms step.
+6. On a Google-only account: Profile has no Change password; Delete account (on a throwaway account) works and returns to Welcome.
+7. Email sign-in and Forgot password (code) still work.
+Not verified / risks:
+- Apple: code, tests and Deno only; device, entitlement and secrets: `BLOCKED: Apple Developer account`.
+- `apple-token` is best effort: if it fails at first Apple sign-in, that account's Apple access isn't revoked at deletion until a later Apple sign-in stores a token.
+- A social user who never accepts the Terms keeps an unused account until they sign in again or delete it from Finish sign-up.
+- Accepting the Terms is enforced by the app's route guard; the database records it but data calls don't check it.
+- Meta may ask for business verification when the Facebook app goes Live (6.4/6.5).
+- The cloud Metro on 8081 was started before the new packages were installed; if the Pixel shows a red "module not found" screen, restart `npm run start:cloud`.
+Follow-ups: Apple on both platforms once the Apple Developer account exists (SETUP §4b steps 3–5, then the iPhone check); store Apple tokens for accounts made on Android (D7 gap); renew the Apple client secret every 6 months.
+Next: 6.2 Security review, when the human asks.
+
 ### 2026-12-01 · Home redesign (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
 The human asked for a more modern, cinematic Home: day cards with the neighbours peeking in, a slicker swipe, the study's description under the picture without scrolling, and long names that don't break mid-name.
 Changed:

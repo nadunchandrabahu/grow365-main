@@ -16,7 +16,7 @@ Paths are in backticks so they are not auto-imported. Open them when you need th
 - Expo SDK 58 (React Native 0.88, React 19.3), TypeScript strict, Expo Router with routes in `src/app/`. Run on phones with development builds, not Expo Go.
 - Supabase: Postgres + RLS, Auth (email + password, 6-digit email codes), Storage, Realtime, Edge Functions (Deno), pg_cron.
 - App data: `@supabase/supabase-js`, TanStack Query (server state), Zustand (small client state), react-hook-form + zod.
-- UI: StyleSheet + design tokens in `src/theme/` (no hard-coded colours), Lexend font, expo-image, react-native-pager-view (home carousel), react-native-webview (study reader).
+- UI: StyleSheet + design tokens in `src/theme/` (no hard-coded colours), Lexend font, expo-image, react-native-webview (study reader). The home carousel is a Reanimated ScrollView (D12).
 - Device: expo-secure-store (session encryption key), expo-notifications, expo-image-picker + expo-image-manipulator, expo-localization.
 - Tests: Jest (jest-expo) + React Native Testing Library, pgTAP through the Supabase CLI, Deno tests for Edge Functions, Maestro E2E on the Android emulator.
 - Content pipeline: Google Form → Google Sheet → Apps Script (`apps-script/`) → Edge Function `ingest-study`.

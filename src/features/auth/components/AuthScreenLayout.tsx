@@ -9,6 +9,8 @@ type Props = {
   testID: string;
   title: string;
   subtitle?: string;
+  /** True for a screen without a native header above it, so content clears the status bar. */
+  topInset?: boolean;
   children: ReactNode;
 };
 
@@ -17,7 +19,7 @@ type Props = {
  * sizes, and a heading announced as a header. Back navigation comes from the native header
  * set in `src/app/(auth)/_layout.tsx`.
  */
-export function AuthScreenLayout({ testID, title, subtitle, children }: Props) {
+export function AuthScreenLayout({ testID, title, subtitle, topInset = false, children }: Props) {
   const { colors, spacing, typography } = useTheme();
   // The native header sits above this view, so the keyboard's overlap is measured from below it
   // (Expo's keyboard guide). 0 where there's no header.
@@ -25,7 +27,7 @@ export function AuthScreenLayout({ testID, title, subtitle, children }: Props) {
   return (
     <SafeAreaView
       testID={testID}
-      edges={['bottom', 'left', 'right']}
+      edges={topInset ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
       {/* Both platforms: Android draws edge to edge (SDK 58), so the window no longer shrinks

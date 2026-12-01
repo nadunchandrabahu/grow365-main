@@ -37,6 +37,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"apple_auth_tokens": {
+                  Row: {
+                    "client_id": string,"created_at": string,"refresh_token": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"created_at"?: string,"refresh_token": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "client_id"?: string,"created_at"?: string,"refresh_token"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"blocked_terms": {
                   Row: {
                     "term": string
@@ -213,14 +227,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
+                    "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string | null,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_path"?: string | null,"created_at"?: string,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at": string,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"created_at"?: string,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_path"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -321,7 +335,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_bookmark":
+            "accept_terms":
+{ Args: { "p_display_name": string,"p_timezone": string }; Returns: undefined
+                           },
+"add_bookmark":
 { Args: { "p_study_id": string }; Returns: undefined
                            },
 "create_group":

@@ -26,6 +26,15 @@ const REQUIREMENTS: { fg: ColorToken; bg: ColorToken; min: number; use: string }
   { fg: 'onDanger', bg: 'danger', min: BODY_TEXT, use: 'text on destructive buttons' },
   { fg: 'onScrim', bg: 'scrim', min: BODY_TEXT, use: 'text over cover photos, on the fade' },
   { fg: 'onScrim', bg: 'brandPanel', min: BODY_TEXT, use: 'text on the missing-cover panel' },
+  { fg: 'onGoogleButton', bg: 'googleButton', min: BODY_TEXT, use: 'the Google button label' },
+  { fg: 'onFacebookButton', bg: 'facebookButton', min: BODY_TEXT, use: 'the Facebook button label' },
+  { fg: 'onAppleButton', bg: 'appleButton', min: BODY_TEXT, use: 'the Apple button label (Android)' },
+  ...BACKGROUNDS.map((bg) => ({
+    fg: 'googleButtonOutline' as const,
+    bg,
+    min: LARGE_TEXT_OR_ICON,
+    use: 'the Google button edge',
+  })),
   ...(['icon', 'iconAccent', 'outline', 'primary'] as const).flatMap((fg) =>
     BACKGROUNDS.map((bg) => ({ fg, bg, min: LARGE_TEXT_OR_ICON, use: 'icons and control edges' })),
   ),

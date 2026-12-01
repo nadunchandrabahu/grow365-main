@@ -14,12 +14,15 @@
 // API first (avatars.ts). If that fails, the account is NOT deleted and the caller gets
 // DELETE_FAILED, so they can try again and no photo outlives the account.
 //
-// Later tasks extend this before the auth user is deleted:
-// - 6.1: revoke Sign in with Apple tokens.
+// Sign in with Apple (task 6.1, Apple 5.1.1(v)): if the account has an Apple refresh token
+// (stored by apple-token at first Apple sign-in), it is revoked with Apple after the avatars and
+// before the account goes. If that fails, the account is kept and the caller gets DELETE_FAILED,
+// like the avatars. Accounts without an Apple token skip this step.
 //
 // Pure module: the caller and the Auth admin call are injected (index.ts wires the real ones),
 // so the Deno tests need no network or keys. Never log the token, the email or the body.
 
+import { type AppleDeps, AppleError, revokeToken } from '../_shared/apple.ts';
 import { errorResponse, jsonResponse } from '../_shared/http.ts';
 
 export type DeleteAuthUserResult = {
@@ -31,12 +34,18 @@ export type Caller = {
   userId: string;
   /** Removes every file in avatars/{userId}/; throws when that fails. */
   removeAvatars: (userId: string) => Promise<unknown>;
+  /** The caller's stored Apple refresh token, or null without one; throws when it can't read. */
+  appleToken: (userId: string) => Promise<StoredAppleToken | null>;
   deleteAuthUser: (userId: string) => Promise<DeleteAuthUserResult>;
 };
+
+export type StoredAppleToken = { refreshToken: string; clientId: string };
 
 export type DeleteAccountDeps = {
   /** Resolves the caller from the request's session, or null when it isn't a valid user JWT. */
   authenticate: (request: Request) => Promise<Caller | null>;
+  /** Apple's endpoints and the signing key; null when the Apple secrets aren't set. */
+  apple: AppleDeps | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,6 +75,18 @@ export function createDeleteAccountHandler(deps: DeleteAccountDeps) {
     } catch {
       // Logged as a code only: never the user id, token or file names.
       console.error('delete-account: AVATAR_REMOVAL_FAILED');
+      return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
+    }
+
+    try {
+      const token = await caller.appleToken(caller.userId);
+      if (token !== null) {
+        if (deps.apple === null) throw new AppleError('APPLE_NOT_CONFIGURED');
+        await revokeToken(deps.apple, token.clientId, token.refreshToken);
+      }
+    } catch (error) {
+      const code = error instanceof AppleError ? error.message : 'APPLE_TOKEN_READ_FAILED';
+      console.error(`delete-account: ${code}`);
       return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
     }
 

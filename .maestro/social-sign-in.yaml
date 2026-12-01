@@ -1,0 +1,156 @@
+# Task 6.1: Continue with Google / Facebook (and Apple on iPhones) on Welcome and Sign in, and the
+# first-sign-in Terms step. Real Google and Facebook sign-ins can't reach the local stack, so the
+# flow signs up with email, turns that account into a new Google account on the local database
+# (scripts/make-social.js, through `npm run e2e`'s local helper), and signs in again: from there
+# the app sees exactly what a first Google sign-in sees. The buttons' own sign-ins are covered by
+# Jest (socialSignIn.test.tsx) and the device checklist.
+# The Google button shows only when Metro has EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID; Facebook always.
+appId: ${APP_ID}
+name: Social sign-in and Terms
+tags:
+  - auth
+  - backend
+  - social
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+
+# Welcome: the social buttons, then "or use your email" and the email options.
+- assertVisible:
+    id: welcome-social-facebook
+- assertVisible: Continue with Facebook
+- assertVisible:
+    id: welcome-create-account
+- takeScreenshot: screens/social-welcome-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/social-welcome-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Apple on Android (Apple's page in the browser sheet). The local backend has Apple switched off,
+# so the app says so instead of opening the browser on Supabase's raw error.
+- assertVisible:
+    id: welcome-social-apple
+- tapOn:
+    id: welcome-social-apple
+- extendedWaitUntil:
+    visible: Signing in with Apple isn’t available right now. Sign in another way.
+    timeout: 15000
+    label: A switched-off provider is explained, not opened
+- assertVisible:
+    id: welcome-screen
+- takeScreenshot: screens/social-apple-off-light
+
+# Sign in: the same buttons below the email form.
+- tapOn:
+    id: welcome-sign-in
+- extendedWaitUntil:
+    visible:
+      id: sign-in-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: sign-in-social-facebook
+- takeScreenshot: screens/social-sign-in-light
+- back
+
+# A new account, turned into a first-time Google account.
+- runFlow:
+    file: subflows/create-account.yaml
+    env:
+      NEW_PASSWORD: socialpass1
+- runFlow: subflows/sign-out.yaml
+- runScript:
+    file: scripts/make-social.js
+    env:
+      EMAIL: ${output.newEmail}
+      PROVIDER: google
+- tapOn:
+    id: welcome-sign-in
+- extendedWaitUntil:
+    visible:
+      id: sign-in-screen
+    timeout: 15000
+- tapOn:
+    id: sign-in-email
+- inputText: ${output.newEmail}
+- tapOn:
+    id: sign-in-password
+- inputText: socialpass1
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+
+# The Terms come first: nothing else of the app shows.
+- extendedWaitUntil:
+    visible:
+      id: finish-sign-up-screen
+    timeout: 30000
+    label: A first social sign-in asks for the Terms
+- assertVisible: Welcome to Grow365
+- assertNotVisible:
+    id: home-screen
+- takeScreenshot: screens/social-finish-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/social-finish-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Continue without the Terms box: refused, still here.
+- scrollUntilVisible:
+    element:
+      id: finish-sign-up-submit
+- tapOn:
+    id: finish-sign-up-submit
+- assertVisible: Accept the Terms of Use and Privacy Policy to continue.
+- assertVisible:
+    id: finish-sign-up-screen
+
+# Change the name, accept, continue: Home greets with the new name.
+- tapOn:
+    id: finish-sign-up-name
+- eraseText
+- inputText: Sam Social
+- hideKeyboard
+- tapOn:
+    id: finish-sign-up-terms
+- scrollUntilVisible:
+    element:
+      id: finish-sign-up-submit
+- tapOn:
+    id: finish-sign-up-submit
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+    label: Home opens once the Terms are accepted
+- assertVisible:
+    id: home-name
+    text: Sam Social
+
+# Profile: no Change password for an account without a password.
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-edit
+    timeout: 15000
+- assertNotVisible:
+    id: profile-change-password
+- takeScreenshot: screens/social-profile-light
+
+# Signing in again goes straight to Home (the Terms are recorded once).
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: ${output.newEmail}
+      E2E_PASSWORD: socialpass1
+- assertNotVisible:
+    id: finish-sign-up-screen
+- runFlow: subflows/sign-out.yaml

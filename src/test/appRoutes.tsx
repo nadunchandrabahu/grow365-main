@@ -6,6 +6,7 @@ import AppearanceRoute from '@/app/(app)/profile/appearance';
 import NotificationsRoute from '@/app/(app)/profile/notifications';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
+import FinishSignUpRoute from '@/app/(app)/finish-sign-up';
 import EditProfileRoute from '@/app/(app)/profile/edit';
 import ProfileRoute from '@/app/(app)/(tabs)/profile';
 import TabsLayout from '@/app/(app)/(tabs)/_layout';
@@ -51,6 +52,7 @@ export const APP_ROUTES = {
   '(app)/groups/post/[id]': PostActionsRoute,
   '(app)/groups/member/[id]': MemberRoute,
   '(app)/report': ReportRoute,
+  '(app)/finish-sign-up': FinishSignUpRoute,
   '(app)/moderation': ModerationRoute,
   '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,

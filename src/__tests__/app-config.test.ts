@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-import appConfig, { E2E_CLEARTEXT_HOSTS } from '../../app.config';
+import appConfig, { E2E_CLEARTEXT_HOSTS, googleSignInPlugin } from '../../app.config';
 import {
   buildNetworkSecurityConfig,
   setNetworkSecurityConfig,
@@ -211,6 +211,21 @@ describe('app identity (SPEC §8) and permissions', () => {
       if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
       else process.env.GOOGLE_SERVICES_JSON = previous;
     }
+  });
+
+  it('turns on Sign in with Apple for iOS (task 6.1)', () => {
+    expect(config.ios?.usesAppleSignIn).toBe(true);
+    expect(config.plugins).toContain('expo-apple-authentication');
+  });
+
+  it('adds the Google sign-in plugin only with an iOS client ID, using its reversed form (task 6.1)', () => {
+    expect(googleSignInPlugin(undefined)).toBeNull();
+    expect(googleSignInPlugin('')).toBeNull();
+    expect(googleSignInPlugin('not-a-client-id')).toBeNull();
+    expect(googleSignInPlugin(' 123456-abc123.apps.googleusercontent.com ')).toEqual([
+      'react-native-nitro-google-signin',
+      { iosUrlScheme: 'com.googleusercontent.apps.123456-abc123' },
+    ]);
   });
 
   it('uses the photo picker without camera or microphone access (task 5.1)', () => {

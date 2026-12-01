@@ -102,7 +102,7 @@ select results_eq(
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
         and p.proname not in ('is_group_member', 'is_moderator')
       order by 1 $$,
-  $$ values ('add_bookmark'::text), ('create_group'), ('create_group_post'), ('create_journal_entry'),
+  $$ values ('accept_terms'::text), ('add_bookmark'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
             ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
             ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'),

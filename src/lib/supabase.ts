@@ -25,6 +25,10 @@ export function createSupabaseClient(env: Env, storage: SupportedStorage): AppSu
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
+      // Task 6.1: Facebook sign-in returns to the app with a one-time code that only this app
+      // can exchange (it holds the verifier), never with tokens in the URL. Email codes and
+      // Google/Apple ID tokens don't use it.
+      flowType: 'pkce',
     },
   });
 }

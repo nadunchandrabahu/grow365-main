@@ -20,6 +20,8 @@ describe('parseEnv', () => {
         supabaseUrl: 'http://10.0.2.2:54321',
         supabasePublishableKey: 'sb_publishable_localtestkey',
         appEnv: 'local',
+        googleWebClientId: null,
+        googleIosClientId: null,
       },
     });
   });
@@ -101,5 +103,26 @@ describe('parseEnv', () => {
     const text = JSON.stringify(problemsOf(raw));
     expect(text).not.toContain('leaky');
     expect(text).not.toContain('DO_NOT_LEAK');
+  });
+
+  it('reads the optional Google client IDs (task 6.1): blank means not set up', () => {
+    const result = parseEnv({
+      ...LOCAL,
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ' 123456-abc.apps.googleusercontent.com ',
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: '',
+    });
+    expect(result.ok && result.env.googleWebClientId).toBe('123456-abc.apps.googleusercontent.com');
+    expect(result.ok && result.env.googleIosClientId).toBeNull();
+  });
+
+  it('refuses something that isn’t a Google client ID, naming only the variable', () => {
+    expect(
+      problemsOf({ ...LOCAL, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'GOCSPX-secret-looking-value' }),
+    ).toEqual([
+      {
+        variable: 'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
+        message: 'must be a Google OAuth client ID (…apps.googleusercontent.com)',
+      },
+    ]);
   });
 });

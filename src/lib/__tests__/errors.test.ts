@@ -5,11 +5,13 @@ import {
 } from '@supabase/supabase-js';
 
 import {
+  acceptTermsErrorMessage,
   authErrorMessage,
   changePasswordErrorMessage,
   deleteAccountErrorMessage,
   isNetworkError,
   isOfflineError,
+  socialSignInMessage,
   studyErrorMessage,
 } from '@/lib/errors';
 
@@ -216,5 +218,62 @@ describe('studyErrorMessage (reader, task 2.5)', () => {
     [null],
   ])('anything else (%j) is a plain failure', (error) => {
     expect(studyErrorMessage(error)).toBe('We couldn’t open this study. Try again.');
+  });
+});
+
+describe('socialSignInMessage (task 6.1)', () => {
+  const reason = (r: string) =>
+    Object.assign(new Error(r), { name: 'SocialSignInError', reason: r });
+
+  it('names the provider and the problem', () => {
+    expect(socialSignInMessage('facebook', reason('NO_EMAIL'))).toBe(
+      'Your Facebook account doesn’t share an email address, so it can’t be used here. Sign in another way.',
+    );
+    expect(socialSignInMessage('apple', reason('NOT_SET_UP'))).toBe(
+      'Signing in with Apple isn’t available right now. Sign in another way.',
+    );
+    expect(socialSignInMessage('google', reason('PLAY_SERVICES'))).toBe(
+      'Update Google Play services on this phone, then try again.',
+    );
+    expect(socialSignInMessage('google', reason('FAILED'))).toBe(
+      'We couldn’t sign you in with Google. Try again.',
+    );
+  });
+
+  it('is the offline message when the server can’t be reached', () => {
+    const offline = Object.assign(new Error('Failed to fetch'), {
+      name: 'AuthRetryableFetchError',
+      status: 0,
+    });
+    expect(socialSignInMessage('google', offline)).toBe(
+      'Can’t reach the server. Check your connection and try again.',
+    );
+  });
+
+  it('passes on account-level refusals, and never server text', () => {
+    const banned = Object.assign(new Error('banned alice@test.local'), { code: 'user_banned' });
+    expect(socialSignInMessage('google', banned)).toBe(
+      'This account can’t sign in. Contact support for help.',
+    );
+    const other = Object.assign(new Error('db error for alice@test.local'), {
+      code: 'unexpected_failure',
+    });
+    expect(socialSignInMessage('facebook', other)).toBe(
+      'We couldn’t sign you in with Facebook. Try again.',
+    );
+  });
+});
+
+describe('acceptTermsErrorMessage (task 6.1)', () => {
+  it('explains a refused name, offline, and anything else', () => {
+    expect(acceptTermsErrorMessage({ message: 'INVALID_DISPLAY_NAME', code: 'P0001' })).toBe(
+      'Use 1 to 40 letters, numbers or punctuation for your name.',
+    );
+    expect(
+      acceptTermsErrorMessage({ message: 'TypeError: Network request failed', code: '' }),
+    ).toBe('You’re offline. Connect to the internet, then try again.');
+    expect(acceptTermsErrorMessage({ message: 'NOT_FOUND', code: 'P0001' })).toBe(
+      'That didn’t save. Try again.',
+    );
   });
 });

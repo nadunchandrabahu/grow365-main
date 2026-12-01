@@ -17,6 +17,13 @@ export type Env = {
   supabaseUrl: string;
   supabasePublishableKey: string;
   appEnv: AppEnv;
+  /**
+   * Google sign-in (task 6.1): the Web OAuth client ID that Supabase accepts ID tokens for, and
+   * the iOS client ID. Both are public (they're in every Google ID token). Null hides the
+   * Google button on that build.
+   */
+  googleWebClientId: string | null;
+  googleIosClientId: string | null;
 };
 
 export type EnvProblem = { variable: string; message: string };
@@ -27,9 +34,24 @@ export type RawEnv = {
   EXPO_PUBLIC_SUPABASE_URL?: string;
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
   EXPO_PUBLIC_APP_ENV?: string;
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?: string;
+  EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?: string;
 };
 
 const MISSING = 'is missing';
+
+/** Optional Google OAuth client ID: blank means "not set up"; anything else must look right. */
+const googleClientId = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : null))
+  .refine(
+    (value) => value === null || /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(value),
+    {
+      error: 'must be a Google OAuth client ID (…apps.googleusercontent.com)',
+    },
+  );
 
 const schema = z
   .object({
@@ -50,6 +72,8 @@ const schema = z
         abort: true,
       }),
     EXPO_PUBLIC_APP_ENV: z.enum(APP_ENVS, { error: `must be one of ${APP_ENVS.join(', ')}` }),
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: googleClientId,
+    EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: googleClientId,
   })
   .superRefine((value, ctx) => {
     // Cloud projects are always https; only the local stack runs over plain http.
@@ -74,6 +98,8 @@ export function parseEnv(raw: RawEnv): EnvResult {
         supabaseUrl: result.data.EXPO_PUBLIC_SUPABASE_URL.replace(/\/+$/, ''),
         supabasePublishableKey: result.data.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
         appEnv: result.data.EXPO_PUBLIC_APP_ENV,
+        googleWebClientId: result.data.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+        googleIosClientId: result.data.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
       },
     };
   }
@@ -97,6 +123,8 @@ export function getEnv(): EnvResult {
     EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
   });
   return cached;
 }

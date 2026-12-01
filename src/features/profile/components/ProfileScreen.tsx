@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { hasPassword } from '@/features/auth/lib/accountMethods';
 import { ServerStatus } from '@/features/home/components/ServerStatus';
 import {
   openReportsLabel,
@@ -33,7 +34,7 @@ import { useTheme } from '@/theme';
  */
 export function ProfileScreen() {
   const { colors, spacing, typography, preference } = useTheme();
-  const { client } = useAuth();
+  const { client, session } = useAuth();
   const signOut = useSignOut();
   const router = useRouter();
   const { appEnv } = requireEnv();
@@ -72,12 +73,15 @@ export function ProfileScreen() {
             kind="screen"
             onPress={() => router.push('/profile/edit')}
           />
-          <ProfileRow
-            testID="profile-change-password"
-            label="Change password"
-            kind="screen"
-            onPress={() => router.push('/profile/change-password')}
-          />
+          {/* Accounts made with Google, Apple or Facebook have no password (task 6.1). */}
+          {hasPassword(session) ? (
+            <ProfileRow
+              testID="profile-change-password"
+              label="Change password"
+              kind="screen"
+              onPress={() => router.push('/profile/change-password')}
+            />
+          ) : null}
           <ModerationRow onPress={() => router.push('/moderation')} />
         </View>
 

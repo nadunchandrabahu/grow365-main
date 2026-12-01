@@ -47,6 +47,18 @@ export type ThemeColors = {
   onScrim: string;
   /** Brand-blue panel standing in for a missing cover photo; `onScrim` text on it. */
   brandPanel: string;
+  /**
+   * Sign-in buttons (task 6.1), in each provider's own colours (their guidelines ask for them):
+   * Google's neutral button (light or dark to match the theme) and Facebook's blue one.
+   */
+  googleButton: string;
+  onGoogleButton: string;
+  googleButtonOutline: string;
+  facebookButton: string;
+  onFacebookButton: string;
+  /** Apple's Sign in with Apple button on Android: black on light themes, white on dark (Apple's rule). */
+  appleButton: string;
+  onAppleButton: string;
 };
 
 export type Theme = {
@@ -76,6 +88,13 @@ const lightText = {
   scrim: palette.navy900,
   onScrim: palette.cream,
   brandPanel: palette.brandBlue,
+  googleButton: palette.white,
+  onGoogleButton: palette.googleInk,
+  googleButtonOutline: palette.googleOutline,
+  facebookButton: palette.facebookBlue,
+  onFacebookButton: palette.white,
+  appleButton: palette.appleBlack,
+  onAppleButton: palette.white,
 } as const;
 
 export const themes: Record<ThemeName, Theme> = {
@@ -114,6 +133,13 @@ export const themes: Record<ThemeName, Theme> = {
       scrim: palette.navy900,
       onScrim: palette.cream,
       brandPanel: palette.brandBlue,
+      googleButton: palette.googleDark,
+      onGoogleButton: palette.googleInkDark,
+      googleButtonOutline: palette.googleOutlineDark,
+      facebookButton: palette.facebookBlue,
+      onFacebookButton: palette.white,
+      appleButton: palette.white,
+      onAppleButton: palette.appleBlack,
     },
   },
 };

@@ -1,8 +1,13 @@
 import { Stack } from 'expo-router';
 import type { NativeStackNavigationOptions } from 'expo-router';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ThemedStack } from '@/components/ThemedStack';
 import { useHeaderOptions } from '@/components/useHeaderOptions';
+import { useAuth } from '@/features/auth/components/AuthProvider';
+import { signedUpWithEmail } from '@/features/auth/lib/accountMethods';
+import { useMyProfile } from '@/features/profile/api/profile';
+import { useTheme } from '@/theme';
 
 /**
  * Signed-in screens. The root layout only lets signed-in users in (task 1.2). The tabs (Home,
@@ -12,9 +17,34 @@ import { useHeaderOptions } from '@/components/useHeaderOptions';
  * member's profile and the owner's password sheet (task 4.3), and a home study's full summary
  * (home redesign, 2026-12-01), are native form sheets sized to
  * their content; Android draws no header inside a sheet, so each shows its own heading.
+ *
+ * Task 6.1: a new Google, Apple or Facebook account sees only Finish sign-up (name and Terms) and,
+ * from there, Delete account, until the profile says the Terms are accepted. Email accounts
+ * accepted them at sign-up, so they never wait for this check.
  */
 export default function AppLayout() {
   const headerOptions = useHeaderOptions();
+  const { colors } = useTheme();
+  const { session } = useAuth();
+  const profile = useMyProfile();
+  const emailAccount = signedUpWithEmail(session);
+  const needsTerms = profile.data?.termsAccepted === false;
+  // A social account waits for its profile before anything shows, so the app never flashes up
+  // before the Terms. If the profile can't load, Finish sign-up shows the error and a retry.
+  const checking = !emailAccount && profile.data === undefined && !profile.isError;
+  const finishing = needsTerms || (!emailAccount && profile.isError);
+
+  if (checking) {
+    return (
+      <View
+        testID="app-checking-account"
+        style={[styles.centered, { backgroundColor: colors.background }]}
+      >
+        <ActivityIndicator accessibilityLabel="Loading your account" color={colors.primary} />
+      </View>
+    );
+  }
+
   const sheetOptions: NativeStackNavigationOptions = {
     presentation: 'formSheet',
     sheetAllowedDetents: 'fitToContents',
@@ -23,26 +53,39 @@ export default function AppLayout() {
   };
   return (
     <ThemedStack>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="profile/edit" options={headerOptions} />
-      <Stack.Screen name="profile/appearance" options={headerOptions} />
-      <Stack.Screen name="profile/notifications" options={headerOptions} />
-      <Stack.Screen name="profile/change-password" options={headerOptions} />
+      <Stack.Protected guard={finishing}>
+        <Stack.Screen name="finish-sign-up" />
+      </Stack.Protected>
+      <Stack.Protected guard={!finishing}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile/edit" options={headerOptions} />
+        <Stack.Screen name="profile/appearance" options={headerOptions} />
+        <Stack.Screen name="profile/notifications" options={headerOptions} />
+        <Stack.Screen name="profile/change-password" options={headerOptions} />
+      </Stack.Protected>
       <Stack.Screen name="profile/delete-account" options={headerOptions} />
-      <Stack.Screen name="study/[id]" options={headerOptions} />
-      <Stack.Screen name="study/about/[id]" options={sheetOptions} />
-      <Stack.Screen name="journal/[id]" options={headerOptions} />
-      <Stack.Screen name="groups/new" options={headerOptions} />
-      <Stack.Screen name="groups/[id]" options={headerOptions} />
-      <Stack.Screen name="groups/join/[id]" options={sheetOptions} />
-      <Stack.Screen name="groups/compose/[id]" options={headerOptions} />
-      <Stack.Screen name="groups/info/[id]" options={headerOptions} />
-      <Stack.Screen name="groups/edit/[id]" options={headerOptions} />
-      <Stack.Screen name="groups/password/[id]" options={sheetOptions} />
-      <Stack.Screen name="groups/post/[id]" options={sheetOptions} />
-      <Stack.Screen name="groups/member/[id]" options={sheetOptions} />
-      <Stack.Screen name="report" options={sheetOptions} />
-      <Stack.Screen name="moderation" options={headerOptions} />
+      <Stack.Protected guard={!finishing}>
+        <Stack.Screen name="study/[id]" options={headerOptions} />
+        <Stack.Screen name="study/about/[id]" options={sheetOptions} />
+        <Stack.Screen name="journal/[id]" options={headerOptions} />
+        <Stack.Screen name="groups/new" options={headerOptions} />
+        <Stack.Screen name="groups/[id]" options={headerOptions} />
+        <Stack.Screen name="groups/join/[id]" options={sheetOptions} />
+        <Stack.Screen name="groups/compose/[id]" options={headerOptions} />
+        <Stack.Screen name="groups/info/[id]" options={headerOptions} />
+        <Stack.Screen name="groups/edit/[id]" options={headerOptions} />
+        <Stack.Screen name="groups/password/[id]" options={sheetOptions} />
+        <Stack.Screen name="groups/post/[id]" options={sheetOptions} />
+        <Stack.Screen name="groups/member/[id]" options={sheetOptions} />
+        <Stack.Screen name="report" options={sheetOptions} />
+        <Stack.Screen name="moderation" options={headerOptions} />
+        {/* The Phase 0 reader spike (development only). Declared so the guard covers it too. */}
+        <Stack.Screen name="spike-reader" />
+      </Stack.Protected>
     </ThemedStack>
   );
 }
+
+const styles = StyleSheet.create({
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

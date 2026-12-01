@@ -241,9 +241,11 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 ## Phase 6: Hardening and beta
 
-- [ ] **6.1 Sign in with Apple and Google** `[plan-first]` `[human]`
+- [x] **6.1 Sign in with Apple, Google and Facebook** `[plan-first]` `[human]`
+  - Facebook added by the human (2026-12-01), through Facebook's web login in a browser sheet (Supabase OAuth with PKCE; no Facebook SDK, which needs a live Play Store listing and brings tracking disclosures on iOS). Plan approved 2026-12-01, including `react-native-nitro-google-signin` (+ `react-native-nitro-modules`) and `expo-apple-authentication`, and removing `react-native-pager-view` in the same rebuild.
   - Acceptance: both ship in the same release (Apple guideline 4.8). Apple through `expo-apple-authentication` and `signInWithIdToken`; Google through the library Expo's Google auth guide recommends at the time (it currently lists `react-native-nitro-google-signin`, which supports Android Credential Manager). Apple tokens must be revoked when an account is deleted, so at first Apple sign-in an Edge Function exchanges Apple's authorization code for a refresh token and stores it server-side, and `delete-account` uses it to revoke.
   - Proof: unit tests; Deno tests for the revoke call (mocked); device check on both phones.
+  - Status (2026-12-02): Android `DONE` (the human's Pixel check on cloud dev: Google, Facebook, the Android Apple button showing Apple isn't set up yet, the same email opening the existing account, deleting a social account, email sign-in and Forgot password). Local proof: Jest 978, pgTAP 837, Deno 142, every Maestro flow passed since the changes (Social sign-in 1/1 on 2026-12-02). Migration and functions on cloud dev. Apple (iPhone, and the Android browser flow): `BLOCKED: Apple Developer account` (entitlement, Services ID, keys and the device check; Apple tokens for accounts made on Android are a follow-up, D7).
   - Account deletion (R10, from 1.5): add the Apple revoke step to `delete-account` (its handler already has the slot), and hide or replace Change password for accounts without a password.
 
 - [ ] **6.2 Security review**

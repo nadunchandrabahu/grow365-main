@@ -27,6 +27,8 @@ const VALID_ENV: EnvResult = {
     supabaseUrl: 'http://10.0.2.2:54321',
     supabasePublishableKey: 'sb_publishable_test',
     appEnv: 'local',
+    googleWebClientId: null,
+    googleIosClientId: null,
   },
 };
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

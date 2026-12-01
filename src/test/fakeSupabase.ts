@@ -24,10 +24,30 @@ export function fakeSession(email = 'alice@test.local'): Session {
       id: '00000000-0000-4000-8000-00000000a11c',
       aud: 'authenticated',
       email,
-      app_metadata: {},
+      // An email account (task 1.3). Social accounts (task 6.1) have provider google/apple/facebook.
+      app_metadata: { provider: 'email', providers: ['email'] },
       // Set at sign-up (task 1.3); Home greets with it (task 2.4).
       user_metadata: { display_name: 'Alice' },
       created_at: '2026-11-01T00:00:00Z',
+    },
+  };
+}
+
+/**
+ * A session for an account made with Google, Apple or Facebook (task 6.1): Supabase Auth writes
+ * the provider into app_metadata; the user metadata holds the provider's claims, not ours.
+ */
+export function fakeSocialSession(
+  provider: 'google' | 'apple' | 'facebook',
+  email = 'alice@test.local',
+): Session {
+  const session = fakeSession(email);
+  return {
+    ...session,
+    user: {
+      ...session.user,
+      app_metadata: { provider, providers: [provider] },
+      user_metadata: { full_name: 'Alice Social' },
     },
   };
 }
@@ -93,6 +113,22 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       return ok({ session, user: session.user });
     }),
     resend: jest.fn(async () => ok({ user: null, session: null })),
+    // Task 6.1: Google and Apple ID tokens; Facebook through the browser and a PKCE code.
+    signInWithIdToken: jest.fn(
+      async ({ provider }: { provider: 'google' | 'apple'; token: string; nonce?: string }) => {
+        const session = fakeSocialSession(provider);
+        emit('SIGNED_IN', session);
+        return ok({ session, user: session.user });
+      },
+    ),
+    signInWithOAuth: jest.fn(async ({ provider }: { provider: string }) =>
+      ok({ provider, url: `https://project.supabase.test/auth/v1/authorize?provider=${provider}` }),
+    ),
+    exchangeCodeForSession: jest.fn(async (_code: string) => {
+      const session = fakeSocialSession('facebook');
+      emit('SIGNED_IN', session);
+      return ok({ session, user: session.user });
+    }),
     resetPasswordForEmail: jest.fn(async () => ok({})),
     updateUser: jest.fn(async () => {
       emit('USER_UPDATED', current);
@@ -115,13 +151,22 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     my_library: { data: [], error: null },
     add_bookmark: { data: null, error: null },
   };
-  const rpc = jest.fn(
-    async (name: string, _args?: Record<string, unknown>) =>
+  const rpc = jest.fn(async (name: string, args?: Record<string, unknown>) => {
+    // Task 6.1: accept_terms records the Terms (once) and the chosen name, like the server.
+    if (name === 'accept_terms' && !rpcResults[name]) {
+      if (profileRow.terms_accepted_at === null) {
+        profileRow.terms_accepted_at = '2026-12-01T00:00:00Z';
+        profileRow.display_name = String(args?.p_display_name ?? '').trim();
+      }
+      return { data: null, error: null };
+    }
+    return (
       rpcResults[name] ?? {
         data: null,
         error: { message: `no fake for rpc ${name}`, code: 'PGRST202' },
-      },
-  );
+      }
+    );
+  });
 
   // Storage: public URLs as supabase-js builds them (no network); uploads and removes are
   // recorded jest mocks that succeed by default (task 5.1: avatars).
@@ -188,6 +233,7 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     timezone: 'UTC',
     theme: 'system',
     created_at: '2026-11-01T00:00:00Z',
+    terms_accepted_at: '2026-11-01T00:00:00Z',
   };
   const selects = jest.fn(async (call: SelectCall) => {
     const answer = selectResults[call.table];

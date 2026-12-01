@@ -165,7 +165,14 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+# Task 6.1: Facebook sign-in opens in a browser sheet and returns to the app on its own scheme
+# (app.config.ts). The cloud projects need the same URLs under Auth → URL Configuration.
+additional_redirect_urls = [
+  "https://127.0.0.1:3000",
+  "grow365-dev://auth/callback",
+  "grow365-preview://auth/callback",
+  "grow365://auth/callback",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -357,6 +364,20 @@ skip_nonce_check = false
 # If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
 email_optional = false
 
+# Task 6.1: Google (native ID token) and Facebook (browser OAuth) are set up on the cloud projects
+# through the dashboard (docs/SETUP.md). They stay off locally: real Google and Facebook sign-ins
+# can't reach the local stack, so the automated tests cover everything around them instead.
+[auth.external.google]
+enabled = false
+client_id = ""
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = false
+
+[auth.external.facebook]
+enabled = false
+client_id = ""
+secret = "env(SUPABASE_AUTH_EXTERNAL_FACEBOOK_SECRET)"
+
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.
 [auth.web3.solana]
@@ -445,6 +466,12 @@ enabled = true
 # delete-account (task 1.5): called by signed-in users with their session JWT. The platform
 # checks the JWT, and the function verifies it again with @supabase/server (auth: 'user').
 [functions.delete-account]
+enabled = true
+verify_jwt = true
+
+# apple-token (task 6.1): called by the app right after a Sign in with Apple, with the user's
+# session JWT. Same checks as delete-account. Needs the APPLE_* function secrets.
+[functions.apple-token]
 enabled = true
 verify_jwt = true
 

@@ -11,24 +11,6 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('react-native-reanimated', () => require('./src/test/reanimatedMock'));
 jest.mock('react-native-reanimated/mock', () => require('./src/test/reanimatedMock'));
 
-// react-native-pager-view is a native view. The stand-in renders every page (so tests can see
-// all three), starts on `initialPage`, and reports page changes through onPageSelected like the
-// real one: tests fire `pageSelected`, and `ref.setPage(n)` selects page n.
-jest.mock('react-native-pager-view', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-  const PagerView = React.forwardRef(function PagerView(props, ref) {
-    const select = (position) => props.onPageSelected?.({ nativeEvent: { position } });
-    React.useImperativeHandle(ref, () => ({
-      setPage: select,
-      setPageWithoutAnimation: select,
-      setScrollEnabled: () => {},
-    }));
-    return React.createElement(View, props, props.children);
-  });
-  return { __esModule: true, default: PagerView };
-});
-
 // react-native-webview is a native view. The stand-in renders a View with the same props, so
 // tests can read what the reader passes (source, safety settings) and play the page's part by
 // calling its handlers: onMessage, onLoadEnd, onError, onShouldStartLoadWithRequest.
@@ -64,4 +46,51 @@ jest.mock('@expo/ui/community/datetime-picker', () => {
   const { View } = require('react-native');
   const DateTimePicker = (props) => React.createElement(View, props);
   return { __esModule: true, DateTimePicker, default: DateTimePicker };
+});
+
+// Google sign-in (task 6.1) is a Nitro native module. The stand-in keeps the library's pure
+// helpers and status codes; its native calls are jest mocks that tests drive (by default the
+// person picks an account and Google returns an ID token).
+jest.mock('react-native-nitro-google-signin', () => {
+  const statusCodes = {
+    ONE_TAP_START_FAILED: 'ONE_TAP_START_FAILED',
+    PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE',
+    IN_PROGRESS: 'IN_PROGRESS',
+    SIGN_IN_REQUIRED: 'SIGN_IN_REQUIRED',
+    SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED',
+    DEVELOPER_ERROR: 'DEVELOPER_ERROR',
+    SIGN_OUT_FAILED: 'SIGN_OUT_FAILED',
+    REVOKE_ACCESS_FAILED: 'REVOKE_ACCESS_FAILED',
+  };
+  class GoogleSignInError extends Error {
+    constructor(code, message) {
+      super(message ?? code);
+      this.name = 'GoogleSignInError';
+      this.code = code;
+    }
+  }
+  const success = {
+    type: 'success',
+    data: {
+      idToken: 'google-id-token',
+      user: { id: 'g-1', email: 'alice@test.local', name: 'Alice Google' },
+    },
+  };
+  return {
+    __esModule: true,
+    statusCodes,
+    GoogleSignInError,
+    isSuccessResponse: (r) => r?.type === 'success',
+    isCancelledResponse: (r) => r?.type === 'cancelled',
+    isNoSavedCredentialFoundResponse: (r) => r?.type === 'noSavedCredentialFound',
+    isErrorWithCode: (e) => typeof e === 'object' && e !== null && typeof e.code === 'string',
+    GoogleOneTapSignIn: {
+      configure: jest.fn(),
+      checkPlayServices: jest.fn(async () => undefined),
+      signIn: jest.fn(async () => success),
+      createAccount: jest.fn(async () => success),
+      presentExplicitSignIn: jest.fn(async () => success),
+      signOut: jest.fn(async () => undefined),
+    },
+  };
 });

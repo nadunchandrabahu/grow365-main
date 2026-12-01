@@ -30,6 +30,15 @@ export const palette = {
   orangeText: '#9A5200',
   dangerLight: '#A12B2B', // 6.4:1 on cream
   dangerDark: '#FF8A80', // 6.4:1 on navy800
+
+  // Sign-in buttons (task 6.1): the providers' own brand colours, from their button guidelines.
+  googleInk: '#1F1F1F', // Google's label on its light button
+  googleOutline: '#747775', // Google's light button edge
+  googleDark: '#131314', // Google's dark button
+  googleInkDark: '#E3E3E3', // Google's label on its dark button
+  googleOutlineDark: '#8E918F', // Google's dark button edge
+  facebookBlue: '#0866FF', // Meta's brand blue; white on it 4.8:1
+  appleBlack: '#000000', // Apple's black Sign in with Apple button (light backgrounds)
 } as const;
 
 /** 4-point spacing scale. */

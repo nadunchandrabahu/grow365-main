@@ -19,7 +19,7 @@ export const profileKeys = {
   mine: (userId: string) => [...profileKeys.all, 'mine', userId] as const,
 };
 
-const PROFILE_COLUMNS = 'display_name, avatar_path, timezone, theme, created_at';
+const PROFILE_COLUMNS = 'display_name, avatar_path, timezone, theme, created_at, terms_accepted_at';
 
 const profileRow = z.object({
   display_name: z.string(),
@@ -27,6 +27,9 @@ const profileRow = z.object({
   timezone: z.string(),
   theme: z.enum(THEME_PREFERENCES),
   created_at: z.string(),
+  // Null only for a Google, Apple or Facebook sign-up that hasn't accepted the Terms (task 6.1).
+  // Optional so an older backend without the column still loads (treated as accepted).
+  terms_accepted_at: z.string().nullable().optional(),
 });
 
 export type MyProfile = {
@@ -40,6 +43,8 @@ export type MyProfile = {
   theme: ThemePreference;
   /** When the account was created (ISO instant). */
   createdAt: string;
+  /** False only for a new social account that must accept the Terms first (task 6.1). */
+  termsAccepted: boolean;
 };
 
 export function avatarPublicUrl(client: AppSupabaseClient, path: string): string {
@@ -55,6 +60,7 @@ export function toMyProfile(row: unknown, avatarUrl: (path: string) => string): 
     timezone: parsed.timezone,
     theme: parsed.theme,
     createdAt: parsed.created_at,
+    termsAccepted: parsed.terms_accepted_at !== null,
   };
 }
 
@@ -207,5 +213,25 @@ export function useSaveTheme() {
     // One at a time, in order, so quick taps can't reach the server out of order.
     scope: { id: 'profile-theme' },
     onSuccess: saved,
+  });
+}
+
+/**
+ * Accepts the Terms for a new Google, Apple or Facebook account (task 6.1), with the name they
+ * chose and this phone's timezone. The server records the time; once accepted it changes nothing.
+ * Afterwards the profile is read again, and the route guards open the app.
+ */
+export function useAcceptTerms() {
+  const { client, userId } = useProfileMutationBase();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ displayName, timezone }: { displayName: string; timezone?: string }) => {
+      const { error } = await client.rpc('accept_terms', {
+        p_display_name: displayName,
+        p_timezone: timezone ?? 'UTC',
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: profileKeys.mine(userId) }),
   });
 }

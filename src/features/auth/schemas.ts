@@ -46,6 +46,15 @@ export const signUpSchema = z.object({
 });
 export type SignUpValues = z.input<typeof signUpSchema>;
 
+/** First sign-in with Google, Apple or Facebook (task 6.1): confirm the name, accept the Terms. */
+export const finishSignUpSchema = z.object({
+  displayName: displayNameSchema,
+  acceptTerms: z.boolean().refine((accepted) => accepted, {
+    error: 'Accept the Terms of Use and Privacy Policy to continue.',
+  }),
+});
+export type FinishSignUpValues = z.input<typeof finishSignUpSchema>;
+
 export const signInSchema = z.object({
   email,
   password: z.string().min(1, { error: 'Enter your password.' }),

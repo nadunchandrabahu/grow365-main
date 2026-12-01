@@ -58,6 +58,36 @@ Before the Apple account is ready: the App Store's Expo Go app can preview early
 5. The Stop hook (`.claude/settings.json`) runs `node .claude/hooks/verify-gate.mjs` whenever Claude finishes a turn. It does nothing until the app is scaffolded; after that it runs `npm run verify:fast` whenever watched files changed, and sends Claude back to fix failures. Check it with `/hooks`. To pause it for an exploratory session, start VS Code with `GROW365_SKIP_VERIFY=1` set (PowerShell: `$env:GROW365_SKIP_VERIFY=1; code .`).
 6. Start each working session with `/next-task`. At the end of a phase, `/phase-gate`.
 
+## 4b. Sign in with Google, Facebook and Apple (task 6.1)
+Do these for the **dev** project now (with your own Google and Meta developer accounts while developing, like the content pipeline) and again for **prod** in 6.5 under the ministry's accounts. Never paste a secret into chat or a file in the repo: put each straight into the Supabase dashboard.
+
+**Google** (Google Cloud console, one project for Grow365):
+1. Consent screen (the console now calls it **Google Auth Platform**; menu ☰ → Google Auth Platform, or search "Google Auth Platform"):
+   - Overview → **Get started**. App information: App name `Grow365`, User support email (yours) → Next. Audience: **External** (not Personal, which lets only you sign in; Internal needs a Workspace organisation) → Next. Contact information: your email → Next. Finish: tick "I agree to the Google API Services: User Data Policy" → Continue → Create.
+   - Data Access → **Add or remove scopes**: tick only `.../auth/userinfo.email`, `.../auth/userinfo.profile` and `openid` → Update → Save. Nothing sensitive, so no scope verification.
+   - Branding: optional while developing. App logo (square 120×120 PNG, ≤ 1 MB), home page, privacy policy and terms links, and `grow365.net` under Authorized domains only once those pages are live (task 1.6); they're required before going to production.
+   - Audience: leave **Testing** for dev. Because the app asks only for name, email and profile, any Google account can sign in without being a test user and sign-ins don't expire after 7 days; adding yourself under Test users → Add users does no harm. For prod (6.5): Publish app, and submit branding for verification so Google's sheet shows the Grow365 name and logo.
+2. Google Auth Platform → Clients → Create client (same as APIs & Services → Credentials → Create OAuth client ID) → **Web application** (name "Grow365 Supabase"). No redirect URIs needed (the app sends Supabase an ID token). Copy its **Client ID** and **Client secret**.
+3. Credentials → Create OAuth client ID → **Android**: package `net.grow365.app.dev`, SHA-1 of the key that signs your dev build (Claude gets it with `cd android && ./gradlew signingReport`, debug variant). Add more Android clients later for `.preview`, the EAS upload key and Google Play's app-signing key (Play Console → App integrity).
+4. Credentials → Create OAuth client ID → **iOS**: bundle ID `net.grow365.app.dev` (when the Apple account exists).
+5. Supabase dashboard (dev) → Authentication → Sign In / Providers → **Google**: enable; **Client IDs**: the Web client ID (and later the iOS one), comma-separated; **Client secret**: the Web client secret. Leave "Skip nonce check" off.
+6. Tell Claude the **Web client ID** (and later the iOS client ID). They're public (they're inside every Google sign-in token), so they go in `.env.cloud` as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and in the EAS environments. Without them the app hides the Google button.
+
+**Facebook** (developers.facebook.com, a "Consumer" app, or the use case "Authenticate and request data from users with Facebook Login"):
+1. Create the app (developers.facebook.com → My Apps → Create app): App details (name `Grow365 Dev`, your email) → Use cases: **Authenticate and request data from users with Facebook Login** → Business: "I don't want to connect a business portfolio yet" → Requirements → Overview → create. For Live (6.5): App settings → Basic: privacy policy URL, terms URL, **User data deletion** → "Data deletion instructions URL" (the account-deletion page from task 6.4), app icon, category.
+2. Use cases → the Facebook Login use case → Customize: Permissions → **Add** next to `email` (`public_profile` is always on); nothing else. Then Facebook Login → Settings: **Valid OAuth Redirect URIs** = the Callback URL shown in Supabase's Facebook provider panel (`https://<dev-project-ref>.supabase.co/auth/v1/callback`), Save changes.
+3. Supabase dashboard (dev) → Authentication → Sign In / Providers → **Facebook**: enable; paste the **App ID** and **App secret** (App settings → Basic).
+4. Supabase dashboard (dev) → Authentication → URL Configuration → **Redirect URLs**: add `grow365-dev://auth/callback` (and later `grow365-preview://auth/callback`, `grow365://auth/callback` for those builds).
+5. While the Meta app is in **Development** mode only people with a role on it (you, testers you add under App roles) can sign in. Switching it to **Live** needs the privacy policy and data deletion URL above, and may ask for business verification.
+The app itself needs nothing from Facebook (no SDK, no App ID in the app).
+
+**Apple** (`BLOCKED: Apple Developer account`):
+1. Certificates, Identifiers & Profiles → the App ID `net.grow365.app.dev` (and `.preview`, the production one): tick **Sign in with Apple** (EAS can sync this capability when it builds).
+2. Keys → new key with **Sign in with Apple**, linked to the primary App ID. Download the `.p8` file once; note the **Key ID** and your **Team ID**.
+3. For Android (Apple's web page in the browser sheet): Identifiers → **Services IDs** → new, e.g. `net.grow365.app.dev.signin`; tick **Sign in with Apple** → Configure: primary App ID as above, **Domains** = `<dev-project-ref>.supabase.co`, **Return URLs** = the Callback URL shown in Supabase's Apple provider panel (`https://<dev-project-ref>.supabase.co/auth/v1/callback`).
+4. Supabase dashboard → Authentication → Sign In / Providers → **Apple**: enable; **Client IDs**: the Services ID first, then `net.grow365.app.dev` (comma-separate the other bundle IDs); **Secret Key (for OAuth)**: the client-secret JWT made from the `.p8` key, Team ID, Key ID and the Services ID (Supabase's Apple guide has a generator). The iPhone's native sign-in doesn't use the secret; Android's browser sign-in does. **That secret expires after at most 6 months**: put a calendar reminder to make a new one, or Apple sign-in on Android stops working.
+5. Supabase dashboard → Edge Functions → Secrets: `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the whole `.p8` text), `APPLE_CLIENT_IDS` (the same bundle IDs, comma-separated). `apple-token` stores the refresh token at first Apple sign-in and `delete-account` revokes it (Apple 5.1.1(v)); with an Apple token stored and these secrets missing, deleting that account fails safe (kept, "try again").
+
 ## 5. Environment variables and secrets
 App variables (public by design, safe in the app bundle):
 | Name | Where |
@@ -65,6 +95,8 @@ App variables (public by design, safe in the app bundle):
 | `EXPO_PUBLIC_SUPABASE_URL` | `.env` locally; EAS environment variables for development, preview and production |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | same (the `sb_publishable_…` key) |
 | `EXPO_PUBLIC_APP_ENV` | `local`, `dev` or `prod` |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (task 6.1, optional) | the Google **Web** OAuth client ID (`…apps.googleusercontent.com`). Missing: no Google button |
+| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (task 6.1, optional) | the Google **iOS** client ID; also gives the iOS URL scheme at build time. Missing: no Google button on iPhones |
 
 Local files (both gitignored; `.env.example` shows the shape):
 - `.env`: the local Supabase stack as the Android emulator sees it (`http://10.0.2.2:54321`, the publishable key from `npx supabase status`, `local`). Used by `npx expo start` and `npm run e2e`.
@@ -81,7 +113,9 @@ Secrets (never in the repo or the app):
 | `BREVO_API_KEY` (task 4.4: moderator emails) | Supabase function secrets only. Create it in Brevo → SMTP & API → API keys, then paste it in Supabase → Edge Functions → Secrets yourself (never into chat or a file) |
 | `NOTIFY_REPORT_SENDER` (task 4.4) | Supabase function secrets: `Grow365 <an address on the verified Brevo domain>` |
 | `EXPO_ACCESS_TOKEN` (if Expo's enhanced push security is on) | Supabase function secrets |
-| Apple Sign in with Apple key, APNs key, FCM credentials | EAS credentials or Supabase secrets (Phase 5–6) |
+| Apple Sign in with Apple key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `APPLE_CLIENT_IDS`; task 6.1) | Supabase function secrets (used by `apple-token` and `delete-account`) |
+| Google Web client secret, Facebook App secret (task 6.1) | Supabase dashboard → Authentication → Providers only |
+| APNs key, FCM credentials | EAS credentials (Phase 5) |
 | RevenueCat webhook auth (Phase 7) | Supabase function secrets |
 
 Moderator emails on a cloud project (task 4.4), once per project:

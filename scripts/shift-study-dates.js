@@ -10,6 +10,11 @@
 // During `npm run e2e` the wrapper also serves this on 127.0.0.1 for flows
 // (.maestro/scripts/shift-study-dates.js), behind a random token, and undoes any shift a flow
 // left behind when the run ends.
+//
+// The same local server also turns a throwaway e2e account into a "new Google account" (task
+// 6.1): real Google, Apple and Facebook sign-ins can't reach the local stack, so a flow signs up
+// with email, then asks for POST /<token>/social?email=e2e.<n>@test.local&provider=google, and
+// signs in again to see what a first social sign-in sees (the Terms step).
 // Plain CommonJS so it runs with Node directly; types are in shift-study-dates.d.ts.
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -77,10 +82,57 @@ function runLocalQuery(sql) {
   if (result.error) throw result.error;
   const stderr = result.stderr ?? '';
   if (!isLocalTarget(stderr)) {
-    throw new Error('Refusing: the Supabase CLI did not report the local stack as its target');
+    // The exit status and signal (never the CLI's output) tell a refused target from a CLI that
+    // didn't start, e.g. when the PC is out of memory.
+    throw new Error(
+      `Refusing: the Supabase CLI did not report the local stack as its target (exit ${String(result.status)}, signal ${String(result.signal)})`,
+    );
   }
   if (result.status !== 0) throw new Error(`supabase db query failed: ${stderr.trim()}`);
   return result.stdout ?? '';
+}
+
+const SOCIAL_PROVIDERS = ['google', 'apple', 'facebook'];
+/** Only the throwaway accounts .maestro/scripts/new-email.js makes. */
+const E2E_EMAIL = /^e2e\.[0-9]{10,16}@test\.local$/;
+
+/**
+ * SQL that makes an e2e account look like a social sign-up that hasn't accepted the Terms:
+ * provider in app_metadata (as Supabase Auth writes it) and no Terms on the profile.
+ * @param {unknown} email
+ * @param {unknown} provider
+ * @returns {string}
+ */
+function socialSql(email, provider) {
+  const address = String(email ?? '');
+  const name = String(provider ?? '');
+  if (!E2E_EMAIL.test(address)) throw new Error('Only e2e.<number>@test.local accounts');
+  if (!SOCIAL_PROVIDERS.includes(name))
+    throw new Error(`Provider must be one of ${SOCIAL_PROVIDERS.join(', ')}`);
+  return [
+    'do $$',
+    'declare v_id uuid;',
+    'begin',
+    `  select id into v_id from auth.users where email = '${address}';`,
+    "  if v_id is null then raise exception 'NO_SUCH_E2E_USER'; end if;",
+    '  update auth.users',
+    `     set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)`,
+    `       || jsonb_build_object('provider', '${name}', 'providers', jsonb_build_array('${name}'))`,
+    '   where id = v_id;',
+    '  update public.profiles set terms_accepted_at = null where id = v_id;',
+    'end $$;',
+  ].join('\n');
+}
+
+/**
+ * @param {unknown} email
+ * @param {unknown} provider
+ * @param {(sql: string) => string} [run] for tests
+ */
+function makeSocialAccount(email, provider, run = runLocalQuery) {
+  const sql = socialSql(email, provider);
+  run('select 1');
+  run(sql);
 }
 
 /**
@@ -96,20 +148,23 @@ function shiftStudyDates(days, run = runLocalQuery) {
 /**
  * A tiny local server for Maestro flows: POST /<token>/shift?days=N shifts the dates, and
  * POST /<token>/reset moves them back to where the run started.
+ * POST /<token>/social?email=…&provider=… turns an e2e account into a new social one (6.1).
  * Remembers the net shift so `revert()` can put the dates back when the run ends.
- * @param {{ token: string, shift?: (days: number) => void }} options
+ * @param {{ token: string, shift?: (days: number) => void, social?: (email: unknown, provider: unknown) => void }} options
  */
-function createShiftServer({ token, shift = shiftStudyDates }) {
+function createShiftServer({ token, shift = shiftStudyDates, social = makeSocialAccount }) {
   let net = 0;
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const action = req.method === 'POST' ? url.pathname.slice(token.length + 2) : '';
-    if (!url.pathname.startsWith(`/${token}/`) || !['shift', 'reset'].includes(action)) {
+    if (!url.pathname.startsWith(`/${token}/`) || !['shift', 'reset', 'social'].includes(action)) {
       res.writeHead(404).end();
       return;
     }
     try {
-      if (action === 'reset') {
+      if (action === 'social') {
+        social(url.searchParams.get('email'), url.searchParams.get('provider'));
+      } else if (action === 'reset') {
         // Puts the dates back where the run found them (a flow's onFlowComplete).
         if (net !== 0) shift(-net);
         net = 0;
@@ -168,5 +223,7 @@ module.exports = {
   shiftSql,
   isLocalTarget,
   shiftStudyDates,
+  socialSql,
+  makeSocialAccount,
   createShiftServer,
 };

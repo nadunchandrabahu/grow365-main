@@ -13,6 +13,8 @@ const ENV: Env = {
   supabaseUrl: 'http://10.0.2.2:54321',
   supabasePublishableKey: 'sb_publishable_test',
   appEnv: 'local',
+  googleWebClientId: null,
+  googleIosClientId: null,
 };
 
 describe('createSupabaseClient', () => {
@@ -27,6 +29,7 @@ describe('createSupabaseClient', () => {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+        flowType: 'pkce',
       },
     });
   });

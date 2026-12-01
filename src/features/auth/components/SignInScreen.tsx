@@ -8,6 +8,8 @@ import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
 import { useSignIn } from '@/features/auth/api/useSignIn';
 import { AuthScreenLayout } from '@/features/auth/components/AuthScreenLayout';
+import { OrDivider } from '@/features/auth/components/OrDivider';
+import { SocialSignInButtons } from '@/features/auth/components/SocialSignInButtons';
 import { signInSchema, type SignInValues } from '@/features/auth/schemas';
 import { authErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -16,7 +18,10 @@ function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null;
 }
 
-/** Email + password sign-in (task 1.3). Success: the guards open the app. */
+/**
+ * Email + password sign-in (task 1.3), with Continue with Apple / Google / Facebook below
+ * (task 6.1). Success: the guards open the app.
+ */
 export function SignInScreen() {
   const { spacing } = useTheme();
   const router = useRouter();
@@ -98,6 +103,8 @@ export function SignInScreen() {
           onPress={() => router.replace('/sign-up')}
         />
       </View>
+      <OrDivider />
+      <SocialSignInButtons testID="sign-in-social" />
     </AuthScreenLayout>
   );
 }

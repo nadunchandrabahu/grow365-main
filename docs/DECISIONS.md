@@ -64,6 +64,8 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 
 ## D7. Authentication
 **Decision:** Supabase Auth with email and password first, using 6-digit email codes for verification and password reset (no deep links to configure). Sign in with Apple and Google arrive together in Phase 6, because Apple guideline 4.8 requires an Apple-equivalent option whenever a third-party login like Google is offered. The session is encrypted at rest with a key in SecureStore (Keychain/Keystore).
+**Changed (2026-12-01, the human's request, task 6.1):** Facebook is added alongside Apple and Google. It uses Supabase's Facebook OAuth in a browser sheet with PKCE, not the Facebook SDK: the SDK needs a live Play Store listing before Meta accepts the Android app, and on iOS brings tracking concerns; the web flow needs no native code. Google uses `react-native-nitro-google-signin` (Android Credential Manager) and Apple `expo-apple-authentication`, both with ID tokens and a nonce. New social accounts accept the Terms in the app after their first sign-in (`accept_terms`), because there is no Terms box before the account exists.
+**Changed (2026-12-01, the human's request, task 6.1):** Apple is offered on Android too, as the first button, drawn to Apple's rules (black on light themes, white on dark). It uses Supabase's Apple OAuth in the same browser sheet as Facebook (Apple has no Android SDK), which needs a Services ID and a client-secret JWT that expires every 6 months (SETUP §4b). Before opening the browser for Facebook or Apple the app reads the backend's public auth settings, so a switched-off provider shows "isn't available right now" instead of a raw error page in the sheet. Known gap: the browser flow doesn't give the app Apple's authorization code, so an Apple account made on Android has no stored token to revoke at deletion until it signs in once on an iPhone; follow-up when the Apple account exists.
 **Must do:** custom SMTP before anyone outside the Supabase team signs up; Supabase's built-in email only reaches team members and is limited to two emails an hour. Enable leaked-password protection and review auth rate limits on prod.
 
 ## D8. Subscriptions later, through RevenueCat
@@ -86,6 +88,7 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 ## D12. Home carousel with react-native-pager-view
 **Decision:** a native pager with three pages and `initialPage` set to Today.
 **Why:** native paging feel on both platforms, one page visible at a time. Fallback: a horizontal FlatList with `pagingEnabled`.
+**Changed (2026-12-01, the human's Home redesign):** the days became cards with the neighbours peeking in, which a one-page-at-a-time pager can't show. Home now uses a horizontal Reanimated ScrollView with three cards that snaps one card per swipe. `react-native-pager-view` was removed in the next native rebuild (task 6.1), as agreed with the human.
 
 ## D13. Bundle identifiers and app variants
 **Decision:** `net.grow365.app` for production, `net.grow365.app.preview` and `net.grow365.app.dev` selected by `APP_VARIANT`, so all three can be installed on one phone. Store listings and certificates belong to the ministry's developer accounts.

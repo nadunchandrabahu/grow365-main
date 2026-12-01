@@ -79,6 +79,37 @@ export function authErrorMessage(error: unknown): string {
   return GENERIC_ERROR;
 }
 
+const PROVIDER_NAMES = { google: 'Google', apple: 'Apple', facebook: 'Facebook' } as const;
+
+/** Codes that mean the account itself can't sign in, whichever way the person tries. */
+const SOCIAL_ACCOUNT_CODES = new Set(['user_banned', 'signup_disabled', 'over_request_rate_limit']);
+
+/**
+ * Sign in with Google, Apple or Facebook (task 6.1). `error` is a SocialSignInError (its
+ * `reason`) or a Supabase Auth error from the token or code exchange.
+ */
+export function socialSignInMessage(provider: keyof typeof PROVIDER_NAMES, error: unknown): string {
+  const name = PROVIDER_NAMES[provider];
+  if (isNetworkError(error)) return OFFLINE_ERROR;
+  if (typeof error === 'object' && error !== null) {
+    const reason = field(error, 'name') === 'SocialSignInError' ? field(error, 'reason') : null;
+    if (reason === 'NO_EMAIL') {
+      return `Your ${name} account doesn’t share an email address, so it can’t be used here. Sign in another way.`;
+    }
+    if (reason === 'NOT_SET_UP') {
+      return `Signing in with ${name} isn’t available right now. Sign in another way.`;
+    }
+    if (reason === 'PLAY_SERVICES') {
+      return 'Update Google Play services on this phone, then try again.';
+    }
+    const code = field(error, 'code');
+    if (typeof code === 'string' && SOCIAL_ACCOUNT_CODES.has(code) && AUTH_CODES[code]) {
+      return AUTH_CODES[code];
+    }
+  }
+  return `We couldn’t sign you in with ${name}. Try again.`;
+}
+
 /**
  * Change password (task 1.4) re-authenticates with the current password first, so
  * `invalid_credentials` can only mean that password is wrong; and GoTrue's `same_password` there
@@ -269,6 +300,17 @@ export function displayNameErrorMessage(error: unknown): string {
   if (rpcMessage(error) === 'INVALID_DISPLAY_NAME')
     return 'Use 1 to 40 letters, numbers or punctuation.';
   return 'Your name wasn’t saved. Try again.';
+}
+
+/** Task 6.1: accepting the Terms after a first Google, Apple or Facebook sign-in. */
+export function acceptTermsErrorMessage(error: unknown): string {
+  if (isOfflineError(error) || isNetworkError(error)) {
+    return 'You’re offline. Connect to the internet, then try again.';
+  }
+  if (rpcMessage(error) === 'INVALID_DISPLAY_NAME') {
+    return 'Use 1 to 40 letters, numbers or punctuation for your name.';
+  }
+  return 'That didn’t save. Try again.';
 }
 
 /**
