@@ -39,6 +39,14 @@ export type ThemeColors = {
   outline: string;
   /** Dividers and decorative borders only. */
   border: string;
+  /**
+   * The dark fade over cover photos (home cards) and behind labels on them. The same in every
+   * theme, because photos are. Put `onScrim` text where the fade is (nearly) solid.
+   */
+  scrim: string;
+  onScrim: string;
+  /** Brand-blue panel standing in for a missing cover photo; `onScrim` text on it. */
+  brandPanel: string;
 };
 
 export type Theme = {
@@ -65,6 +73,9 @@ const lightText = {
   iconAccent: palette.orangeText,
   outline: palette.outlineLight,
   border: palette.gray,
+  scrim: palette.navy900,
+  onScrim: palette.cream,
+  brandPanel: palette.brandBlue,
 } as const;
 
 export const themes: Record<ThemeName, Theme> = {
@@ -100,6 +111,9 @@ export const themes: Record<ThemeName, Theme> = {
       iconAccent: palette.brandOrange,
       outline: palette.outlineDark,
       border: palette.navy600,
+      scrim: palette.navy900,
+      onScrim: palette.cream,
+      brandPanel: palette.brandBlue,
     },
   },
 };

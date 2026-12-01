@@ -1,6 +1,6 @@
 import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { Alert, type AlertButton } from 'react-native';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -186,7 +186,8 @@ describe('Home (task 5.1)', () => {
 
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
 
-    expect(await screen.findByText(/, Alice Brown$/)).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: /, Alice Brown$/ })).toBeOnTheScreen();
+    expect(within(screen.getByTestId('home-screen')).getByText('Alice Brown')).toBeOnTheScreen();
     expect(
       screen.getByTestId('home-profile-photo', { includeHiddenElements: true }).props.source,
     ).toEqual([{ uri: `https://storage.test/object/public/avatars/${OLD_PATH}` }]);
@@ -198,20 +199,19 @@ describe('Home (task 5.1)', () => {
 
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
 
-    expect(await screen.findByTestId('home-name-loading')).toHaveProp(
-      'accessibilityLabel',
-      'Loading your name',
-    );
+    expect(await screen.findByTestId('home-name-loading')).toBeOnTheScreen();
     expect(
-      screen.getByRole('header', { name: /^Good (morning|afternoon|evening),$/ }),
+      screen.getByRole('header', {
+        name: /^Good (morning|afternoon|evening), loading your name$/,
+      }),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Alice/)).toBeNull();
     expect(screen.queryByText('A')).toBeNull();
 
     await release();
 
-    expect(await screen.findByText(/, Alice Brown$/)).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Loading your name')).toBeNull();
+    expect(await screen.findByRole('header', { name: /, Alice Brown$/ })).toBeOnTheScreen();
+    expect(screen.queryByTestId('home-name-loading')).toBeNull();
   });
 
   it('greets with the sign-up name when the profile is offline', async () => {
@@ -219,9 +219,9 @@ describe('Home (task 5.1)', () => {
 
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
 
-    expect(await screen.findByText(/, Alice$/)).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: /, Alice$/ })).toBeOnTheScreen();
     expect(screen.getByText('A')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Loading your name')).toBeNull();
+    expect(screen.queryByTestId('home-name-loading')).toBeNull();
   });
 
   it('shows the initial when there is no photo', async () => {

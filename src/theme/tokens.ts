@@ -48,6 +48,8 @@ export const radii = {
   sm: 6,
   md: 10,
   lg: 16,
+  /** Large cards (the home study cards). */
+  xl: 24,
   pill: 999,
 } as const;
 

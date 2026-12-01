@@ -1,5 +1,6 @@
 # Task 2.4: Home shows Yesterday / Today / Tomorrow, opens on Today, swipes both ways, and a study
-# opens the reader route. Signs in as the local seed user alice (UTC); the local seed has a study
+# opens the reader route. Home redesign (2026-12-01): the days are cards in a row; a slow drag with
+# no flick still snaps to the next card, and More opens the whole summary in a sheet. Signs in as the local seed user alice (UTC); the local seed has a study
 # for every day from today − 10 to today + 3, without covers (placeholders show).
 appId: ${APP_ID}
 name: Home
@@ -54,13 +55,65 @@ env:
 - assertVisible: Yesterday
 - takeScreenshot: screens/home-yesterday-light
 
-# Tap the Today dot, then open today's study.
+# Tap the Today dot.
 - tapOn:
     id: home-dot-0
 - waitForAnimationToEnd
 - assertVisible:
     id: home-dot-0
     selected: true
+
+# A slow drag past halfway, without a flick, settles on the next card (Tomorrow)...
+- swipe:
+    start: 80%, 45%
+    end: 20%, 45%
+    duration: 2000
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-1
+    selected: true
+# ...and a short slow drag springs back to the card it started on.
+- swipe:
+    start: 40%, 45%
+    end: 55%, 45%
+    duration: 1500
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-1
+    selected: true
+- tapOn:
+    id: home-dot-0
+- waitForAnimationToEnd
+
+# The summary shows under the cover, cut short; More opens all of it, with Open study.
+- assertVisible:
+    id: home-summary-0
+- tapOn:
+    id: home-more-0
+- extendedWaitUntil:
+    visible:
+      id: study-about-sheet
+    timeout: 10000
+- assertVisible: 'Blessed is the one who delights.*daily rhythm of reading shapes who we become\.'
+- takeScreenshot: screens/home-summary-sheet-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/home-summary-sheet-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: study-about-open
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Open today's study from its card.
 - tapOn:
     id: home-card-0
 - extendedWaitUntil:

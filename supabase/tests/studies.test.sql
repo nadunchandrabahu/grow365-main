@@ -5,7 +5,7 @@
 -- UTC 18th, Sydney (UTC+11) 19th, Kiritimati (UTC+14) 19th, Honolulu (UTC−10) 18th,
 -- Chicago (UTC−6) 18th.
 begin;
-select plan(33);
+select plan(35);
 
 -- Shape and lock-down -------------------------------------------------------------------------
 select has_table('public', 'studies', 'studies exists');
@@ -98,6 +98,20 @@ select is(
     where relative_day = 0),
   'https://new.express.adobe.com/webpage/study-18',
   'home_studies returns the study link for studies in the window'
+);
+-- Home cards show the optional summary (home redesign, 2026-12-01); a study without one gives null.
+update public.studies set summary = 'Light for the path.' where study_date = '2026-11-19';
+select is(
+  (select summary from private.home_studies(tests.get_supabase_uid('utc_user'), '2026-11-18 14:00+00')
+    where relative_day = 1),
+  'Light for the path.',
+  'home_studies returns the study summary'
+);
+select is(
+  (select summary from private.home_studies(tests.get_supabase_uid('utc_user'), '2026-11-18 14:00+00')
+    where relative_day = 0),
+  null,
+  'home_studies returns a null summary when the study has none'
 );
 select columns_are('public', 'studies', array[
   'id', 'study_date', 'title', 'express_url', 'cover_path', 'scripture_ref', 'summary',

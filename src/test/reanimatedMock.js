@@ -65,4 +65,18 @@ module.exports = {
   withSpring: (toValue) => toValue,
   withDelay: (_delay, animation) => animation,
   withSequence: (...animations) => animations[animations.length - 1],
+  // Scroll-driven styles (home carousel, 2026-12-01): the scroll handler is a plain function, so
+  // tests can fire `scroll`; interpolate is the real piecewise-linear maths, clamped.
+  Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },
+  interpolate: (value, input, output) => {
+    if (value <= input[0]) return output[0];
+    for (let i = 1; i < input.length; i += 1) {
+      if (value <= input[i]) {
+        const t = (value - input[i - 1]) / (input[i] - input[i - 1]);
+        return output[i - 1] + t * (output[i] - output[i - 1]);
+      }
+    }
+    return output[output.length - 1];
+  },
+  useAnimatedScrollHandler: (handlers) => (event) => handlers.onScroll?.(event.nativeEvent),
 };

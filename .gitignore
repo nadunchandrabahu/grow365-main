@@ -53,6 +53,7 @@ secrets/
 *service-account*.json
 .claude/.state/
 .claude/settings.local.json
+.claude/ralph-loop.local.md
 
 # Supabase CLI local state
 supabase/.branches/

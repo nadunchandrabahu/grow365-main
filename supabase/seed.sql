@@ -54,11 +54,16 @@ $$;
 -- Task 2.1: one published study a day from 10 days ago to 3 days ahead, computed at seed time, so
 -- every timezone always has a yesterday, today and tomorrow (SPEC §11). All use the sample study
 -- page; covers arrive with ingest-study (task 2.2).
-insert into public.studies (study_date, title, express_url, scripture_ref)
+-- Home redesign (2026-12-01): each has a summary near the Form's 300-character limit, so the home
+-- card's clamp and its More sheet are exercised.
+insert into public.studies (study_date, title, express_url, scripture_ref, summary)
 select d::date,
        'Sample study for ' || to_char(d, 'FMDay FMDD FMMonth'),
        'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
-       'Psalm 1'
+       'Psalm 1',
+       'Blessed is the one who delights in the law of the Lord. Like a tree planted by streams of '
+         || 'water, they bear fruit in season and their leaf does not wither. Today we look at what '
+         || 'it means to put down deep roots, and how a daily rhythm of reading shapes who we become.'
   from generate_series(current_date - 10, current_date + 3, interval '1 day') as d;
 
 -- Task 4.2: one open group and one locked group (password 'grow365-test', local only), both

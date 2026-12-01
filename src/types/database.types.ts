@@ -370,7 +370,7 @@ isOneToOne: false
                            },
 "home_studies":
 { Args: Record<PropertyKey, never>; Returns: {
-              "cover_path": string,"express_url": string,"id": string,"relative_day": number,"scripture_ref": string,"study_date": string,"title": string
+              "cover_path": string,"express_url": string,"id": string,"relative_day": number,"scripture_ref": string,"study_date": string,"summary": string,"title": string
             }[]
                            },
 "join_group":

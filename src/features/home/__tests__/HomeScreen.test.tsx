@@ -27,6 +27,9 @@ const VALID_ENV: EnvResult = {
   },
 };
 
+const TODAY_SUMMARY =
+  'Jesus is the light of the world. Today we ask what it means to walk in that light, day by day.';
+
 // Sunday 29 Nov 2026, 07:30 in Sydney.
 const NOW = new Date('2026-11-28T20:30:00Z');
 
@@ -44,6 +47,7 @@ function row(
     cover_path: coverPath,
     express_url: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
     scripture_ref: 'Psalm 1',
+    summary: relativeDay === 0 ? TODAY_SUMMARY : null,
   };
 }
 const THREE = [
@@ -99,7 +103,8 @@ describe('home', () => {
   it('opens on Today', async () => {
     await openHome();
     await screen.findByText('Walking in the Light');
-    expect(screen.getByTestId('home-pager').props.initialPage).toBe(1);
+    const pager = screen.getByTestId('home-pager');
+    expect(pager.props.contentOffset).toEqual({ x: pager.props.snapToInterval, y: 0 });
     expect(screen.getByRole('button', { name: 'Today’s study, 2 of 3' })).toBeSelected();
   });
 
@@ -109,11 +114,84 @@ describe('home', () => {
     const dots = ['Yesterday’s study, 1 of 3', 'Today’s study, 2 of 3', 'Tomorrow’s study, 3 of 3'];
     dots.forEach((name) => expect(screen.getByRole('button', { name })).toBeOnTheScreen());
 
+    // A swipe settles on a card boundary: one card is one snap interval.
+    const pager = screen.getByTestId('home-pager');
+    const step = pager.props.snapToInterval as number;
+    expect(step).toBeGreaterThan(0);
     await act(async () =>
-      fireEvent(screen.getByTestId('home-pager'), 'pageSelected', { nativeEvent: { position: 2 } }),
+      fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 2 * step } } }),
     );
     expect(screen.getByRole('button', { name: dots[2] })).toBeSelected();
     expect(screen.getByRole('button', { name: dots[1] })).not.toBeSelected();
+  });
+
+  it('shows the cards side by side, with the neighbours peeking in at the edges', async () => {
+    await openHome();
+    await screen.findByText('Walking in the Light');
+    const pager = screen.getByTestId('home-pager');
+    const sidePadding = (pager.props.contentContainerStyle as { paddingHorizontal: number })
+      .paddingHorizontal;
+    // The space either side of the centre card (less the gap) is where a neighbour shows, and
+    // all three cards are rendered from the start so the neighbours are there to peek.
+    const gap = 12;
+    expect(sidePadding - gap / 2).toBeGreaterThan(gap);
+    ['home-card--1', 'home-card-0', 'home-card-1'].forEach((id) =>
+      expect(screen.getByTestId(id)).toBeOnTheScreen(),
+    );
+    expect(pager.props.horizontal).toBe(true);
+    expect(pager.props.disableIntervalMomentum).toBe(true);
+  });
+
+  it('shows the summary under the cover, cut to a few lines', async () => {
+    await openHome();
+    const summary = await screen.findByTestId('home-summary-0');
+    expect(summary).toHaveTextContent(TODAY_SUMMARY);
+    expect(summary.props.numberOfLines).toBe(3);
+    // Days without a summary show none.
+    expect(screen.queryByTestId('home-summary-1')).toBeNull();
+  });
+
+  it('offers More only when the summary is cut, and More opens the whole summary', async () => {
+    await openHome();
+    await screen.findByTestId('home-summary-0');
+    const measure = screen.getByTestId('home-summary-measure-0', { includeHiddenElements: true });
+
+    await act(async () => fireEvent(measure, 'textLayout', { nativeEvent: { lines: [1, 2, 3] } }));
+    expect(screen.queryByRole('button', { name: 'More about today’s study' })).toBeNull();
+
+    await act(async () =>
+      fireEvent(measure, 'textLayout', { nativeEvent: { lines: [1, 2, 3, 4, 5] } }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'More about today’s study' }));
+    expect(screen).toHavePathname('/study/about/00000000-0000-4000-8000-000000000002');
+    const sheet = await screen.findByTestId('study-about-sheet');
+    expect(within(sheet).getByRole('header', { name: 'Walking in the Light' })).toBeOnTheScreen();
+    expect(within(sheet).getByText(TODAY_SUMMARY)).toBeOnTheScreen();
+    expect(within(sheet).getByText('Today, Sunday 29 November')).toBeOnTheScreen();
+
+    await fireEvent.press(
+      within(sheet).getByRole('button', { name: 'Open study: Walking in the Light' }),
+    );
+    expect(screen).toHavePathname('/study/00000000-0000-4000-8000-000000000002');
+  });
+
+  it('says so when the summary sheet’s study is no longer on Home', async () => {
+    await renderRouter(APP_ROUTES, {
+      initialUrl: '/study/about/00000000-0000-4000-8000-0000000000ff',
+    });
+    expect(await screen.findByText('This study isn’t on Home any more.')).toBeOnTheScreen();
+  });
+
+  it('keeps a long name on one line under the greeting', async () => {
+    const long = 'Bartholomew Alexander Fitzwilliam-Montgomery the Third';
+    Object.assign(fake.profileRow, { display_name: long });
+    await openHome();
+    expect(await screen.findByRole('header', { name: `Good morning, ${long}` })).toBeOnTheScreen();
+    const name = screen.getByTestId('home-name');
+    expect(name).toHaveTextContent(long);
+    expect(name.props.numberOfLines).toBe(1);
+    expect(name.props.ellipsizeMode).toBe('tail');
+    expect(screen.getByText('Good morning')).toBeOnTheScreen();
   });
 
   it('moves to a page when its dot is tapped', async () => {
@@ -140,7 +218,9 @@ describe('home', () => {
   it('opens the reader when a study is tapped', async () => {
     await openHome();
     await fireEvent.press(
-      await screen.findByRole('button', { name: 'Open today’s study: Walking in the Light' }),
+      await screen.findByRole('button', {
+        name: `Open today’s study: Walking in the Light, Psalm 1. ${TODAY_SUMMARY}`,
+      }),
     );
     expect(screen).toHavePathname('/study/00000000-0000-4000-8000-000000000002');
   });

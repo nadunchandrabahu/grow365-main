@@ -17,6 +17,7 @@ Auth stack (signed out): Welcome (logo, "Following Jesus Every Day") → Sign up
 
 Tabs (signed in):
 1. **Home**: greeting, streak chip, three-page pager (Yesterday / Today / Tomorrow) opening on Today. Each page: day label and date, study name on top, one large cover image. Tap → Reader.
+   - Redesigned 2026-12-01 (human's request): the days are cards in a horizontal row, opening on Today, with about a sixth of the previous and next cards showing at the sides; each swipe snaps one card. A card is the cover photo with the day chip (Today in orange), title and scripture over a dark fade at its foot, then the date and the first three lines of the study's summary (the Form's optional field). When the summary is cut short, More opens all of it in a sheet with Open study. The header puts the greeting on a small line above the name, and the name stays on one line (it shrinks a little, then ends in "…"); screen readers hear "Good morning, <name>".
 2. **Journal**: segments "Entries" and "My Studies". Entries: newest first, new-entry button, editor with optional study link. My Studies: studies the user has bookmarked, journaled about or asked about (R2).
 3. **Groups**: segments "My groups" and "Discover", create-group button. Group home: today's study card, "N of M read today", discussion feed, composer. Group info: members, mute, leave, report; owner tools.
    - Built in 4.2: My groups lists the caller's memberships (newest first; "You started this group" on owned ones). Discover lists every group, largest first, 30 at a time, with a search on name and description (case-insensitive, matched anywhere, the user's `%`, `_` and `\` taken literally), a lock on password groups and "Joined" on the caller's. A group's screen shows name, members, lock and description, with **Join** (open groups), **Join with password** (a native form sheet that says plainly when the password is wrong or when five wrong tries have blocked joining for 15 minutes), or "This group is full" at 200. **Report group** (a form sheet with a reason, `report_content`) is on every group the caller doesn't own. New group: name, optional description with a counter, and "Ask for a password to join" with the password typed twice; it opens the new group.
@@ -162,7 +163,7 @@ Errors are raised as exceptions whose message is a code (for example `WRONG_PASS
 
 Public RPCs:
 - `health() → text`
-- `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_path, express_url, scripture_ref)`. `cover_path` is a path in the `study-covers` bucket; the app builds the public URL (`storage.from('study-covers').getPublicUrl`), because the database doesn't know the project URL (changed 2026-11-29).
+- `home_studies() → (id, study_date, relative_day -1|0|1, title, cover_path, express_url, scripture_ref, summary)` (`summary` added 2026-12-01 for the home cards; the app treats it as optional, so a backend without it still loads). `cover_path` is a path in the `study-covers` bucket; the app builds the public URL (`storage.from('study-covers').getPublicUrl`), because the database doesn't know the project URL (changed 2026-11-29).
 - `get_study(p_study_id) → (id, study_date, title, cover_path, express_url, scripture_ref, reader_mode)` (task 2.5): the reader's one study, with `app_config.reader_mode` (`page` or `static`) so the app builds the page URL in one call. Error `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, missing or null).
 - `record_study_view(p_study_id, p_seconds) → (completed, current_streak)`: errors `STUDY_NOT_ACCESSIBLE` (unpublished, outside the window without an interaction, or missing) and `INVALID_INPUT` (seconds null or below 1). `current_streak` is the caller's R4 streak after the report (added in task 2.6, which drops and recreates both functions because the return type changed).
 - Every allowlisted private body raises `NOT_ALLOWED` when a signed-in caller passes someone else's `p_user`.
@@ -266,7 +267,7 @@ Icons and splash:
 - Streak icon idea: a leaf or growing tree in brand orange rather than a flame, to fit "Growing Deep Roots".
 
 Motion (added 2026-11-28 at the human's request): fluid and calm, never showy. Animate where it helps people follow what changed:
-- the Home pager and its page dots;
+- the Home pager and its page dots (2026-12-01: the neighbouring cards grow and brighten, the cover drifts slightly and the dots follow the finger, all on the UI thread; with Reduce Motion only the dimming stays);
 - press feedback on cards and buttons;
 - the streak growing (R4, task 2.6);
 - items appearing and leaving in the journal and group feeds;

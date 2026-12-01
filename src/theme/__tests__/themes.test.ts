@@ -24,6 +24,8 @@ const REQUIREMENTS: { fg: ColorToken; bg: ColorToken; min: number; use: string }
   { fg: 'onPrimary', bg: 'primary', min: BODY_TEXT, use: 'text on primary buttons' },
   { fg: 'onAccent', bg: 'accent', min: BODY_TEXT, use: 'text on orange fills' },
   { fg: 'onDanger', bg: 'danger', min: BODY_TEXT, use: 'text on destructive buttons' },
+  { fg: 'onScrim', bg: 'scrim', min: BODY_TEXT, use: 'text over cover photos, on the fade' },
+  { fg: 'onScrim', bg: 'brandPanel', min: BODY_TEXT, use: 'text on the missing-cover panel' },
   ...(['icon', 'iconAccent', 'outline', 'primary'] as const).flatMap((fg) =>
     BACKGROUNDS.map((bg) => ({ fg, bg, min: LARGE_TEXT_OR_ICON, use: 'icons and control edges' })),
   ),

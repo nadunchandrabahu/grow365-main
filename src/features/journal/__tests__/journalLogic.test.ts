@@ -140,12 +140,12 @@ describe('link options', () => {
     {
       relativeDay: 0 as const,
       date: '2026-11-29',
-      study: { id: ID(10), title: 'Today’s study', scriptureRef: null, coverUrl: null },
+      study: { id: ID(10), title: 'Today’s study', scriptureRef: null, summary: null, coverUrl: null },
     },
     {
       relativeDay: 1 as const,
       date: '2026-11-30',
-      study: { id: ID(11), title: 'Tomorrow’s study', scriptureRef: null, coverUrl: null },
+      study: { id: ID(11), title: 'Tomorrow’s study', scriptureRef: null, summary: null, coverUrl: null },
     },
   ];
 

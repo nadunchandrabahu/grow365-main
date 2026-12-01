@@ -22,6 +22,7 @@ import PostActionsRoute from '@/app/(app)/groups/post/[id]';
 import NewGroupRoute from '@/app/(app)/groups/new';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
+import StudyAboutRoute from '@/app/(app)/study/about/[id]';
 import AuthLayout from '@/app/(auth)/_layout';
 import ForgotPasswordRoute from '@/app/(auth)/forgot-password';
 import ResetPasswordRoute from '@/app/(auth)/reset-password';
@@ -59,6 +60,7 @@ export const APP_ROUTES = {
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
   '(app)/study/[id]': StudyRoute,
+  '(app)/study/about/[id]': StudyAboutRoute,
   '(auth)/_layout': AuthLayout,
   '(auth)/welcome': WelcomeRoute,
   '(auth)/sign-in': SignInRoute,

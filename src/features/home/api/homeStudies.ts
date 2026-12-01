@@ -21,6 +21,8 @@ const homeStudyRow = z.object({
   cover_path: z.string().nullable(),
   express_url: z.string(),
   scripture_ref: z.string().nullable(),
+  // Added 2026-12-01 (home cards). Optional so a backend without that migration still loads.
+  summary: z.string().nullable().optional(),
 });
 const homeStudyRows = z.array(homeStudyRow);
 
@@ -28,6 +30,8 @@ export type HomeStudy = {
   id: string;
   title: string;
   scriptureRef: string | null;
+  /** The optional short summary from the Form (at most 300 characters there); null when empty. */
+  summary: string | null;
   coverUrl: string | null;
 };
 
@@ -56,6 +60,7 @@ export function toHomePages(
             id: found.id,
             title: found.title,
             scriptureRef: found.scripture_ref,
+            summary: found.summary?.trim() || null,
             coverUrl: found.cover_path ? coverUrl(found.cover_path) : null,
           }
         : null,

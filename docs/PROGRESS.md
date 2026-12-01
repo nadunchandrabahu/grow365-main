@@ -18,6 +18,39 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-01 · Home redesign (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+The human asked for a more modern, cinematic Home: day cards with the neighbours peeking in, a slicker swipe, the study's description under the picture without scrolling, and long names that don't break mid-name.
+Changed:
+- `StudyCarousel` replaces the native pager. It's a horizontal ScrollView with three cards that snaps one card per swipe and opens on Today. The centre card takes 72% of the width (at most 440 pt), so about a sixth of each neighbour shows.
+  - The neighbours' scale and dimming (0.92, 0.6), the cover parallax (24 pt) and the dots follow the scroll on the UI thread, with no React render per frame. With Reduce Motion only the dimming stays.
+  - A settled swipe gives one selection haptic (expo-haptics is already installed).
+- `StudyCard` replaces `StudyPage`. It shows the cover with a long dark fade (`scrim` token at 0–92%), a day chip (Today in orange), the title and scripture in cream over the fade, then the date and the summary cut to 3 lines.
+  - **More** appears only when the summary is cut (an invisible copy measures the lines) and opens `/study/about/[id]`, a native form sheet (`StudySummarySheet`) with the whole summary and Open study.
+  - The card's screen-reader label includes the scripture and summary.
+- Horizontal scrolling for the summary, which the human offered as an option, isn't used: a sideways-scrolling text inside a sideways-swiping row fights the swipe. More covers long summaries instead.
+- Header: the greeting is on a small line and the name on one line below it (it shrinks to 80%, then ends in "…"). Read out as "Good morning, <name>". The skeleton now has the card row's shape.
+- Database: migration `20261201045419_home_studies_summary.sql` adds `summary` to `home_studies()` (drop and recreate; same body, checks and grants). The app reads it as optional, so a backend without it still loads. The local seed now has summaries.
+  - Pushed to cloud dev with the human's standing OK for cloud dev pushes, so the Pixel preview shows summaries.
+- Theme: tokens `scrim`, `onScrim` and `brandPanel` (the missing-cover panel), each with a contrast rule in `themes.test.ts`; `radii.xl` 24; `withAlpha()` for gradient stops.
+- `.gitignore`: the Ralph loop's local state file.
+Proof:
+- `npm run verify:fast` → typecheck and lint clean, Jest 894 passed (876 before; new tests: carousel layout and swipe, summary and More, the summary sheet and its not-found case, long names, card labels, `withAlpha`, the summary mapping).
+- `npm run test:db` → 795 passed (2 new: `home_studies` returns the summary, and null when there is none).
+- `maestro test .maestro/home.yaml` (local stack, Metro 8082) → passed.
+  - It covers: opens on Today; swipes both ways; a slow 2 s drag past halfway snaps to the next card, and a short slow drag springs back; dots; the summary; More, the sheet's full text and Open study; the card opens the reader.
+- `npm run e2e -- --include-tags smoke,reader,streak,journal,library` (`artifacts/logs/e2e-home-redesign.log`) → 6 of 7 passed. Auth session failed once, when its Profile tap landed during a Fast Refresh caused by editing files mid-run (Metro logged two rebuilds then). Re-run alone with no edits: passed (88 steps completed, 1 skipped, 0 failed). `home.yaml` was re-run after the last edits (labels, dots): passed. The full suite wasn't run (no change to subflows, auth or route guards; the one new route is a sheet).
+- Screenshots: `artifacts/screens/home-today-light.png`, `home-today-dark.png`, `home-tomorrow-light.png`, `home-yesterday-light.png`, `home-summary-sheet-light.png`, `home-summary-sheet-dark.png`.
+  - Checked: the neighbours peek in on both sides (none left of Yesterday); the cream title reads on the fade; summary text, date and More are readable in light and dark; the sheet's contrast is right.
+  - A real photo (local only, a bright river) was checked by hand: the photo stays visible and the title stays readable over white water.
+Device checklist (Pixel, cloud dev):
+1. Home opens on Today; Yesterday and Tomorrow peek in at the sides.
+2. Swipe both ways: one card per swipe; the neighbours grow and brighten under your finger; a light tick when a card settles; a slow drag past halfway still moves on, and a short one springs back.
+3. A study with a long summary shows 3 lines and More, and More opens the whole summary; Open study opens the reader.
+4. With Remove animations on, cards only dim (no scaling or drift).
+5. Your name stays on one line; set a very long name in Edit profile and check it ends in "…".
+Follow-ups:
+- `react-native-pager-view` is no longer used by the app. Removing it is a native change (needs a rebuild), so it stays until the next planned dev build.
+
 ### 2026-12-01 · Phase 5 complete (Android) · DONE (iOS BLOCKED: Apple Developer account)
 Tasks 5.1 Profile and avatar, 5.2 Appearance, 5.3 Notification settings and the daily reminder, 5.4 Push for group posts: all ticked in PLAN.
 **Verifier:** PASS on re-check (after its FAIL and the fixes, both logged below).

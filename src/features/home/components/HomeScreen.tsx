@@ -8,9 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { useHomePages } from '@/features/home/api/homeStudies';
+import { StudyCarousel } from '@/features/home/components/StudyCarousel';
 import { ReminderOffer } from '@/features/notifications/components/ReminderOffer';
 import { useMyProfile } from '@/features/profile/api/profile';
-import { StudyPager } from '@/features/home/components/StudyPager';
 import { PROFILE_HREF } from '@/features/profile/routes';
 import { useStreak } from '@/features/streak/api/streak';
 import { StreakChip } from '@/features/streak/components/StreakChip';
@@ -74,7 +74,7 @@ export function HomeScreen() {
               />
             ) : null}
             <Animated.View entering={CONTENT_ENTERING} style={styles.fill}>
-              <StudyPager pages={home.data} />
+              <StudyCarousel pages={home.data} />
             </Animated.View>
           </>
         ) : home.isPending ? (
@@ -115,18 +115,64 @@ function HomeHeader() {
   const name = (profile.data?.displayName ?? (profile.isError ? signUpName : '')).trim();
   const greeting = greetingFor(now(), deviceTimeZone());
 
+  // The greeting sits small above the name, and the name keeps to one line: a long name shrinks a
+  // little, then ends in "…", instead of breaking mid-name. Read out as one line.
   return (
     <View
       style={[
         styles.header,
-        { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
+        {
+          paddingHorizontal: spacing.xl,
+          paddingTop: spacing.lg,
+          paddingBottom: spacing.lg,
+          gap: spacing.md,
+        },
       ]}
     >
-      <View style={styles.fill}>
-        <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
-          {name ? `${greeting}, ${name}` : loadingName ? `${greeting},` : greeting}
-        </Text>
-        {loadingName ? <NamePlaceholder /> : null}
+      <View
+        style={styles.fill}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={
+          name ? `${greeting}, ${name}` : loadingName ? `${greeting}, loading your name` : greeting
+        }
+      >
+        {name || loadingName ? (
+          <>
+            <Text
+              style={[typography.body, { color: colors.textMuted }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.6}
+            >
+              {greeting}
+            </Text>
+            {loadingName ? (
+              <NamePlaceholder />
+            ) : (
+              <Text
+                testID="home-name"
+                style={[typography.title, { color: colors.heading }]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                maxFontSizeMultiplier={1.6}
+              >
+                {name}
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text
+            style={[typography.title, { color: colors.heading }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={1.6}
+          >
+            {greeting}
+          </Text>
+        )}
       </View>
       <StreakChip />
       <Pressable
@@ -172,8 +218,6 @@ function NamePlaceholder() {
   return (
     <View
       testID="home-name-loading"
-      accessible
-      accessibilityLabel="Loading your name"
       style={{ height: typography.title.lineHeight, justifyContent: 'center' }}
     >
       <View
@@ -188,19 +232,23 @@ function NamePlaceholder() {
   );
 }
 
+/** The card row's shape while the studies load: the centre card and the edges of its neighbours. */
 function HomeSkeleton() {
   const { colors, spacing, radii } = useTheme();
-  const block = { backgroundColor: colors.surface, borderRadius: radii.sm };
+  const card = { backgroundColor: colors.surface, borderRadius: radii.xl };
   return (
     <View
       accessible
       accessibilityLabel="Loading today’s study"
-      style={[styles.fill, { padding: spacing.xl, paddingTop: spacing.md, gap: spacing.sm }]}
+      style={[
+        styles.fill,
+        styles.skeletonRow,
+        { gap: spacing.md, paddingBottom: spacing.xxxl + spacing.lg },
+      ]}
     >
-      <View style={[block, { width: 64, height: 16 }]} />
-      <View style={[block, { width: 180, height: 18 }]} />
-      <View style={[block, { width: '80%', height: 30, marginTop: spacing.sm }]} />
-      <View style={[block, styles.fill, { borderRadius: radii.lg, marginTop: spacing.md }]} />
+      <View style={[card, styles.skeletonSide, { marginVertical: spacing.lg }]} />
+      <View style={[card, styles.skeletonCentre]} />
+      <View style={[card, styles.skeletonSide, { marginVertical: spacing.lg }]} />
     </View>
   );
 }
@@ -245,6 +293,9 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
+  skeletonRow: { flexDirection: 'row', justifyContent: 'center' },
+  skeletonCentre: { width: '72%' },
+  skeletonSide: { width: '10%' },
   photo: {
     width: '100%',
     height: '100%',

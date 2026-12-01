@@ -1,3 +1,4 @@
+export { withAlpha } from './alpha';
 export { contrastRatio, relativeLuminance } from './contrast';
 export { ThemeProvider, useTheme, type ThemeContextValue } from './ThemeProvider';
 export {

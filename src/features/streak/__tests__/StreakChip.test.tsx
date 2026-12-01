@@ -238,7 +238,7 @@ describe('streak chip', () => {
     const before = streakCalls().length;
 
     await fireEvent.press(
-      await screen.findByRole('button', { name: 'Open today’s study: Walking in the Light' }),
+      await screen.findByRole('button', { name: /^Open today’s study: Walking in the Light/ }),
     );
     const webView = await screen.findByTestId('study-reader-webview');
     await act(async () =>

@@ -12,6 +12,7 @@ function row(relativeDay: -1 | 0 | 1, date: string, extra: Record<string, unknow
     cover_path: `${date}.jpg`,
     express_url: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
     scripture_ref: 'Psalm 1',
+    summary: 'Roots by the water.',
     ...extra,
   };
 }
@@ -32,6 +33,7 @@ describe('toHomePages', () => {
       id: '00000000-0000-4000-8000-000000000002',
       title: 'Study 2026-11-29',
       scriptureRef: 'Psalm 1',
+      summary: 'Roots by the water.',
       coverUrl: 'https://cdn.test/study-covers/2026-11-29.jpg',
     });
   });
@@ -67,6 +69,19 @@ describe('toHomePages', () => {
       coverUrl,
     );
     expect(pages[1]?.study).toMatchObject({ coverUrl: null, scriptureRef: null });
+  });
+
+  it('gives no summary when it is blank, null or missing (a backend before the summary column)', () => {
+    const pages = toHomePages(
+      [
+        row(-1, '2026-11-28', { summary: '   ' }),
+        row(0, '2026-11-29', { summary: null }),
+        row(1, '2026-11-30', { summary: undefined }),
+      ],
+      '2026-11-29',
+      coverUrl,
+    );
+    expect(pages.map((p) => p.study?.summary)).toEqual([null, null, null]);
   });
 
   it('rejects a response that isn’t what the server promises', () => {
