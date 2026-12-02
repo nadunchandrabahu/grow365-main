@@ -14,6 +14,11 @@
 // API first (avatars.ts). If that fails, the account is NOT deleted and the caller gets
 // DELETE_FAILED, so they can try again and no photo outlives the account.
 //
+// Group pictures (R10, task 6.1c): groups the caller owns with nobody else in them are deleted
+// with the account, so their pictures under group-images/{group_id}/ are removed next
+// (groupImages.ts). If that fails, the account is kept and the caller gets DELETE_FAILED, as for
+// avatars.
+//
 // Sign in with Apple (task 6.1, Apple 5.1.1(v)): if the account has an Apple refresh token
 // (stored by apple-token at first Apple sign-in), it is revoked with Apple after the avatars and
 // before the account goes. If that fails, the account is kept and the caller gets DELETE_FAILED,
@@ -34,6 +39,8 @@ export type Caller = {
   userId: string;
   /** Removes every file in avatars/{userId}/; throws when that fails. */
   removeAvatars: (userId: string) => Promise<unknown>;
+  /** Removes the pictures of groups that go with the account; throws when that fails. */
+  removeGroupImages: (userId: string) => Promise<unknown>;
   /** The caller's stored Apple refresh token, or null without one; throws when it can't read. */
   appleToken: (userId: string) => Promise<StoredAppleToken | null>;
   deleteAuthUser: (userId: string) => Promise<DeleteAuthUserResult>;
@@ -75,6 +82,13 @@ export function createDeleteAccountHandler(deps: DeleteAccountDeps) {
     } catch {
       // Logged as a code only: never the user id, token or file names.
       console.error('delete-account: AVATAR_REMOVAL_FAILED');
+      return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
+    }
+
+    try {
+      await caller.removeGroupImages(caller.userId);
+    } catch {
+      console.error('delete-account: GROUP_IMAGE_REMOVAL_FAILED');
       return errorResponse(500, 'DELETE_FAILED', 'The account could not be deleted. Try again.');
     }
 

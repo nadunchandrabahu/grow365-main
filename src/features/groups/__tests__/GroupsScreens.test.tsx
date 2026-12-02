@@ -68,8 +68,9 @@ const serverError = (message: string) => ({ message, code: 'P0001', details: '',
 
 let fake: ReturnType<typeof createFakeSupabase>;
 /** The caller's memberships, as group_members rows with the group embedded. */
-let memberships: { role: 'owner' | 'member'; joined_at: string; group: typeof OPEN }[];
-let groups: (typeof OPEN)[];
+type GroupRowFixture = typeof OPEN & { image_path?: string | null };
+let memberships: { role: 'owner' | 'member'; joined_at: string; group: GroupRowFixture }[];
+let groups: GroupRowFixture[];
 
 const singleGroup = (call: SelectCall) => {
   const id = call.filters.find(([method, column]) => method === 'eq' && column === 'id')?.[2];
@@ -541,5 +542,62 @@ describe('Report group', () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/report?type=thing&id=x' });
     expect(await screen.findByText('This can’t be reported from here.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Send report' })).toBeDisabled();
+  });
+});
+
+describe('group pictures (task 6.1c)', () => {
+  const PATH = `${ID(1)}/00000000-0000-4000-8000-0000000000aa.jpg`;
+  const URL = `https://storage.test/object/public/group-images/${PATH}`;
+  const sourceOf = (testID: string) =>
+    screen.getByTestId(testID, { includeHiddenElements: true }).props.source;
+
+  it('reads each group’s picture with the group', async () => {
+    await openGroups();
+    await screen.findByTestId('groups-mine-0');
+    const call = fake.selects.mock.calls.map(([c]) => c).find((c) => c.table === 'group_members');
+    expect(call?.columns).toContain('image_path');
+  });
+
+  it('shows a group’s picture as its thumbnail in My groups, and the first letter otherwise', async () => {
+    memberships = [
+      {
+        role: 'member',
+        joined_at: '2026-11-21T08:00:00+00:00',
+        group: { ...OPEN, image_path: PATH },
+      },
+      { role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE },
+    ];
+    await openGroups();
+    await screen.findByTestId('groups-mine-0');
+    expect(sourceOf('groups-mine-0-picture-image')).toEqual([{ uri: URL }]);
+    expect(
+      screen.queryByTestId('groups-mine-1-picture-image', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(
+      screen.getByTestId('groups-mine-1-picture', { includeHiddenElements: true }),
+    ).toHaveTextContent('F');
+  });
+
+  it('shows the thumbnail in Discover too', async () => {
+    groups = [{ ...OPEN, image_path: PATH }, LOCKED];
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    expect(sourceOf('groups-discover-0-picture-image')).toEqual([{ uri: URL }]);
+    expect(groupSelects()[0]?.columns).toContain('image_path');
+  });
+
+  it('shows the cover on a group’s screen before joining', async () => {
+    memberships = [];
+    groups = [{ ...OPEN, image_path: PATH }, LOCKED];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    await screen.findByRole('button', { name: 'Join group' });
+    expect(sourceOf('group-cover-image')).toEqual([{ uri: URL }]);
+  });
+
+  it('shows no cover on a group’s screen without a picture', async () => {
+    memberships = [];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    await screen.findByRole('button', { name: 'Join group' });
+    expect(screen.queryByTestId('group-cover', { includeHiddenElements: true })).toBeNull();
   });
 });

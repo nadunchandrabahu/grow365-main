@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { initialOf } from '@/features/groups/components/GroupRow';
+import { initialOf } from '@/features/groups/lib/initial';
 import { useTheme } from '@/theme';
 
 /**

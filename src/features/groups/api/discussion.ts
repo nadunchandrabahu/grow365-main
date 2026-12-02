@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { clearGroupImage } from '@/features/groups/api/groupImage';
 import {
   groupsKeys,
   invalidateGroups,
@@ -658,9 +659,15 @@ function useGroupRpc<TArgs>(
   });
 }
 
-/** leave_group. The last member leaving deletes the group. */
+/**
+ * leave_group. The last member leaving deletes the group, so when that's the owner (the only one
+ * who can be last) and the group has a picture, the picture is cleared first (6.1c, R10).
+ */
 export const useLeaveGroup = () =>
-  useGroupRpc((client, groupId: string) => client.rpc('leave_group', { p_group_id: groupId }));
+  useGroupRpc(async (client, args: { groupId: string; clearImage: boolean }) => {
+    if (args.clearImage) await clearGroupImage(client, args.groupId);
+    return client.rpc('leave_group', { p_group_id: args.groupId });
+  });
 
 /** update_group (owner or admin): name and description. */
 export const useUpdateGroup = () =>
@@ -682,9 +689,12 @@ export const useSetGroupPassword = () =>
     }),
   );
 
-/** delete_group (owner). */
+/** delete_group (owner). A picture is cleared first, so its file goes with the group (6.1c). */
 export const useDeleteGroup = () =>
-  useGroupRpc((client, groupId: string) => client.rpc('delete_group', { p_group_id: groupId }));
+  useGroupRpc(async (client, args: { groupId: string; hasImage: boolean }) => {
+    if (args.hasImage) await clearGroupImage(client, args.groupId);
+    return client.rpc('delete_group', { p_group_id: args.groupId });
+  });
 
 /** remove_group_member: the owner removes anyone; an admin removes members only (6.1b). */
 export const useRemoveMember = () =>

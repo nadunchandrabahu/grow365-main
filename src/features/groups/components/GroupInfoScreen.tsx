@@ -1,4 +1,6 @@
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,12 +33,16 @@ import {
   type Group,
   type GroupRole,
 } from '@/features/groups/api/groups';
+import { useRemoveGroupImage, useSetGroupImage } from '@/features/groups/api/groupImage';
+import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { RoleBadge, roleLabel } from '@/features/groups/components/RoleBadge';
+import { prepareGroupImage } from '@/features/groups/lib/groupImage';
 import {
   groupActionErrorMessage,
+  groupImageErrorMessage,
   isOfflineError,
   notificationPrefsErrorMessage,
 } from '@/lib/errors';
@@ -46,7 +52,8 @@ import { useTheme } from '@/theme';
  * Group info (task 4.3, R5), opened from the group home's header: what the group is, its members
  * (each opens their profile sheet with Report and Block), Leave group, and Report group. The
  * owner and admins get the group's settings (edit, password); only the owner can delete the group.
- * Members see the password setting turned off, with who can change it (6.1b).
+ * Members see the password setting turned off, with who can change it (6.1b). The group's
+ * picture shows at the top; the owner and admins add, change or remove it in the settings (6.1c).
  */
 export function GroupInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -124,6 +131,11 @@ function About({ group }: { group: Group }) {
   const { colors, spacing, typography } = useTheme();
   return (
     <View style={{ gap: spacing.sm }}>
+      {group.imageUrl ? (
+        <View style={{ marginBottom: spacing.sm }}>
+          <GroupCover url={group.imageUrl} testID="group-info-cover" />
+        </View>
+      ) : null}
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>
@@ -227,13 +239,17 @@ function GroupSettings({
           // Navigate from the promise, not mutate's onSuccess: the refetch after deleting can
           // unmount this section first, and mutate's callbacks don't run once it has (seen on
           // the emulator, 2026-11-30, for Leave). A failure shows from remove.error.
-          onPress: () => void remove.mutateAsync(group.id).then(onDeleted, () => undefined),
+          onPress: () =>
+            void remove
+              .mutateAsync({ groupId: group.id, hasImage: group.imagePath !== null })
+              .then(onDeleted, () => undefined),
         },
       ],
     );
   return (
     <View style={{ gap: spacing.md }}>
       <SectionTitle>Group settings</SectionTitle>
+      {manager ? <PictureSetting group={group} /> : null}
       {/* One per line, so Delete never sits beside an everyday setting. */}
       <View style={[styles.column, { gap: spacing.sm }]}>
         {manager ? (
@@ -289,6 +305,114 @@ function GroupSettings({
         testID="group-delete-error"
         message={remove.isError ? groupActionErrorMessage(remove.error) : null}
       />
+    </View>
+  );
+}
+
+type PictureStatus =
+  { kind: 'idle' } | { kind: 'saved'; message: string } | { kind: 'failed'; message: string };
+
+/**
+ * The group's picture (6.1c), for the owner and admins: choose one with the system photo picker
+ * (a 16:9 crop), or remove it. It shows as the cover here and on the group's home, and as the
+ * thumbnail in Groups and Discover, for everyone.
+ */
+function PictureSetting({ group }: { group: Group }) {
+  const { colors, spacing, typography } = useTheme();
+  const setImage = useSetGroupImage();
+  const removeImage = useRemoveGroupImage();
+  const [preparing, setPreparing] = useState(false);
+  const [status, setStatus] = useState<PictureStatus>({ kind: 'idle' });
+  const working = preparing || setImage.isPending || removeImage.isPending;
+  const has = group.imagePath !== null;
+
+  const choose = async () => {
+    let picked: ImagePicker.ImagePickerResult;
+    try {
+      picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 1,
+      });
+    } catch {
+      setStatus({ kind: 'failed', message: 'Your photos didn’t open. Try again.' });
+      return;
+    }
+    const asset = picked.canceled ? undefined : picked.assets[0];
+    if (!asset) return;
+    setStatus({ kind: 'idle' });
+    setPreparing(true);
+    try {
+      const prepared = await prepareGroupImage(asset.uri);
+      setPreparing(false);
+      await setImage.mutateAsync({ groupId: group.id, bytes: prepared.bytes });
+      setStatus({ kind: 'saved', message: 'Picture saved.' });
+    } catch (error) {
+      setPreparing(false);
+      setStatus({ kind: 'failed', message: groupImageErrorMessage(error, 'save') });
+    }
+  };
+
+  const confirmRemove = () =>
+    Alert.alert(
+      'Remove the group’s picture?',
+      'Everyone will see the group’s first letter instead.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            setStatus({ kind: 'idle' });
+            void removeImage.mutateAsync(group.id).then(
+              () => setStatus({ kind: 'saved', message: 'Picture removed.' }),
+              (error: unknown) =>
+                setStatus({ kind: 'failed', message: groupImageErrorMessage(error, 'remove') }),
+            );
+          },
+        },
+      ],
+    );
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View style={[styles.wrap, { gap: spacing.sm }]}>
+        <Button
+          testID="group-image-choose"
+          variant="secondary"
+          label={has ? 'Change picture' : 'Add a picture'}
+          accessibilityLabel={has ? 'Change the group’s picture' : 'Add a picture for the group'}
+          busy={preparing || setImage.isPending}
+          disabled={working}
+          onPress={() => void choose()}
+        />
+        {has ? (
+          <Button
+            testID="group-image-remove"
+            variant="link"
+            label="Remove picture"
+            accessibilityLabel="Remove the group’s picture"
+            busy={removeImage.isPending}
+            disabled={working}
+            onPress={confirmRemove}
+          />
+        ) : null}
+      </View>
+      {status.kind === 'saved' ? (
+        <Text
+          testID="group-image-status"
+          accessibilityLiveRegion="polite"
+          style={[typography.caption, { color: colors.textMuted }]}
+        >
+          {status.message}
+        </Text>
+      ) : (
+        <FormMessage
+          testID="group-image-error"
+          message={status.kind === 'failed' ? status.message : null}
+        />
+      )}
     </View>
   );
 }
@@ -407,7 +531,14 @@ function LeaveSection({
           text: last ? 'Leave and delete' : 'Leave',
           style: 'destructive',
           // From the promise: see GroupSettings (the refetch after leaving unmounts this section).
-          onPress: () => void leave.mutateAsync(group.id).then(onLeft, () => undefined),
+          onPress: () =>
+            void leave
+              .mutateAsync({
+                groupId: group.id,
+                // Leaving last deletes the group: its picture goes first (6.1c).
+                clearImage: owner && last && group.imagePath !== null,
+              })
+              .then(onLeft, () => undefined),
         },
       ],
     );

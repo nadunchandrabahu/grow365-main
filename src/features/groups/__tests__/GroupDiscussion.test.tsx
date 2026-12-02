@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ImageManipulator } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { Alert, type AlertButton } from 'react-native';
@@ -22,6 +24,16 @@ jest.mock('@/lib/env', () => ({
 jest.mock('@/lib/supabase', () => ({
   ...jest.requireActual('@/lib/supabase'),
   getSupabase: jest.fn(),
+}));
+// Group pictures (6.1c): the photo picker and the native image work are the boundaries.
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: { manipulate: jest.fn() },
+}));
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual('expo-crypto'),
+  randomUUID: jest.fn(() => '11111111-2222-4333-8444-555555555555'),
 }));
 
 const VALID_ENV: EnvResult = {
@@ -85,6 +97,8 @@ let inGroup: boolean;
 let muted: boolean;
 /** "I prayed" per prayer request: everyone who prayed (ME included when the person did). */
 let prayers: Record<string, string[]>;
+/** The group's picture path (6.1c), or null. */
+let groupImage: string | null;
 
 function feedAnswer(call: SelectCall) {
   const eq = (column: string) =>
@@ -111,6 +125,7 @@ beforeEach(() => {
   inGroup = true;
   muted = false;
   prayers = { [ID(36)]: [BOB, CAROL] };
+  groupImage = null;
   members = [
     { user_id: BOB, display_name: 'Bob', role: 'owner' },
     { user_id: CAROL, display_name: 'Carol', role: 'member' },
@@ -171,7 +186,13 @@ beforeEach(() => {
     // Task 5.3: the person's own mute flag for one group.
     if (call.columns === 'muted') return { data: [{ muted }], error: null };
     return {
-      data: [{ role: myRole, joined_at: '2026-11-20T08:00:00+00:00', group: GROUP }],
+      data: [
+        {
+          role: myRole,
+          joined_at: '2026-11-20T08:00:00+00:00',
+          group: { ...GROUP, image_path: groupImage },
+        },
+      ],
       error: null,
     };
   };
@@ -181,7 +202,7 @@ beforeEach(() => {
     return { data: { muted }, error: null };
   };
   fake.selectResults.groups = (call) => ({
-    data: (inGroup || myRole !== 'owner' ? [GROUP] : []).filter(
+    data: (inGroup || myRole !== 'owner' ? [{ ...GROUP, image_path: groupImage }] : []).filter(
       (g) => !call.single || call.filters.some((f) => f[2] === g.id),
     ),
     error: null,
@@ -1012,6 +1033,225 @@ describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
     expect(await screen.findByRole('header', { name: header })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: `Report ${name}` })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: `Remove ${name} from the group` })).toBeNull();
+  });
+});
+
+describe('the group’s picture (6.1c)', () => {
+  const OLD = `${GROUP.id}/00000000-0000-4000-8000-0000000000aa.jpg`;
+  const NEW = `${GROUP.id}/11111111-2222-4333-8444-555555555555.jpg`;
+  const urlOf = (path: string) => `https://storage.test/object/public/group-images/${path}`;
+  const sourceOf = (testID: string) =>
+    screen.getByTestId(testID, { includeHiddenElements: true }).props.source;
+
+  /** The manipulator renders what it's asked to and saves a JPEG of `bytes` bytes. */
+  function mockManipulator(bytes = 120_000) {
+    jest.mocked(ImageManipulator.manipulate).mockImplementation(((input: unknown) => {
+      let size =
+        typeof input === 'string'
+          ? { width: 4000, height: 3000 }
+          : (input as { width: number; height: number });
+      const context = {
+        crop: (rect: { width: number; height: number }) => {
+          size = rect;
+          return context;
+        },
+        resize: (target: { width: number; height: number }) => {
+          size = target;
+          return context;
+        },
+        renderAsync: async () => ({
+          ...size,
+          saveAsync: async () => ({
+            uri: 'file:///cache/group.jpg',
+            base64: Buffer.alloc(bytes, 1).toString('base64'),
+          }),
+        }),
+      };
+      return context;
+    }) as unknown as typeof ImageManipulator.manipulate);
+  }
+
+  beforeEach(() => {
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///picked.jpg', width: 4000, height: 3000 }],
+    });
+    mockManipulator();
+  });
+
+  it('shows the picture as the cover on the group home', async () => {
+    groupImage = OLD;
+    await openHome();
+    expect(sourceOf('group-cover-image')).toEqual([{ uri: urlOf(OLD) }]);
+  });
+
+  it('shows no cover without a picture', async () => {
+    await openHome();
+    expect(screen.queryByTestId('group-cover', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('lets members see the picture in Group info, but not change it', async () => {
+    groupImage = OLD;
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await screen.findByRole('button', { name: 'Leave group' });
+    expect(sourceOf('group-info-cover-image')).toEqual([{ uri: urlOf(OLD) }]);
+    expect(screen.queryByTestId('group-image-choose')).toBeNull();
+    expect(screen.queryByTestId('group-image-remove')).toBeNull();
+  });
+
+  it('lets the owner add a picture: a 16:9 crop, uploaded under a new path, then saved', async () => {
+    myRole = 'owner';
+    fake.rpcResults.set_group_image = { data: null, error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Add a picture for the group' }),
+    );
+
+    expect(await screen.findByText('Picture saved.')).toBeOnTheScreen();
+    expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ mediaTypes: ['images'], allowsEditing: true, aspect: [16, 9] }),
+    );
+    expect(fake.uploads).toHaveBeenCalledTimes(1);
+    const [bucket, path, body, options] = fake.uploads.mock.calls[0];
+    expect([bucket, path]).toEqual(['group-images', NEW]);
+    expect((body as ArrayBuffer).byteLength).toBe(120_000);
+    expect(options).toEqual(expect.objectContaining({ contentType: 'image/jpeg', upsert: false }));
+    expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: NEW }]);
+    expect(fake.removes).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin change the picture, and removes the old file', async () => {
+    myRole = 'admin';
+    groupImage = OLD;
+    fake.rpcResults.set_group_image = { data: OLD, error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Change the group’s picture' }),
+    );
+
+    expect(await screen.findByText('Picture saved.')).toBeOnTheScreen();
+    expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: NEW }]);
+    expect(fake.removes).toHaveBeenCalledWith('group-images', [OLD]);
+  });
+
+  it('does nothing when the picker is cancelled', async () => {
+    myRole = 'owner';
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({
+      canceled: true,
+      assets: null,
+    });
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Add a picture for the group' }),
+    );
+    await waitFor(() => expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalled());
+    expect(fake.uploads).not.toHaveBeenCalled();
+    expect(rpcCalls('set_group_image')).toEqual([]);
+  });
+
+  it('removes the new file again when the server refuses it, and says why', async () => {
+    myRole = 'admin';
+    fake.rpcResults.set_group_image = { data: null, error: serverError('NOT_GROUP_ADMIN') };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Add a picture for the group' }),
+    );
+
+    expect(
+      await screen.findByText('Only the group’s owner and admins can do that.'),
+    ).toBeOnTheScreen();
+    expect(fake.removes).toHaveBeenCalledWith('group-images', [NEW]);
+  });
+
+  it('says so when offline, without saving anything', async () => {
+    myRole = 'owner';
+    fake.uploads.mockResolvedValueOnce({ data: null, error: OFFLINE });
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Add a picture for the group' }),
+    );
+
+    expect(
+      await screen.findByText('You’re offline. Connect, then choose the picture again.'),
+    ).toBeOnTheScreen();
+    expect(rpcCalls('set_group_image')).toEqual([]);
+  });
+
+  it('removes the picture after confirming, and deletes its file', async () => {
+    myRole = 'owner';
+    groupImage = OLD;
+    fake.rpcResults.set_group_image = { data: OLD, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(await screen.findByRole('link', { name: 'Remove the group’s picture' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Remove the group’s picture?',
+      'Everyone will see the group’s first letter instead.',
+      expect.any(Array),
+    );
+    await answerAlert(alert, 'Remove');
+
+    expect(await screen.findByText('Picture removed.')).toBeOnTheScreen();
+    expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: null }]);
+    expect(fake.removes).toHaveBeenCalledWith('group-images', [OLD]);
+  });
+
+  it('clears the picture before the owner deletes the group, so the file goes too', async () => {
+    myRole = 'owner';
+    groupImage = OLD;
+    fake.rpcResults.set_group_image = { data: OLD, error: null };
+    fake.rpcResults.delete_group = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete group' }));
+    await answerAlert(alert, 'Delete');
+
+    await waitFor(() => expect(rpcCalls('delete_group')).toEqual([{ p_group_id: GROUP.id }]));
+    const order = fake.rpc.mock.calls
+      .map(([name]) => name)
+      .filter((name) => name === 'set_group_image' || name === 'delete_group');
+    expect(order).toEqual(['set_group_image', 'delete_group']);
+    expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: null }]);
+    expect(fake.removes).toHaveBeenCalledWith('group-images', [OLD]);
+  });
+
+  it('clears the picture before the last member leaves (which deletes the group)', async () => {
+    myRole = 'owner';
+    groupImage = OLD;
+    members = [{ user_id: ME, display_name: 'Alice', role: 'owner' }];
+    fake.rpcResults.set_group_image = { data: OLD, error: null };
+    fake.rpcResults.leave_group = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    await screen.findByRole('button', { name: 'Alice (you). Owner' });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Leave group' }));
+    await answerAlert(alert, 'Leave and delete');
+
+    await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
+    expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: null }]);
+    expect(fake.removes).toHaveBeenCalledWith('group-images', [OLD]);
+  });
+
+  it('doesn’t touch the picture when a member leaves', async () => {
+    groupImage = OLD;
+    fake.rpcResults.leave_group = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Leave group' }));
+    await answerAlert(alert, 'Leave');
+
+    await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
+    expect(rpcCalls('set_group_image')).toEqual([]);
+    expect(fake.removes).not.toHaveBeenCalled();
   });
 });
 

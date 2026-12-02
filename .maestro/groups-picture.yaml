@@ -1,0 +1,249 @@
+# Task 6.1c: a group's picture, in the seed group "Morning Psalms" (Bob owns it, Carol is a
+# member; SPEC §11). Bob adds a picture from Group info (system photo picker, 16:9 crop) → it is
+# the cover in Group info and on the group home, and the thumbnail in My groups → Carol sees the
+# cover, has no picture settings, and reports the group → the moderator sees the picture with
+# the report and removes it → Bob's group shows its first letter again. Ends with no picture, so
+# the seed is as it was (the report is actioned).
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups picture
+tags:
+  - groups
+  - pictures
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+
+# Bob adds a picture from Group info.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- assertNotVisible:
+    id: group-cover
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-image-choose
+    timeout: 15000
+- assertVisible: Add a picture
+- takeScreenshot: screens/group-info-no-picture-light
+# The landscape test photo is the newest in the gallery, so it's the first one offered.
+- addMedia:
+    - media/avatar-test-photo.png
+- tapOn:
+    id: group-image-choose
+- extendedWaitUntil:
+    visible: 'Photo taken on.*'
+    timeout: 15000
+    label: The system photo picker shows the gallery
+- tapOn:
+    text: 'Photo taken on.*'
+    index: 0
+# Android's picker asks for Done after a selection on this system image.
+- runFlow:
+    when:
+      visible: Done
+    commands:
+      - tapOn: Done
+- extendedWaitUntil:
+    visible: CROP
+    timeout: 15000
+    label: The 16:9 crop screen
+- takeScreenshot: screens/group-picture-crop
+- tapOn: CROP
+- extendedWaitUntil:
+    visible: 'Picture saved\.'
+    timeout: 30000
+    label: The picture was prepared, uploaded and saved
+- extendedWaitUntil:
+    visible:
+      id: group-info-cover
+    timeout: 15000
+    label: Group info shows the cover
+- assertVisible: Change picture
+- assertVisible: Remove picture
+- takeScreenshot: screens/group-info-picture-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-picture-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    visible:
+      id: group-cover
+    timeout: 15000
+    label: The group home shows the cover
+- takeScreenshot: screens/group-home-picture-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-home-picture-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-list
+    timeout: 15000
+- takeScreenshot: screens/groups-mine-picture-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-mine-picture-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Carol, a member, sees the cover, can't change it, and reports the group.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: carol@test.local
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-cover
+    timeout: 15000
+    label: A member sees the cover too
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-info-cover
+    timeout: 15000
+- assertNotVisible:
+    id: group-image-choose
+- assertNotVisible:
+    id: group-image-remove
+- scrollUntilVisible:
+    element:
+      id: group-report
+- tapOn:
+    id: group-report
+- extendedWaitUntil:
+    visible:
+      id: report-sheet
+    timeout: 10000
+- tapOn:
+    id: report-reason
+- inputText: Testing group picture reports from Maestro.
+- hideKeyboard
+- tapOn:
+    id: report-submit
+- extendedWaitUntil:
+    visible: Report sent
+    timeout: 15000
+- tapOn:
+    id: report-done
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# The moderator sees the picture with the report, and removes it.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: mod@test.local
+- runFlow: subflows/open-profile.yaml
+- extendedWaitUntil:
+    visible:
+      id: profile-moderation
+    timeout: 15000
+- tapOn:
+    id: profile-moderation
+# Other flows may have reported Morning Psalms too (Groups join), so act on this report's card.
+- scrollUntilVisible:
+    element: Testing group picture reports from Maestro.
+    timeout: 15000
+    label: Carol's report is in the queue
+- scrollUntilVisible:
+    element:
+      text: Remove picture
+      below:
+        text: Testing group picture reports from Maestro.
+    label: Its card shows the picture and Remove picture
+- takeScreenshot: screens/moderation-group-picture-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/moderation-group-picture-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    text: Remove picture
+    below:
+      text: Testing group picture reports from Maestro.
+- extendedWaitUntil:
+    visible: Remove this group’s picture?
+    timeout: 5000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    notVisible: Testing group picture reports from Maestro.
+    timeout: 15000
+    label: The report left the queue
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Bob's group shows its first letter again.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- assertNotVisible:
+    id: group-cover
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible: Add a picture
+    timeout: 15000
+    label: The picture is gone, so Bob can add one again
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000

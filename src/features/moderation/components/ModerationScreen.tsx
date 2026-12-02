@@ -5,6 +5,8 @@ import { useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
+import { useGroup } from '@/features/groups/api/groups';
+import { GroupThumb } from '@/features/groups/components/GroupPicture';
 import {
   openReportsLabel,
   useIsModerator,
@@ -26,7 +28,8 @@ const KIND_LABEL: Record<OpenReport['kind'], string> = {
 /**
  * The moderation queue (task 4.4, R6): open reports, oldest first, each with what was reported
  * (the post's words, or the person's or group's name), the reporter's reason and when. A post
- * report can hide the post (it leaves every feed); any report can be dismissed or marked handled
+ * report can hide the post (it leaves every feed); a group report on a group with a picture shows
+ * the picture and can remove it (6.1c); any report can be dismissed or marked handled
  * (dealt with another way, for example in the dashboard). Moderators are emailed about each new
  * report; the target is to answer within 24 hours. Only moderators reach this screen, and the
  * server refuses anyone else.
@@ -139,7 +142,28 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
   const when = /^(Just|Today|Yesterday)\b/.test(label)
     ? label.charAt(0).toLowerCase() + label.slice(1)
     : label;
+  // A group report shows the group's picture, which a moderator can remove (6.1c).
+  const group = useGroup(report.targetId, report.kind === 'group');
+  const picture = report.kind === 'group' ? (group.data ?? null) : null;
   const act = (action: ResolveAction) => resolve.mutate({ reportId: report.id, action });
+  const confirmRemovePicture = () =>
+    Alert.alert(
+      'Remove this group’s picture?',
+      'Everyone will see the group’s first letter instead. The group and its owner can add a new one.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () =>
+            resolve.mutate({
+              reportId: report.id,
+              action: 'remove_group_image',
+              imagePath: picture?.imagePath ?? null,
+            }),
+        },
+      ],
+    );
   const confirmHide = () =>
     Alert.alert(
       'Hide this post?',
@@ -168,8 +192,25 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
         <Text style={[typography.label, { color: colors.heading }]}>{KIND_LABEL[report.kind]}</Text>
         <Text style={[typography.caption, { color: colors.textMuted }]}>Reported {when}</Text>
       </View>
-      <View style={[styles.quote, { paddingLeft: spacing.md, borderLeftColor: colors.accent }]}>
-        <Text testID={`${testID}-target`} style={[typography.body, { color: colors.text }]}>
+      <View
+        style={[
+          styles.quote,
+          styles.line,
+          { paddingLeft: spacing.md, gap: spacing.md, borderLeftColor: colors.accent },
+        ]}
+      >
+        {picture?.imageUrl ? (
+          <GroupThumb
+            name={picture.name}
+            url={picture.imageUrl}
+            size={64}
+            testID={`${testID}-picture`}
+          />
+        ) : null}
+        <Text
+          testID={`${testID}-target`}
+          style={[typography.body, styles.shrink, { color: colors.text }]}
+        >
           {report.targetText ?? 'This has already been removed.'}
         </Text>
       </View>
@@ -187,6 +228,16 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
             label="Hide post"
             busy={resolve.isPending && resolve.variables?.action === 'hide_post'}
             onPress={confirmHide}
+          />
+        ) : null}
+        {picture?.imagePath ? (
+          <Button
+            testID={`${testID}-remove-picture`}
+            variant="danger"
+            label="Remove picture"
+            accessibilityLabel={`Remove the picture of ${picture.name}`}
+            busy={resolve.isPending && resolve.variables?.action === 'remove_group_image'}
+            onPress={confirmRemovePicture}
           />
         ) : null}
         <Button
@@ -220,4 +271,5 @@ const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   quote: { borderLeftWidth: 3 },
+  shrink: { flexShrink: 1 },
 });

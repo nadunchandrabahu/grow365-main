@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { removeReportedGroupImageFile } from '@/features/groups/api/groupImage';
 import { groupsKeys } from '@/features/groups/api/groups';
 import { isOfflineError } from '@/lib/errors';
 
@@ -96,22 +97,35 @@ export function useOpenReports(enabled = true) {
   });
 }
 
-export type ResolveAction = 'dismiss' | 'hide_post' | 'actioned';
+export type ResolveAction = 'dismiss' | 'hide_post' | 'actioned' | 'remove_group_image';
 
-/** resolve_report: dismiss, hide the reported post (post reports), or mark it handled. */
+/**
+ * resolve_report: dismiss, hide the reported post (post reports), remove a reported group's
+ * picture (group reports, 6.1c), or mark it handled. For a picture, `imagePath` is the file to
+ * remove once the server has cleared it (best effort, as for every old picture).
+ */
 export function useResolveReport() {
   const { client } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ reportId, action }: { reportId: string; action: ResolveAction }) => {
+    mutationFn: async ({
+      reportId,
+      action,
+      imagePath = null,
+    }: {
+      reportId: string;
+      action: ResolveAction;
+      imagePath?: string | null;
+    }) => {
       const { error } = await client.rpc('resolve_report', {
         p_report_id: reportId,
         p_action: action,
       });
       if (error) throw error;
+      if (action === 'remove_group_image') await removeReportedGroupImageFile(client, imagePath);
     },
     onSuccess: () => {
-      // A hidden post leaves every feed.
+      // A hidden post leaves every feed; a removed picture leaves every list.
       void queryClient.invalidateQueries({ queryKey: groupsKeys.all });
       return queryClient.invalidateQueries({ queryKey: moderationKeys.all });
     },

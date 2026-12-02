@@ -336,6 +336,27 @@ export function avatarErrorMessage(error: unknown): string {
   return 'Your photo wasn’t saved. Try again.';
 }
 
+/**
+ * Task 6.1c: a group's picture. Preparing the photo fails like a profile photo does (the same
+ * AvatarImageError codes); saving or removing it can fail offline, or for someone who is no
+ * longer the owner or an admin.
+ */
+export function groupImageErrorMessage(error: unknown, action: 'save' | 'remove'): string {
+  if (typeof error === 'object' && error !== null && field(error, 'name') === 'AvatarImageError') {
+    return avatarErrorMessage(error);
+  }
+  if (isOfflineError(error) || isNetworkError(error)) {
+    return action === 'save'
+      ? 'You’re offline. Connect, then choose the picture again.'
+      : 'You’re offline. Connect, then try again.';
+  }
+  if (rpcMessage(error) === 'NOT_GROUP_ADMIN')
+    return 'Only the group’s owner and admins can do that.';
+  return action === 'save'
+    ? 'The picture wasn’t saved. Try again.'
+    : 'The picture wasn’t removed. Try again.';
+}
+
 /** Saving a notification setting (task 5.3). The switch goes back to what's saved. */
 export function notificationPrefsErrorMessage(error: unknown): string {
   if (isOfflineError(error) || isNetworkError(error)) {

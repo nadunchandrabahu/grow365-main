@@ -56,8 +56,9 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - Any signed-in user can create up to 10 groups. Name 3–50 characters; description up to 500; optional password of at least 6 characters, stored only as a bcrypt hash in `group_secrets`.
 - Every group appears in Discover with name, description, member count and a lock icon if it has a password.
 - Joining: open groups in one tap; locked groups need the password. Five failed attempts by one user on one group within 15 minutes block further attempts for 15 minutes. Groups hold up to 200 members.
-- Owner: edit name and description, set, change or remove the password (existing members stay), remove members, delete any post, delete the group. Members can leave. The owner must transfer ownership before leaving unless they are the last member, in which case leaving deletes the group.
-- Admins (6.1b, the human's request, 2026-12-02): the owner makes members admins, and takes it back. Admins can edit the name and description, set, change or remove the password, remove regular members (not admins or the owner), and delete any post. Only the owner deletes the group, transfers ownership (the old owner becomes an admin), and manages admins. Admins leave like members.
+- Owner: edit name and description, set, change or remove the password (existing members stay), change the picture (6.1c), remove members, delete any post, delete the group. Members can leave. The owner must transfer ownership before leaving unless they are the last member, in which case leaving deletes the group.
+- Admins (6.1b, the human's request, 2026-12-02): the owner makes members admins, and takes it back. Admins can edit the name and description, set, change or remove the password, change the picture (6.1c), remove regular members (not admins or the owner), and delete any post. Only the owner deletes the group, transfers ownership (the old owner becomes an admin), and manages admins. Admins leave like members.
+- Picture (6.1c, the human's request, 2026-12-02): a group may have one picture, shown as the cover on its screens (16:9) and as a rounded-square thumbnail in My groups, Discover and the moderation queue. Without one, the group's first letter shows. The owner and admins add, change or remove it from Group info with the system photo picker (16:9 crop). The app takes the centre 16:9 again, decodes at most 2048 px, resizes to 1280 × 720 and saves JPEG at quality 0.85, stepping down to 0.4 until it fits 1 MB (as for avatars, R8). Each picture gets a new path `{group_id}/{uuid}.jpg` in the public `group-images` bucket, and the old file is removed (best effort). Before the owner deletes the group, or leaves it as the last member, the app clears the picture so its file goes too. Like avatars, no camera or storage permission is used.
 - "Today in this group": members who have completed the study for their own local today, shown as a count and avatars.
 
 **R6. Discussion and moderation.**
@@ -67,7 +68,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - A trigger rejects posts that contain a term from `blocked_terms` (case-insensitive, whole words) with the error `BLOCKED_CONTENT`.
 - Report is available on every post, member and group, with a reason. Block hides everything the blocked user writes from the blocker and stops notifications from them.
 - Moderators (`profiles.is_moderator`, ministry staff) are notified of new reports, can hide posts and resolve reports. Target response time: 24 hours.
-  - Built in 4.4: each new open report emails every moderator (one email each, through Brevo; DECISIONS D16). The email says only what kind of thing was reported and when, and to open Profile → Moderation. Moderators see a **Moderation** row on Profile with the open count; the queue lists open reports oldest first (the post's words, or the person's or group's name, the reason, when) with **Hide post** (post reports, confirmed), **Mark handled** and **Dismiss**.
+  - Built in 4.4: each new open report emails every moderator (one email each, through Brevo; DECISIONS D16). The email says only what kind of thing was reported and when, and to open Profile → Moderation. Moderators see a **Moderation** row on Profile with the open count; the queue lists open reports oldest first (the post's words, or the person's or group's name, the reason, when) with **Hide post** (post reports, confirmed), **Mark handled** and **Dismiss**. Since 6.1c a group report shows the group's picture, if it has one, with **Remove picture** (confirmed): the picture is cleared for everyone and the report is actioned.
   - Moderator list: waiting for the ministry (§12 Q7). Until then, cloud dev has the developer's account as its only moderator, for testing; the local seed has `mod@test.local`. Addresses aren't written in the docs.
 - Terms of Use, accepted at sign-up, state zero tolerance for objectionable content and abusive users.
 
@@ -98,7 +99,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - Group activity: push for new messages and new questions in the user's groups, each with its own toggle (default on), plus per-group mute. Never sent to the author, to users who blocked the author, or for hidden posts. Text: the group name as the title and "{author name}: {first 80 characters}" as the body (see open question 5).
 - Tapping opens the group (or today's study for the reminder).
 
-**R10. Account deletion.** In the app: Profile → Delete account → explanation of what is deleted and how long it takes → type DELETE → Edge Function `delete-account`. It deletes the profile, journal entries, bookmarks, views, notification settings, push tokens, blocks, reports filed, group memberships, the user's group posts and replies, and avatar files. For groups the user owns, ownership passes to the longest-standing admin, then the longest-standing member (6.1b); groups with no other members are deleted. If the user signed in with Apple, their Apple tokens are revoked. Finally the auth user is deleted. Active store subscriptions (Phase 7) can't be cancelled by the app, so the screen first tells the user to cancel them in their store account. Google Play also needs a web page where users can request deletion without the app (Phase 6.4).
+**R10. Account deletion.** In the app: Profile → Delete account → explanation of what is deleted and how long it takes → type DELETE → Edge Function `delete-account`. It deletes the profile, journal entries, bookmarks, views, notification settings, push tokens, blocks, reports filed, group memberships, the user's group posts and replies, and avatar files. For groups the user owns, ownership passes to the longest-standing admin, then the longest-standing member (6.1b); groups with no other members are deleted, and `delete-account` first removes their pictures from Storage (6.1c; pictures of groups that live on stay with the group). If the user signed in with Apple, their Apple tokens are revoked. Finally the auth user is deleted. Active store subscriptions (Phase 7) can't be cancelled by the app, so the screen first tells the user to cancel them in their store account. Google Play also needs a web page where users can request deletion without the app (Phase 6.4).
 
 **R11. Content ingestion.**
 - Form fields: Study date (date, required) · Study name (required, at most 120 characters) · Adobe Express link (required) · Cover image (optional file upload; JPEG about 1200×1500 px, under 1 MB recommended, 5 MB maximum (raised from 3 MB on 2026-11-29)) · Scripture reference (optional) · Short summary (optional, at most 300 characters).
@@ -122,7 +123,7 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 | `study_views` | `user_id uid`, `study_id uuid`, `first_viewed_at`, `last_viewed_at`, `total_seconds int`, `completed bool`, `completed_at`; pk (`user_id`, `study_id`) | Written only through `record_study_view`. |
 | `bookmarks` | `user_id uid`, `study_id uuid`, `created_at`; pk (`user_id`, `study_id`) | Goes with the user or the study (cascade). Created only through `add_bookmark` (task 3.1). |
 | `journal_entries` | `id uuid pk`, `user_id uid`, `study_id uuid null`, `body text` (≤ 10,000, not only whitespace), `created_at`, `updated_at` | Index (`user_id`, `created_at desc`). Goes with the user; deleting a study only clears the link (the writing stays). Written only through `create_journal_entry` / `update_journal_entry` (task 3.1). |
-| `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `created_at`, `updated_at` | `member_count` kept by trigger. Before an auth user is deleted, a trigger hands each group they own to the longest-standing admin, then the longest-standing member, or deletes it if empty (R10; task 4.1, admins first since 6.1b). |
+| `groups` | `id uuid pk`, `name`, `description`, `owner_id uuid`, `has_password bool`, `member_count int`, `image_path text null` (6.1c: `{id}/{uuid}.jpg` in `group-images`, checked), `created_at`, `updated_at` | `member_count` kept by trigger. Before an auth user is deleted, a trigger hands each group they own to the longest-standing admin, then the longest-standing member, or deletes it if empty (R10; task 4.1, admins first since 6.1b). |
 | `group_secrets` | `group_id uuid pk`, `password_hash text` | bcrypt (cost 10). RLS on with no policies and no grants (not even the service role): only the RPC bodies touch it. |
 | `group_members` | `group_id`, `user_id`, `role` (`owner`, `admin`, `member`; `admin` since 6.1b), `muted bool default false`, `joined_at`; pk (`group_id`, `user_id`) | One owner per group (partial unique index). |
 | `group_posts` | `id uuid pk`, `group_id`, `author_id`, `kind` (`message`, `question`, `prayer`), `study_id null`, `parent_id null`, `body`, `created_at`, `edited_at`, `deleted_at`, `hidden_by`, `hidden_at`, `removed_at`, `removed_by` | Realtime enabled. Index (`group_id`, `created_at desc`), and (`group_id`, `kind`, `created_at desc`) on top-level posts for one tab. A prayer request has no study and no parent. Hidden means `hidden_at` is set (`hidden_by` is cleared if the moderator's account goes). Replies go with their parent, except when it's removed. Removed (6.1b) means the owner, an admin or a moderator deleted someone else's post: `removed_at` is set, `body` is empty and `study_id` null, and members still read it as a placeholder. |
@@ -136,11 +137,11 @@ All tables are in `public` with RLS enabled unless noted. Timestamps are `timest
 | `push_tokens` | `id`, `user_id`, `expo_token text unique`, `platform`, `created_at`, `last_seen_at` | |
 | `entitlements` (Phase 7) | `user_id`, `entitlement`, `status`, `expires_at`, `store`, `last_event_id`, `updated_at`; pk (`user_id`, `entitlement`) | Written only by `revenuecat-webhook`. |
 
-Storage buckets: `study-covers` (public read, service-role writes) and `avatars` (public read; insert, update and delete only under `{auth.uid()}/`; JPEG, PNG or WebP; at most 1 MB).
+Storage buckets: `study-covers` (public read, service-role writes), `avatars` (public read; insert, update and delete only under `{auth.uid()}/`; JPEG, PNG or WebP; at most 1 MB) and `group-images` (6.1c; public read; the group's owner and admins insert directly into `{group_id}/`, and they and moderators see and delete its files; no updates; JPEG only; at most 1 MB).
 
 Server-side time logic lives in `private` functions that take `p_user` and `p_now`, for example `private.can_access_study(p_user uuid, p_study uuid, p_now timestamptz)`. They are SECURITY DEFINER with `set search_path = ''` and are not exposed by the API. Public RPCs are SECURITY INVOKER wrappers that call them with `auth.uid()` and `now()`. Tests call the private functions with fixed instants.
 
-Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`; 3.1: `add_bookmark`, `create_journal_entry`, `update_journal_entry`; 3.2: `list_journal_entries`; 3.3: `my_library`; 4.1: the group, post and moderation RPCs in §6). Two policy helpers are executable too (4.1): `private.is_group_member(p_group)` and `private.is_moderator()`. They take no user and answer only about `auth.uid()`; RLS on `group_members` can't query itself without recursing. Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
+Private schema access (decided 2026-11-29, task 2.1): signed-in users have USAGE on `private` and EXECUTE only on an allowlist of RPC bodies (2.1: `home_studies`, `record_study_view`; 2.5: `get_study`; 2.6: `get_my_streak`; 3.1: `add_bookmark`, `create_journal_entry`, `update_journal_entry`; 3.2: `list_journal_entries`; 3.3: `my_library`; 4.1: the group, post and moderation RPCs in §6). Three policy helpers are executable too: `private.is_group_member(p_group)` and `private.is_moderator()` (4.1), and `private.manages_group_folder(p_folder)` (6.1c, for the `group-images` bucket: is the caller the owner or an admin of the group a folder is named after; false for anything that isn't a group id). They take no user and answer only about `auth.uid()`; RLS on `group_members` can't query itself without recursing. Each allowlisted body calls `private.assert_caller(p_user)`, which raises `NOT_ALLOWED` unless `p_user = auth.uid()` (the server, with no JWT, may pass any user). Helpers such as `can_access_study` stay executable only by the server. Client roles have no table access in `private`, and anon has nothing. `security.test.sql` checks the allowlist; adding an RPC means extending it there.
 
 ## 5. RLS matrix
 "Own" means `user_id = auth.uid()` (or `id` for profiles). Anon gets nothing anywhere except `health()`.
@@ -155,7 +156,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `study_views` | own | via RPC | via RPC | – |
 | `bookmarks` | own | via RPC `add_bookmark` (study accessible) | – | own |
 | `journal_entries` | own | via RPC `create_journal_entry` (linked study accessible) | via RPC `update_journal_entry` (access checked only when the link moves to another study: R7 keeps entries editable) | own |
-| `groups` | authenticated | via RPC | via RPC (owner or admin, 6.1b) | via RPC (owner) |
+| `groups` | authenticated | via RPC | via RPC (owner or admin, 6.1b; `image_path` through `set_group_image`, 6.1c) | via RPC (owner) |
 | `group_secrets` | – | – | – | – |
 | `group_members` | members of the same group | via RPC | own `muted` only | via RPC |
 | `group_posts` | members; not deleted or hidden; author not blocked by viewer (Realtime uses this policy). Removed posts are read as placeholders with no text. | via RPC `create_group_post` (member, linked study accessible) | via RPC `edit_group_post` (author, body only, within 15 min) | via RPC (soft delete by the author; a placeholder when the owner, an admin or a moderator deletes someone else's post) |
@@ -166,6 +167,7 @@ Default privileges (migration `foundation`, task 0.6): new tables, sequences and
 | `user_blocks` | own | own | – | own |
 | `blocked_terms` | – | – | – | – |
 | `notification_prefs` | own | own | own | – |
+| Storage `group-images` (6.1c) | the group's owner and admins, and moderators (public URLs for everyone) | the group's owner and admins, directly in `{group_id}/` | – | the group's owner and admins, and moderators |
 | `push_tokens` | own | via RPC (`register_push_token`) | – | own |
 | `entitlements` | own | – | – | – |
 
@@ -200,6 +202,7 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
 - `create_group(p_name, p_description default '', p_password default null) → uuid`: `GROUP_LIMIT` (10 owned now), `INVALID_INPUT` (name 3–50 after trimming, no control characters; description up to 500; password 6–72 characters, since bcrypt reads only 72 bytes).
 - `update_group(p_group_id, p_name, p_description)`, `set_group_password(p_group_id, p_password)` (null removes; members stay): the owner or an admin (6.1b). `NOT_GROUP_ADMIN` (anyone else, also for a missing group), `INVALID_INPUT`.
 - `delete_group(p_group_id)`: `NOT_OWNER` (also for a missing group).
+- `set_group_image(p_group_id, p_path) → text` (6.1c): points the group at an uploaded picture, or clears it (`null`); returns the previous path so the app can remove that file. The owner or an admin sets or clears; a moderator only clears. `NOT_GROUP_ADMIN` (anyone else, also for a missing group), `INVALID_INPUT` (a path not in this group's folder, not named `{uuid}.jpg`, or never uploaded), `NOT_FOUND` (a moderator clearing a missing group).
 - `join_group(p_group_id, p_password default null) → text`: returns `JOINED`, `WRONG_PASSWORD` or `RATE_LIMITED`. These are results, not errors, because an error would undo the logged failed attempt (changed 2026-11-30). Raises `ALREADY_MEMBER`, `GROUP_FULL` (200), `NOT_FOUND`.
   - Rate limit: five failures (since the user's last successful join) within 15 minutes block that user on that group for 15 minutes from the fifth. Attempts while blocked aren't logged.
   - A password sent to an open group is ignored.
@@ -217,7 +220,7 @@ Groups (task 4.1; decided 2026-11-30: every write goes through these RPCs; membe
 - `report_content(p_target_type, p_target_id, p_reason) → uuid`: `INVALID_INPUT` (type; reason 1–500 after trimming; reporting yourself), `NOT_FOUND` (missing, removed, or a post in a group the reporter isn't in). Reporting the same target again while it's open returns the open report.
 - Moderators only (`NOT_ALLOWED` otherwise):
   - `list_open_reports() → (id, reporter_id, target_type, target_id, target_text, reason, created_at)`: oldest first, with the post text (a removed post's original text, 6.1b), display name or group name.
-  - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
+  - `resolve_report(p_report_id, p_action)`: `dismiss`, `hide_post` (post reports only), `remove_group_image` (group reports only, 6.1c: clears the picture and actions this report; the app then removes the file) or `actioned` (handled another way). `NOT_FOUND` if the report isn't open; `INVALID_INPUT`.
   - `hide_post(p_post_id)`: `NOT_FOUND`. Its replies are hidden with it, and it settles every open report about the post and its replies (Phase 4 gate fix, 2026-11-30).
 - `register_push_token(p_token, p_platform) → void` (task 5.4):
   - Saves this phone's Expo token for the caller. A token another account had moves to the caller (the phone changed hands).
@@ -238,7 +241,7 @@ Edge Functions:
 | Function | Auth | Purpose |
 |---|---|---|
 | `ingest-study` | `verify_jwt = false`; HMAC (R11) | Upsert a study from the Sheet; cover image handling. |
-| `delete-account` | user JWT | Delete the caller per R10. First removes every file under `avatars/{user_id}/` through the Storage API (task 5.1), then revokes a stored Sign in with Apple token (task 6.1); if either fails, the account is kept and the answer is `500 DELETE_FAILED`, so the person can try again. |
+| `delete-account` | user JWT | Delete the caller per R10. First removes every file under `avatars/{user_id}/` through the Storage API (task 5.1), then the pictures of groups that go with the account (`group-images/{group_id}/` for groups the caller owns with no other member, 6.1c), then revokes a stored Sign in with Apple token (task 6.1); if any step fails, the account is kept and the answer is `500 DELETE_FAILED`, so the person can try again. |
 | `apple-token` | user JWT | Store the Sign in with Apple refresh token at first Apple sign-in (task 6.1). |
 | `notify-group-post` | `verify_jwt = false`; shared-secret header from the database webhook | Push for new posts per R9. |
 | `notify-report` | `verify_jwt = false`; shared secret in `x-grow365-webhook-secret` (Vault `notify_report_secret` = function secret `NOTIFY_REPORT_SECRET`), sent by the trigger `reports_notify_moderators` through `pg_net` (task 4.4) | Email each moderator about a new open report (Brevo). |
@@ -409,6 +412,12 @@ UTC user at T (today = 18 Nov). Studies exist for every date unless stated. Date
 | Owner transfers ownership | the old owner becomes an admin |
 | Owner's account deleted | the longest-standing admin takes over, then the longest-standing member |
 | Non-member calls `group_members` | `NOT_MEMBER` |
+| Owner or admin uploads a group picture, and sets or changes it (6.1c) | allowed; the previous path is returned |
+| Member or non-member uploads a group picture, or sets or removes one | refused (`42501`; `NOT_GROUP_ADMIN`) |
+| Owner uploads into another group's folder | refused |
+| Moderator sets a group picture | `NOT_GROUP_ADMIN` |
+| Moderator removes a group picture, or a reported group's picture | allowed |
+| Admin or moderator deletes a group picture file | allowed |
 | User creates an 11th group | `GROUP_LIMIT` |
 
 ## 11. Seed data and test clock

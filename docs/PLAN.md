@@ -281,6 +281,25 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - Older builds (APK 1.0.0, Appetize) break when the user holds an admin role in any group; testers need APK 1.2.0.
     - iOS: `BLOCKED: Apple Developer account`.
 
+- [x] **6.1c Group picture** `[human]` (asked for by the human on 2026-12-02 with 6.1b and 6.1d; the choices were settled with 6.1b's plan: one picture, shown as a cover and as thumbnails; started 2026-12-02 at the human's request, while 6.1b waits for its device check)
+  - Acceptance:
+    - A group may have one picture. It's the cover (16:9) on the group home, Group info and a group's screen before joining, and a rounded-square thumbnail in My groups, Discover and the moderation queue. Without one, the group's first letter shows, as before.
+    - The owner and admins add, change or remove it in Group info, through the system photo picker (16:9 crop). It's saved as a 1280 × 720 JPEG of at most 1 MB, under a new path each time, and the old file is removed. Members see it but can't change it.
+    - Moderators see the picture with a group report and can remove it ("Remove picture", confirmed), which actions the report.
+    - Files go with the group: the app clears the picture before the owner deletes the group or leaves it as the last member, and `delete-account` removes the pictures of groups that are deleted with the account (R10).
+  - Proof:
+    - pgTAP for the `group-images` bucket and its policies (owner, admin, member, non-member, moderator, anon; another group's folder; no updates), `set_group_image` (each allowed and refused case), `resolve_report 'remove_group_image'`, and the `security.test.sql` allowlist (`set_group_image` and the policy helper `manages_group_folder`).
+    - Deno tests for the new `delete-account` step.
+    - Jest for preparing the picture, the thumbnails and covers, adding, changing and removing it, the delete and leave order, and the moderation action.
+    - Maestro Groups picture (owner adds, member sees and reports, moderator removes), with the Groups and Moderation flows and smoke; screenshots in light and dark.
+    - The `verifier` (this touches account deletion and Storage policies).
+    - A device check on the Pixel.
+  - Status (2026-12-02): Android `DONE` (the human's Pixel check, steps 1–6: "6.1c checklist passed").
+    - Local proof: pgTAP 1056, Deno 154, Jest 1034, Maestro Groups picture 1/1 and groups + moderation 7/7 (with smoke, Profile and Delete account in the first run).
+    - The `verifier` said PASS; its gaps are filled (see PROGRESS).
+    - The migration and `delete-account` are on cloud dev.
+    - iOS: `BLOCKED: Apple Developer account`.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.

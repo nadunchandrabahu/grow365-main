@@ -100,29 +100,31 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-        and p.proname not in ('is_group_member', 'is_moderator')
+        and p.proname not in ('is_group_member', 'is_moderator', 'manages_group_folder')
       order by 1 $$,
   $$ values ('accept_terms'::text), ('add_bookmark'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
             ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
             ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'), ('prayer_counts'),
             ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
-            ('set_group_admin'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
+            ('set_group_admin'), ('set_group_image'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
 -- Policy helpers (task 4.1): RLS on group_members and group_posts needs "is the caller a member"
--- without the table querying itself, and reports needs "is the caller a moderator". They take
--- no user argument: they only ever answer about auth.uid().
+-- without the table querying itself, and reports needs "is the caller a moderator". The
+-- group-images bucket needs "does the caller run this group" (6.1c). They take no user
+-- argument: they only ever answer about auth.uid().
 select results_eq(
   $$ select p.proname::text collate "default", pg_get_function_identity_arguments(p.oid)::text collate "default"
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-        and p.proname in ('is_group_member', 'is_moderator')
+        and p.proname in ('is_group_member', 'is_moderator', 'manages_group_folder')
       order by 1 $$,
-  $$ values ('is_group_member'::text, 'p_group uuid'::text), ('is_moderator', '') $$,
-  'the only other private functions signed-in users can execute are the two caller-only policy helpers'
+  $$ values ('is_group_member'::text, 'p_group uuid'::text), ('is_moderator', ''),
+            ('manages_group_folder', 'p_folder text') $$,
+  'the only other private functions signed-in users can execute are the three caller-only policy helpers'
 );
 select is_empty(
   $$ select p.proname::text

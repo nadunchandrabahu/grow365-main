@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { memberCountLabel, type Group, type GroupRole } from '@/features/groups/api/groups';
+import { GroupThumb } from '@/features/groups/components/GroupPicture';
 import { useTheme } from '@/theme';
 
 /** The lock shown on groups that ask for a password (R5). */
@@ -27,6 +28,7 @@ export function LockMark({ testID, size = 16 }: { testID?: string; size?: number
  * One group in My groups or Discover: the name (with a lock if it asks for a password), the
  * opening of its description, then how many people are in it and, in Discover, whether the
  * person is one of them. A plain row, not a card: the list reads like a noticeboard of names.
+ * The group's picture (6.1c) or its first letter leads the row, so a long list scans by eye.
  */
 export function GroupRow({
   group,
@@ -73,11 +75,7 @@ export function GroupRow({
         { paddingVertical: spacing.md, gap: spacing.md, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <View
-        style={[styles.initial, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      >
-        <Text style={[typography.heading, { color: colors.heading }]}>{initialOf(group.name)}</Text>
-      </View>
+      <GroupThumb name={group.name} url={group.imageUrl} testID={`${testID}-picture`} />
       <View style={[styles.fill, { gap: spacing.xxs }]}>
         <View style={[styles.nameLine, { gap: spacing.xs }]}>
           <Text
@@ -108,24 +106,12 @@ export function GroupRow({
   );
 }
 
-/** The first letter of the name, for the row's marker. */
-export function initialOf(name: string): string {
-  const first = [...name.trim()][0] ?? '';
-  return first.toLocaleUpperCase();
-}
+// Kept here too for older imports; it lives in lib/initial.ts so GroupPicture can use it.
+export { initialOf } from '@/features/groups/lib/initial';
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'flex-start' },
-  // A quiet first-letter marker so a long list can be scanned by eye; sized for large text.
-  initial: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   nameLine: { flexDirection: 'row', alignItems: 'center' },
   name: { flexShrink: 1 },
   metaLine: { flexDirection: 'row', flexWrap: 'wrap' },

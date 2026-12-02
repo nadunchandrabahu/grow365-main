@@ -332,6 +332,10 @@ env:
     visible:
       id: group-edit
     timeout: 15000
+# Below the group settings (6.1c added the picture setting above it).
+- scrollUntilVisible:
+    element:
+      id: group-leave-note
 - assertVisible:
     id: group-leave-note
 - takeScreenshot: screens/group-info-owner-light

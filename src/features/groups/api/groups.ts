@@ -53,7 +53,7 @@ export const GROUP_LIMITS = {
   editWindowMinutes: 15,
 } as const;
 export const DISCOVER_PAGE_SIZE = 30;
-const GROUP_COLUMNS = 'id, name, description, has_password, member_count';
+const GROUP_COLUMNS = 'id, name, description, has_password, member_count, image_path';
 
 const groupRow = z.object({
   id: z.string().uuid(),
@@ -61,6 +61,8 @@ const groupRow = z.object({
   description: z.string(),
   has_password: z.boolean(),
   member_count: z.number().int(),
+  // 6.1c. Optional so a server without pictures yet still loads (read as no picture).
+  image_path: z.string().nullable().optional(),
 });
 /**
  * Group roles (6.1b adds admin). A role this version doesn't know yet reads as a member, so a
@@ -80,6 +82,10 @@ export type Group = {
   description: string;
   hasPassword: boolean;
   memberCount: number;
+  /** The group's picture in the group-images bucket (`{group_id}/{uuid}.jpg`), or null (6.1c). */
+  imagePath: string | null;
+  /** Public URL of the picture, or null: shown as a cover and as thumbnails. */
+  imageUrl: string | null;
 };
 export type GroupRole = 'owner' | 'admin' | 'member';
 
@@ -89,25 +95,39 @@ export function managesGroup(role: GroupRole | null | undefined): boolean {
 }
 export type MyGroup = Group & { role: GroupRole; joinedAt: string };
 
-function toGroup(row: z.infer<typeof groupRow>): Group {
+/** Builds a picture's public URL from its path (the group-images bucket is public read). */
+export type ImageUrl = (path: string) => string;
+
+function toGroup(row: z.infer<typeof groupRow>, imageUrl: ImageUrl): Group {
+  const imagePath = row.image_path ?? null;
   return {
     id: row.id,
     name: row.name,
     description: row.description,
     hasPassword: row.has_password,
     memberCount: row.member_count,
+    imagePath,
+    imageUrl: imagePath ? imageUrl(imagePath) : null,
   };
 }
 
-export function toGroups(rows: unknown): Group[] {
-  return z.array(groupRow).parse(rows).map(toGroup);
+export function toGroups(rows: unknown, imageUrl: ImageUrl): Group[] {
+  return z
+    .array(groupRow)
+    .parse(rows)
+    .map((row) => toGroup(row, imageUrl));
 }
 
-export function toMyGroups(rows: unknown): MyGroup[] {
+export function toMyGroups(rows: unknown, imageUrl: ImageUrl): MyGroup[] {
   return z
     .array(membershipRow)
     .parse(rows)
-    .map((row) => ({ ...toGroup(row.group), role: row.role, joinedAt: row.joined_at }));
+    .map((row) => ({ ...toGroup(row.group, imageUrl), role: row.role, joinedAt: row.joined_at }));
+}
+
+/** Public URL of a group picture. */
+export function groupImagePublicUrl(client: AppSupabaseClient, path: string): string {
+  return client.storage.from('group-images').getPublicUrl(path).data.publicUrl;
 }
 
 /** "1 member", "12 members". */
@@ -147,7 +167,7 @@ async function fetchMyGroups(client: AppSupabaseClient, userId: string): Promise
     .eq('user_id', userId)
     .order('joined_at', { ascending: false });
   if (error) throw error;
-  return toMyGroups(data);
+  return toMyGroups(data, (path) => groupImagePublicUrl(client, path));
 }
 
 async function fetchDiscoverPage(
@@ -165,7 +185,7 @@ async function fetchDiscoverPage(
     .order('id')
     .range(from, from + DISCOVER_PAGE_SIZE - 1);
   if (error) throw error;
-  return toGroups(data);
+  return toGroups(data, (path) => groupImagePublicUrl(client, path));
 }
 
 async function fetchGroup(client: AppSupabaseClient, groupId: string): Promise<Group | null> {
@@ -175,7 +195,7 @@ async function fetchGroup(client: AppSupabaseClient, groupId: string): Promise<G
     .eq('id', groupId)
     .maybeSingle();
   if (error) throw error;
-  return data === null ? null : toGroups([data])[0];
+  return data === null ? null : toGroups([data], (path) => groupImagePublicUrl(client, path))[0];
 }
 
 /** The groups the caller belongs to, most recently joined first. */
@@ -206,12 +226,13 @@ export function useDiscoverGroups(search: string) {
 }
 
 /** One group; `null` when it doesn't exist (any signed-in user can read groups). */
-export function useGroup(groupId: string) {
+export function useGroup(groupId: string, enabled = true) {
   const { client } = useAuth();
   const userId = useUserId();
   return useQuery({
     queryKey: groupsKeys.group(userId, groupId),
     queryFn: () => fetchGroup(client, groupId),
+    enabled,
     retry: shouldRetryGroups,
   });
 }

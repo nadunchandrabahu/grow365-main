@@ -6,6 +6,7 @@ import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
 import { readAppleConfig } from '../_shared/apple.ts';
 import { removeAvatarFolder } from './avatars.ts';
+import { removeSoleGroupImages } from './groupImages.ts';
 import { createDeleteAccountHandler } from './handler.ts';
 
 const appleConfig = readAppleConfig((name) => Deno.env.get(name));
@@ -19,6 +20,31 @@ const handler = createDeleteAccountHandler({
       userId: ctx.userClaims.id,
       removeAvatars: (userId) =>
         removeAvatarFolder(ctx.supabaseAdmin.storage.from('avatars'), userId),
+      // Groups the caller owns with nobody else in them: the trigger deletes them with the account.
+      removeGroupImages: (userId) =>
+        removeSoleGroupImages(
+          {
+            // The owner is always a member, so 1 means nobody else; <= 1 also covers a drifted count.
+            find: async (id) => {
+              const { data, error: readError } = await ctx.supabaseAdmin
+                .from('groups')
+                .select('id')
+                .eq('owner_id', id)
+                .lte('member_count', 1);
+              if (readError !== null || data === null) throw new Error('GROUPS_READ_FAILED');
+              return data.map((row) => row.id as string);
+            },
+            clear: async (ids) => {
+              const { error: clearError } = await ctx.supabaseAdmin
+                .from('groups')
+                .update({ image_path: null })
+                .in('id', ids);
+              if (clearError !== null) throw new Error('GROUPS_CLEAR_FAILED');
+            },
+          },
+          ctx.supabaseAdmin.storage.from('group-images'),
+          userId,
+        ),
       appleToken: async (userId) => {
         const { data, error: readError } = await ctx.supabaseAdmin
           .from('apple_auth_tokens')

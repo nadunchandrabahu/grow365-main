@@ -28,6 +28,7 @@ import {
   type Group,
   type GroupRole,
 } from '@/features/groups/api/groups';
+import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { GroupTabs } from '@/features/groups/components/GroupTabs';
@@ -280,6 +281,12 @@ function HomeHeader({ group, role }: { group: Group; role: GroupRole }) {
   const { colors, spacing, typography } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
+      {/* The group's picture (6.1c), when it has one. */}
+      {group.imageUrl ? (
+        <View style={{ marginBottom: spacing.sm }}>
+          <GroupCover url={group.imageUrl} testID="group-cover" />
+        </View>
+      ) : null}
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>

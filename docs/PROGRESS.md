@@ -18,6 +18,53 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Task 6.1c Group picture (human's request; choices settled with 6.1b) · DONE (Android; Pixel check passed)
+Human: "start 6.1c now while I check 6.1b", then "yes 6.1b passed, commit it and carry on" (6.1b committed as `c2ca606`).
+Changed:
+- `supabase/migrations/20261202022123_group_images.sql`:
+  - `groups.image_path` (null, or `{id}/{uuid}.jpg`, checked against the group's own id).
+  - Bucket `group-images`: public read, JPEG only, 1 MB. Storage policies: the owner and admins insert directly into `{group_id}/`; they and moderators select and delete; no update policy. New caller-only policy helper `private.manages_group_folder(p_folder)` (false for anything that isn't a group id, so a bad path can't raise inside a policy).
+  - `set_group_image(p_group_id, p_path) → previous path`: owner or admin sets or clears; a moderator only clears; the path must be in the group's folder, named `{uuid}.jpg`, and really uploaded. Refused with `NOT_GROUP_ADMIN` / `INVALID_INPUT` / `NOT_FOUND`.
+  - `resolve_report` gains `remove_group_image` (group reports only): clears the picture and actions that report.
+- `supabase/functions/delete-account`: new step `groupImages.ts` removes `group-images/{id}/` for groups the caller owns with no other member (the trigger deletes them with the account), after the avatars and before the Apple revoke; a failure keeps the account (`DELETE_FAILED`), like the avatars. Pictures of groups that live on stay with the group.
+- App:
+  - `src/features/groups/lib/groupImage.ts`: centre 16:9, decode ≤ 2048 px, 1280 × 720 JPEG, quality steps to fit 1 MB (same errors as avatars).
+  - `src/features/groups/api/groupImage.ts`: upload under a new path → `set_group_image` → remove the old file (best effort); the new file is removed again if the server refuses it. Deleting a group, or the owner leaving as the last member, clears the picture first so its file goes too.
+  - `GroupPicture.tsx`: `GroupThumb` (rounded square, so groups never read as people; the first letter shows without a picture, while loading, or if it fails) and `GroupCover` (16:9). Both decorative for screen readers.
+  - Covers on the group home, Group info and a group's screen before joining; thumbnails in My groups, Discover and the moderation queue.
+  - Group info: "Add a picture" / "Change picture" and "Remove picture" (confirmed) for the owner and admins, with "Picture saved." / "Picture removed." and error messages (`groupImageErrorMessage`). Members see the picture only.
+  - Moderation: a group report shows the group's picture and **Remove picture** (confirmed).
+  - `initialOf` moved to `src/features/groups/lib/initial.ts` (re-exported from `GroupRow`).
+- Docs: SPEC R5, R6, R10, §4, §5, §6, §10.4; PLAN 6.1c.
+Proof:
+- `npm run test:db` → **1050 passed** (27 files; new `group_images.test.sql` 60: bucket and policies per role, another group's folder, no updates, `set_group_image` allowed and refused cases, wrapper and anon, moderator clear, `resolve_report remove_group_image`, file deletes; `security.test.sql` allowlist + the new helper).
+- `npm run test:functions` → **153 passed** (5 new in `groupImages_test.ts`, 1 new handler test, and the step order in the existing ones).
+- `npm run verify:fast` → typecheck and lint clean, **Jest 1034 passed** (62 suites; new: `groupImage.test.ts`, 12 Group info picture tests, 5 Groups list and join-screen tests, 2 moderation tests, the mapping tests).
+- Maestro (emulator, local stack after `db reset`, Metro 8082):
+  - New `groups-picture.yaml` (tags groups, pictures, backend) **1/1 passed** (5m 56s), log `artifacts/logs/e2e-groups-picture.log`. The first attempt failed at launch with "System UI isn't responding" (32.0 of 33.9 GB commit); I restarted my own emulator only, and it passed.
+  - Regression `groups,moderation,profile,smoke`: 11/13 passed (`artifacts/logs/e2e-6.1c-regression.log`). The 2 failures were the flows, not the app: Groups discussion asserted Bob's leave note without scrolling (the new "Add a picture" button pushes it below the fold; screenshot `artifacts/maestro/2026-12-02_135508/Groups discussion/…step-194…`), and Groups picture checked the first "Remove picture" in the queue, which belonged to Groups join's earlier report on the same group. Fixed: scroll to the note; act on the card below this flow's own report text.
+  - After the fixes, `npx supabase db reset`, then `npm run e2e -- --include-tags groups,moderation` → **7/7 passed in 35m 53s** (`artifacts/logs/e2e-6.1c-regression2.log`): Group push offer, Groups admins, Groups create, Groups discussion, Groups join, Groups picture (7m 9s, with Groups join's earlier report on the same group in the queue), Moderation. Smoke (Auth session, Health, Launch), Profile, Profile links and Delete account (the new group-picture step on the local function) had passed in the first regression run.
+- Final `npm run verify:fast` after the flow fixes → typecheck and lint clean, Jest **1034 passed** (62 suites). Prettier: my files are clean; 3 older test files are flagged (not changed in 6.1c).
+- Screenshots checked (light and dark): `group-info-no-picture-light`, `group-picture-crop` (16:9 crop frame), `group-info-picture-light/-dark` (cover, Change/Remove, "Picture saved."), `group-home-picture-light/-dark` (cover above the name), `groups-mine-picture-light/-dark` (thumbnail beside the letter tiles), `moderation-group-picture-light/-dark` (picture with the report, Remove picture). The cream band at the bottom of the picture is in the test photo itself (`.maestro/media/avatar-test-photo.png`).
+- Cloud dev (standing OK): `db push --remote --dry-run` listed only `20261202022123_group_images.sql`, then pushed; `migration list` matches (24 of 24). `functions deploy delete-account` deployed. This migration must never be edited now.
+Older builds (APK 1.0.0, Appetize): they read named columns only, so pictures don't break them; they just don't show pictures. Deleting a group from an old build doesn't clear its picture, so that file is left behind (unguessable name, nothing points at it).
+Not verified / risks:
+- iOS: `BLOCKED: Apple Developer account` (iOS only crops square; the app takes the centre 16:9 again, covered by the unit tests).
+- Leftover files: replacing or removing a picture removes the old file best effort; a failed removal leaves an unlinked file. A sweep could be added in 6.2.
+Device check (Pixel, cloud dev; reload from the cloud Metro; A owns a group, B is a member, plus the moderator account):
+1. A: Group info → Add a picture → pick a photo → the crop is 16:9 → "Picture saved."; the cover shows in Group info and on the group home, and the thumbnail in Groups → My groups.   [x] Android
+2. A: Change picture to another photo → the new one shows everywhere (no old picture left anywhere after a pull to refresh).   [x] Android
+3. B: sees the cover and the thumbnail (also in Discover), and has no picture buttons in Group info.   [x] Android
+4. B: Group info → Report group. Moderator: Profile → Moderation → the report shows the picture → Remove picture → confirm → the report leaves the queue, and A and B see the first letter again.   [x] Android
+5. A: add a picture again, then Remove picture → confirm → the first letter is back.   [x] Android
+6. Light and dark: covers and thumbnails look right in both, and loading a picture feels smooth.   [x] Android
+Human (2026-12-02): "6.1c checklist passed". Committed locally; not pushed.
+Verifier: **PASS** (no FAIL items). It re-ran pgTAP 1050, Deno 153 and `verify:fast` (Jest 1034), audited the logs and screenshots, and found no weakened tests or secrets. Gaps it listed, and what I did:
+- delete-account removed the files but left `image_path` set, so a group that survived (account deletion failing afterwards, or someone joining in between) would point at a missing file. Fixed: `groupImages.ts` now clears those groups' pictures (`clear`, service role) before removing their files, and a failed clear keeps the account. The query uses `member_count <= 1` (the owner is always a member; this also covers a drifted count). New Deno test (clear fails → no files touched) and the order check. `npm run test:functions` → **154 passed**. Redeployed `delete-account` to cloud dev.
+- pgTAP holes: added the owner deleting a file, anon's delete (deletes nothing), an admin listing the files, and a non-member clearing the picture (`NOT_GROUP_ADMIN`). `group_images.test.sql` is now 66; `npm run test:db` → **1056 passed**.
+- Not changed (noted): the real "sole groups" query runs only on Supabase (Deno fakes it); Maestro's "no picture buttons for Carol" is a weak negative (Jest covers it properly); the Discover thumbnail, the pre-join cover and Change picture are in Jest and the device checklist, not in an e2e screenshot; clearing the picture before delete or leave means a later failure leaves the group without its picture (by design).
+Next: the group page and Group info redesign (the human's request, 2026-12-02).
+
 ### 2026-12-02 · Task 6.1b Group admins (human's request and plan, approved 2026-12-02) · DONE (Android; Pixel check passed)
 Human: "uploaded it, works on appetize, can we do the 6.1b group updates?" — the go-ahead for the plan proposed earlier the same day (kept in memory, now 6.1b in PLAN.md). Also from that message: **the Appetize build works** (the 2026-12-02 iOS entry below is done).
 Changed:

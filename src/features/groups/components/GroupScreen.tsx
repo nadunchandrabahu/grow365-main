@@ -13,7 +13,8 @@ import {
   type Group,
 } from '@/features/groups/api/groups';
 import { GroupHome } from '@/features/groups/components/GroupHome';
-import { initialOf, LockMark } from '@/features/groups/components/GroupRow';
+import { GroupCover, GroupThumb } from '@/features/groups/components/GroupPicture';
+import { LockMark } from '@/features/groups/components/GroupRow';
 import { postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 import { isOfflineError, joinGroupErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -119,11 +120,11 @@ function GroupHeader({ group }: { group: Group }) {
   const { colors, spacing, typography } = useTheme();
   return (
     <View style={{ gap: spacing.md }}>
-      <View
-        style={[styles.initial, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      >
-        <Text style={[typography.title, { color: colors.heading }]}>{initialOf(group.name)}</Text>
-      </View>
+      {group.imageUrl ? (
+        <GroupCover url={group.imageUrl} testID="group-cover" />
+      ) : (
+        <GroupThumb name={group.name} url={null} size={64} />
+      )}
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>
@@ -248,13 +249,5 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   start: { alignSelf: 'flex-start' },
-  initial: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   factLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
 });

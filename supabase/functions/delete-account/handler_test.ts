@@ -22,6 +22,7 @@ function callerFor(
   rec: Recorder,
   result: DeleteAuthUserResult = { error: null },
   removeAvatars: (id: string) => Promise<unknown> = () => Promise.resolve(0),
+  removeGroupImages: (id: string) => Promise<unknown> = () => Promise.resolve(0),
 ) {
   return (): Promise<Caller> =>
     Promise.resolve({
@@ -29,6 +30,10 @@ function callerFor(
       removeAvatars: (id: string) => {
         rec.steps?.push(`avatars:${id}`);
         return removeAvatars(id);
+      },
+      removeGroupImages: (id: string) => {
+        rec.steps?.push(`group-images:${id}`);
+        return removeGroupImages(id);
       },
       appleToken: () => Promise.resolve(null),
       deleteAuthUser: (id: string) => {
@@ -151,6 +156,7 @@ Deno.test('reports a failed deletion when the admin call throws', async () => {
       Promise.resolve({
         userId: ALICE,
         removeAvatars: () => Promise.resolve(0),
+        removeGroupImages: () => Promise.resolve(0),
         appleToken: () => Promise.resolve(null),
         deleteAuthUser: () => Promise.reject(new Error('network down')),
       }),
@@ -181,7 +187,7 @@ Deno.test('removes the caller’s avatar files before deleting the account (R10,
   const response = await handler(post({ user_id: BOB }));
 
   assertEquals(response.status, 200);
-  assertEquals(rec.steps, [`avatars:${ALICE}`, `user:${ALICE}`]);
+  assertEquals(rec.steps, [`avatars:${ALICE}`, `group-images:${ALICE}`, `user:${ALICE}`]);
 });
 
 Deno.test('keeps the account when its avatar files cannot be removed', async () => {
@@ -200,6 +206,22 @@ Deno.test('keeps the account when its avatar files cannot be removed', async () 
   assertEquals(rec.steps, [`avatars:${ALICE}`]);
 });
 
+Deno.test('keeps the account when its groups’ pictures cannot be removed (R10, 6.1c)', async () => {
+  const rec: Recorder = { deleted: [], steps: [] };
+  const failing = () => Promise.reject(new Error('storage down'));
+  const handler = createDeleteAccountHandler({
+    apple: null,
+    authenticate: callerFor(ALICE, rec, { error: null }, undefined, failing),
+  });
+
+  const response = await handler(post());
+
+  assertEquals(response.status, 500);
+  assertEquals(await errorCode(response), 'DELETE_FAILED');
+  assertEquals(rec.deleted, [], 'the auth user is not deleted, so the person can try again');
+  assertEquals(rec.steps, [`avatars:${ALICE}`, `group-images:${ALICE}`]);
+});
+
 // Sign in with Apple (task 6.1): the stored refresh token is revoked before the account goes.
 
 function appleCaller(rec: Recorder, token: StoredAppleToken | null | Error) {
@@ -208,6 +230,10 @@ function appleCaller(rec: Recorder, token: StoredAppleToken | null | Error) {
       userId: ALICE,
       removeAvatars: (id: string) => {
         rec.steps?.push(`avatars:${id}`);
+        return Promise.resolve(0);
+      },
+      removeGroupImages: (id: string) => {
+        rec.steps?.push(`group-images:${id}`);
         return Promise.resolve(0);
       },
       appleToken: (id: string) => {
@@ -236,7 +262,12 @@ Deno.test('revokes the caller’s Apple token with Apple before deleting the acc
     calls.map((c) => [c.url, c.form.token, c.form.client_id]),
     [['https://appleid.apple.com/auth/revoke', 'r.alice', 'net.grow365.app.dev']],
   );
-  assertEquals(rec.steps, [`avatars:${ALICE}`, `apple-token:${ALICE}`, `user:${ALICE}`]);
+  assertEquals(rec.steps, [
+    `avatars:${ALICE}`,
+    `group-images:${ALICE}`,
+    `apple-token:${ALICE}`,
+    `user:${ALICE}`,
+  ]);
 });
 
 Deno.test('an account without an Apple token is deleted without calling Apple', async () => {

@@ -38,32 +38,51 @@ const GROUP = {
   has_password: false,
   member_count: 3,
 };
+const url = (path: string) => `https://cdn.test/${path}`;
 const OFFLINE = { message: 'TypeError: Network request failed', code: '', details: '', hint: '' };
 const server = (message: string) => ({ message, code: 'P0001', details: '', hint: '' });
 
 describe('rows from the server', () => {
   it('maps groups and memberships, and refuses unexpected shapes', () => {
-    expect(toGroups([GROUP])).toEqual([
+    expect(toGroups([GROUP], url)).toEqual([
       {
         id: ID,
         name: 'Morning Psalms',
         description: 'A psalm a day',
         hasPassword: false,
         memberCount: 3,
+        imagePath: null,
+        imageUrl: null,
       },
     ]);
     expect(
-      toMyGroups([{ role: 'owner', joined_at: '2026-11-30T08:00:00+00:00', group: GROUP }]),
+      toMyGroups([{ role: 'owner', joined_at: '2026-11-30T08:00:00+00:00', group: GROUP }], url),
     ).toEqual([
       expect.objectContaining({ id: ID, role: 'owner', joinedAt: '2026-11-30T08:00:00+00:00' }),
     ]);
-    expect(() => toGroups([{ ...GROUP, member_count: '3' }])).toThrow();
-    expect(toMyGroups([{ role: 'admin', joined_at: 'x', group: GROUP }])[0]?.role).toBe('admin');
+    expect(() => toGroups([{ ...GROUP, member_count: '3' }], url)).toThrow();
+    expect(toMyGroups([{ role: 'admin', joined_at: 'x', group: GROUP }], url)[0]?.role).toBe(
+      'admin',
+    );
     // A role from a newer server reads as a member instead of breaking the list (6.1b).
-    expect(toMyGroups([{ role: 'moderator', joined_at: 'x', group: GROUP }])[0]?.role).toBe(
+    expect(toMyGroups([{ role: 'moderator', joined_at: 'x', group: GROUP }], url)[0]?.role).toBe(
       'member',
     );
-    expect(() => toMyGroups([{ role: 'member', joined_at: 'x', group: null }])).toThrow();
+    expect(() => toMyGroups([{ role: 'member', joined_at: 'x', group: null }], url)).toThrow();
+  });
+
+  it('gives a group with a picture its public URL, and one without none (6.1c)', () => {
+    const path = `${ID}/00000000-0000-4000-8000-0000000000aa.jpg`;
+    expect(toGroups([{ ...GROUP, image_path: path }], url)[0]).toEqual(
+      expect.objectContaining({ imagePath: path, imageUrl: `https://cdn.test/${path}` }),
+    );
+    expect(toGroups([{ ...GROUP, image_path: null }], url)[0]?.imageUrl).toBeNull();
+    expect(
+      toMyGroups(
+        [{ role: 'member', joined_at: 'x', group: { ...GROUP, image_path: path } }],
+        url,
+      )[0]?.imageUrl,
+    ).toBe(`https://cdn.test/${path}`);
   });
 
   it('counts members in words', () => {

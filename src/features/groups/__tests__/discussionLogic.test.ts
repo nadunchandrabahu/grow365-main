@@ -304,7 +304,9 @@ describe('post rules and messages', () => {
     expect(groupActionErrorMessage(server('OWNER_MUST_TRANSFER'))).toMatch(
       /Make another member the owner/,
     );
-    expect(groupActionErrorMessage(server('NOT_OWNER'))).toBe('Only the group’s owner can do that.');
+    expect(groupActionErrorMessage(server('NOT_OWNER'))).toBe(
+      'Only the group’s owner can do that.',
+    );
     expect(groupActionErrorMessage(server('NOT_GROUP_ADMIN'))).toBe(
       'Only the group’s owner and admins can do that.',
     );

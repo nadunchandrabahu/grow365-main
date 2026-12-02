@@ -242,6 +242,86 @@ describe('the moderation queue', () => {
   });
 });
 
+describe('reported group pictures (6.1c)', () => {
+  const GROUP_ID = ID(30);
+  const PATH = `${GROUP_ID}/00000000-0000-4000-8000-0000000000aa.jpg`;
+  const GROUP_REPORT: Row = {
+    id: ID(3),
+    reporter_id: ID(12),
+    target_type: 'group',
+    target_id: GROUP_ID,
+    target_text: 'Morning Psalms',
+    reason: 'Unsuitable picture',
+    created_at: '2026-11-30T11:45:00+00:00',
+  };
+  let imagePath: string | null;
+
+  beforeEach(() => {
+    open = [GROUP_REPORT];
+    imagePath = PATH;
+    fake.selectResults.groups = () => ({
+      data: [
+        {
+          id: GROUP_ID,
+          name: 'Morning Psalms',
+          description: '',
+          has_password: false,
+          member_count: 3,
+          image_path: imagePath,
+        },
+      ],
+      error: null,
+    });
+  });
+
+  it('shows the group’s picture with the report, and removes it after confirming', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    await openQueue();
+    const card = within(screen.getByTestId('moderation-report-0'));
+    const picture = await screen.findByTestId('moderation-report-0-picture-image', {
+      includeHiddenElements: true,
+    });
+    expect(picture.props.source).toEqual([
+      { uri: `https://storage.test/object/public/group-images/${PATH}` },
+    ]);
+
+    await fireEvent.press(
+      card.getByRole('button', { name: 'Remove the picture of Morning Psalms' }),
+    );
+    expect(alert).toHaveBeenCalledWith(
+      'Remove this group’s picture?',
+      expect.any(String),
+      expect.any(Array),
+    );
+    await answerAlert(alert, 'Cancel');
+    expect(resolveCalls()).toEqual([]);
+    await answerAlert(alert, 'Remove');
+
+    await waitFor(() =>
+      expect(resolveCalls()).toEqual([{ p_report_id: ID(3), p_action: 'remove_group_image' }]),
+    );
+    await waitFor(() => expect(fake.removes).toHaveBeenCalledWith('group-images', [PATH]));
+    expect(await screen.findByTestId('moderation-empty')).toBeOnTheScreen();
+  });
+
+  it('offers no Remove picture for a group without one, or for other reports', async () => {
+    imagePath = null;
+    open = [GROUP_REPORT, USER_REPORT];
+    await openQueue();
+    await screen.findByTestId('moderation-report-1');
+    await act(async () => undefined);
+    expect(
+      screen.queryByRole('button', { name: 'Remove the picture of Morning Psalms' }),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId('moderation-report-0-picture-image', { includeHiddenElements: true }),
+    ).toBeNull();
+    // A person's report never asks for a group.
+    const groupReads = fake.selects.mock.calls.filter(([c]) => c.table === 'groups');
+    expect(groupReads.every(([c]) => c.filters.some((f) => f[2] === GROUP_ID))).toBe(true);
+  });
+});
+
 describe('moderation pieces', () => {
   it('reads list_open_reports rows and refuses unknown kinds', () => {
     expect(toOpenReports([POST_REPORT])).toEqual([

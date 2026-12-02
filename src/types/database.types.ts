@@ -205,14 +205,14 @@ isOneToOne: true
                   ]
                 },"groups": {
                   Row: {
-                    "created_at": string,"description": string,"has_password": boolean,"id": string,"member_count": number,"name": string,"owner_id": string,"updated_at": string
+                    "created_at": string,"description": string,"has_password": boolean,"id": string,"image_path": string | null,"member_count": number,"name": string,"owner_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"member_count"?: number,"name": string,"owner_id": string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name": string,"owner_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"member_count"?: number,"name"?: string,"owner_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name"?: string,"owner_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -481,6 +481,9 @@ isOneToOne: false
                            },
 "set_group_admin":
 { Args: { "p_admin": boolean,"p_group_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"set_group_image":
+{ Args: { "p_group_id": string,"p_path": string }; Returns: string
                            },
 "set_group_password":
 { Args: { "p_group_id": string,"p_password": string }; Returns: undefined
