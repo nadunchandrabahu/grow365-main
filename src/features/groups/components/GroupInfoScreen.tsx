@@ -1,15 +1,15 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  ReduceMotion,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -34,9 +34,10 @@ import {
   type GroupRole,
 } from '@/features/groups/api/groups';
 import { useRemoveGroupImage, useSetGroupImage } from '@/features/groups/api/groupImage';
-import { GroupCover } from '@/features/groups/components/GroupPicture';
+import { GroupCover, GroupThumb } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
+import { ICONS, InfoCard, InfoRow, SectionHeading } from '@/features/groups/components/InfoList';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { RoleBadge, roleLabel } from '@/features/groups/components/RoleBadge';
 import { prepareGroupImage } from '@/features/groups/lib/groupImage';
@@ -48,12 +49,21 @@ import {
 } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
+/** A status line appears with a short fade (it explains what just happened); none with Reduce Motion. */
+const STATUS_IN = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
 /**
  * Group info (task 4.3, R5), opened from the group home's header: what the group is, its members
  * (each opens their profile sheet with Report and Block), Leave group, and Report group. The
  * owner and admins get the group's settings (edit, password); only the owner can delete the group.
  * Members see the password setting turned off, with who can change it (6.1b). The group's
  * picture shows at the top; the owner and admins add, change or remove it in the settings (6.1c).
+ *
+ * Redesign (the human's request, 2026-12-02): the picture is a banner across the whole width,
+ * drifting a little slower than the page as it scrolls. Below the name and description, every
+ * setting is a row in a grouped card (Notifications, Group settings, Members), in place of a
+ * stack of buttons. Leave, Report and Delete sit together at the very end, so a destructive
+ * action never sits beside an everyday one.
  */
 export function GroupInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -64,6 +74,12 @@ export function GroupInfoScreen() {
   const mine = useMyGroups();
   const role = mine.data?.find((g) => g.id === groupId)?.role ?? null;
   const members = useGroupMembers(groupId ?? '', groupId !== null && role !== null);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y);
+    },
+  });
 
   const back = () => router.dismissTo('/groups');
   if (groupId === null || group.data === null || (mine.data && role === null)) {
@@ -111,18 +127,33 @@ export function GroupInfoScreen() {
       edges={['bottom', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xxl }}>
-        <About group={group.data} />
-        <MuteSection groupId={groupId} />
-        {role ? <GroupSettings group={group.data} role={role} onDeleted={back} /> : null}
-        <Members groupId={groupId} members={members} />
-        <LeaveSection
-          group={group.data}
-          owner={role === 'owner'}
-          memberCount={members.data?.length ?? group.data.memberCount}
-          onLeft={back}
-        />
-      </ScrollView>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: spacing.xxxl }}
+      >
+        {group.data.imageUrl ? (
+          <GroupCover url={group.data.imageUrl} testID="group-info-cover" bleed scrollY={scrollY} />
+        ) : null}
+        <View
+          style={{
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.xl,
+            gap: spacing.xxl,
+          }}
+        >
+          <About group={group.data} />
+          <MuteSection groupId={groupId} />
+          {role ? <GroupSettings group={group.data} role={role} /> : null}
+          <Members groupId={groupId} members={members} />
+          <LeaveSection
+            group={group.data}
+            role={role}
+            memberCount={members.data?.length ?? group.data.memberCount}
+            onGone={back}
+          />
+        </View>
+      </Animated.ScrollView>
     </SafeAreaView>
   );
 }
@@ -130,16 +161,12 @@ export function GroupInfoScreen() {
 function About({ group }: { group: Group }) {
   const { colors, spacing, typography } = useTheme();
   return (
-    <View style={{ gap: spacing.sm }}>
-      {group.imageUrl ? (
-        <View style={{ marginBottom: spacing.sm }}>
-          <GroupCover url={group.imageUrl} testID="group-info-cover" />
-        </View>
-      ) : null}
+    <View style={{ gap: spacing.sm, paddingHorizontal: spacing.xs }}>
+      {group.imageUrl ? null : <GroupThumb name={group.name} url={null} size={64} />}
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>
-      <View style={[styles.line, { gap: spacing.md }]}>
+      <View style={[styles.line, { columnGap: spacing.md, rowGap: spacing.xs }]}>
         <Text style={[typography.caption, { color: colors.textMuted }]}>
           {memberCountLabel(group.memberCount)}
         </Text>
@@ -165,33 +192,24 @@ function About({ group }: { group: Group }) {
  * only. The group itself is unchanged; its posts still show when they open it.
  */
 function MuteSection({ groupId }: { groupId: string }) {
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const muted = useMyGroupMute(groupId);
   const setMuted = useSetGroupMute(groupId);
   if (muted.data === null || muted.data === undefined) return null;
   return (
     <View style={{ gap: spacing.sm }}>
-      <SectionTitle>Notifications</SectionTitle>
-      <View
-        style={[
-          styles.card,
-          {
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.xs,
-            borderRadius: radii.md,
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          },
-        ]}
-      >
-        <SwitchRow
-          testID="group-mute"
-          label="Mute notifications"
-          description="No notifications for new posts here. You’ll still see them in the group."
-          value={muted.data}
-          onValueChange={(next) => setMuted.mutate(next)}
-        />
-      </View>
+      <SectionHeading title="Notifications" />
+      <InfoCard>
+        <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.xs }}>
+          <SwitchRow
+            testID="group-mute"
+            label="Mute notifications"
+            description="No notifications for new posts here. You’ll still see them in the group."
+            value={muted.data}
+            onValueChange={(next) => setMuted.mutate(next)}
+          />
+        </View>
+      </InfoCard>
       {setMuted.isError ? (
         <Text
           testID="group-mute-error"
@@ -205,128 +223,27 @@ function MuteSection({ groupId }: { groupId: string }) {
   );
 }
 
-function SectionTitle({ children }: { children: string }) {
-  const { colors, typography } = useTheme();
-  return (
-    <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-      {children}
-    </Text>
-  );
-}
-
-function GroupSettings({
-  group,
-  role,
-  onDeleted,
-}: {
-  group: Group;
-  role: GroupRole;
-  onDeleted: () => void;
-}) {
-  const { colors, spacing, typography } = useTheme();
-  const manager = managesGroup(role);
-  const router = useRouter();
-  const remove = useDeleteGroup();
-  const confirmDelete = () =>
-    Alert.alert(
-      `Delete ${group.name}?`,
-      'The group and its whole conversation will be removed for everyone. This can’t be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          // Navigate from the promise, not mutate's onSuccess: the refetch after deleting can
-          // unmount this section first, and mutate's callbacks don't run once it has (seen on
-          // the emulator, 2026-11-30, for Leave). A failure shows from remove.error.
-          onPress: () =>
-            void remove
-              .mutateAsync({ groupId: group.id, hasImage: group.imagePath !== null })
-              .then(onDeleted, () => undefined),
-        },
-      ],
-    );
-  return (
-    <View style={{ gap: spacing.md }}>
-      <SectionTitle>Group settings</SectionTitle>
-      {manager ? <PictureSetting group={group} /> : null}
-      {/* One per line, so Delete never sits beside an everyday setting. */}
-      <View style={[styles.column, { gap: spacing.sm }]}>
-        {manager ? (
-          <Button
-            testID="group-edit"
-            variant="secondary"
-            label="Edit name and description"
-            onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
-          />
-        ) : null}
-        <Button
-          testID="group-password"
-          variant="secondary"
-          label={
-            !manager
-              ? 'Change password'
-              : group.hasPassword
-                ? 'Change or remove password'
-                : 'Ask for a password'
-          }
-          disabled={!manager}
-          accessibilityLabel={
-            manager
-              ? undefined
-              : 'Change password. Only the owner and admins can change the password.'
-          }
-          onPress={() =>
-            router.push({ pathname: '/groups/password/[id]', params: { id: group.id } })
-          }
-        />
-        {!manager ? (
-          <Text
-            testID="group-password-note"
-            // The button reads this out already.
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-            style={[typography.caption, { color: colors.textMuted }]}
-          >
-            Only the owner and admins can change the password.
-          </Text>
-        ) : null}
-        {role === 'owner' ? (
-          <Button
-            testID="group-delete"
-            variant="danger"
-            label="Delete group"
-            busy={remove.isPending}
-            onPress={confirmDelete}
-          />
-        ) : null}
-      </View>
-      <FormMessage
-        testID="group-delete-error"
-        message={remove.isError ? groupActionErrorMessage(remove.error) : null}
-      />
-    </View>
-  );
-}
-
 type PictureStatus =
   { kind: 'idle' } | { kind: 'saved'; message: string } | { kind: 'failed'; message: string };
 
 /**
- * The group's picture (6.1c), for the owner and admins: choose one with the system photo picker
- * (a 16:9 crop), or remove it. It shows as the cover here and on the group's home, and as the
- * thumbnail in Groups and Discover, for everyone.
+ * The group's settings, as rows. The owner and admins change the picture (6.1c: the system photo
+ * picker with a 16:9 crop, or Remove), the name and description, and the password. Members see
+ * the password row turned off, with who can change it (6.1b). Deleting the group is with the
+ * other one-way actions at the end of the screen.
  */
-function PictureSetting({ group }: { group: Group }) {
+function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
   const { colors, spacing, typography } = useTheme();
+  const manager = managesGroup(role);
+  const router = useRouter();
   const setImage = useSetGroupImage();
   const removeImage = useRemoveGroupImage();
   const [preparing, setPreparing] = useState(false);
   const [status, setStatus] = useState<PictureStatus>({ kind: 'idle' });
   const working = preparing || setImage.isPending || removeImage.isPending;
-  const has = group.imagePath !== null;
+  const hasPicture = group.imagePath !== null;
 
-  const choose = async () => {
+  const choosePicture = async () => {
     let picked: ImagePicker.ImagePickerResult;
     try {
       picked = await ImagePicker.launchImageLibraryAsync({
@@ -354,7 +271,7 @@ function PictureSetting({ group }: { group: Group }) {
     }
   };
 
-  const confirmRemove = () =>
+  const confirmRemovePicture = () =>
     Alert.alert(
       'Remove the group’s picture?',
       'Everyone will see the group’s first letter instead.',
@@ -375,38 +292,84 @@ function PictureSetting({ group }: { group: Group }) {
       ],
     );
 
+  const passwordValue = group.hasPassword ? 'On' : 'Off';
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={[styles.wrap, { gap: spacing.sm }]}>
-        <Button
-          testID="group-image-choose"
-          variant="secondary"
-          label={has ? 'Change picture' : 'Add a picture'}
-          accessibilityLabel={has ? 'Change the group’s picture' : 'Add a picture for the group'}
-          busy={preparing || setImage.isPending}
-          disabled={working}
-          onPress={() => void choose()}
-        />
-        {has ? (
-          <Button
-            testID="group-image-remove"
-            variant="link"
-            label="Remove picture"
-            accessibilityLabel="Remove the group’s picture"
-            busy={removeImage.isPending}
+      <SectionHeading title="Group settings" />
+      <InfoCard>
+        {manager ? (
+          <InfoRow
+            testID="group-image-choose"
+            icon={ICONS.picture}
+            label={hasPicture ? 'Change picture' : 'Add a picture'}
+            accessibilityLabel={
+              hasPicture ? 'Change the group’s picture' : 'Add a picture for the group'
+            }
+            busy={preparing || setImage.isPending}
             disabled={working}
-            onPress={confirmRemove}
+            onPress={() => void choosePicture()}
           />
         ) : null}
-      </View>
-      {status.kind === 'saved' ? (
+        {manager && hasPicture ? (
+          <InfoRow
+            testID="group-image-remove"
+            icon={ICONS.removePicture}
+            label="Remove picture"
+            accessibilityLabel="Remove the group’s picture"
+            chevron={false}
+            busy={removeImage.isPending}
+            disabled={working}
+            onPress={confirmRemovePicture}
+          />
+        ) : null}
+        {manager ? (
+          <InfoRow
+            testID="group-edit"
+            icon={ICONS.edit}
+            label="Name and description"
+            accessibilityLabel="Edit name and description"
+            onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
+          />
+        ) : null}
+        <InfoRow
+          testID="group-password"
+          icon={ICONS.lock}
+          label="Password"
+          value={passwordValue}
+          disabled={!manager}
+          chevron={manager}
+          accessibilityLabel={
+            !manager
+              ? 'Change password. Only the owner and admins can change the password.'
+              : group.hasPassword
+                ? 'Change or remove password'
+                : 'Ask for a password'
+          }
+          onPress={() =>
+            router.push({ pathname: '/groups/password/[id]', params: { id: group.id } })
+          }
+        />
+      </InfoCard>
+      {!manager ? (
         <Text
+          testID="group-password-note"
+          // The row reads this out already.
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[typography.caption, styles.note, { color: colors.textMuted }]}
+        >
+          Only the owner and admins can change the password.
+        </Text>
+      ) : null}
+      {status.kind === 'saved' ? (
+        <Animated.Text
+          entering={STATUS_IN}
           testID="group-image-status"
           accessibilityLiveRegion="polite"
-          style={[typography.caption, { color: colors.textMuted }]}
+          style={[typography.caption, styles.note, { color: colors.textMuted }]}
         >
           {status.message}
-        </Text>
+        </Animated.Text>
       ) : (
         <FormMessage
           testID="group-image-error"
@@ -417,6 +380,11 @@ function PictureSetting({ group }: { group: Group }) {
   );
 }
 
+/**
+ * Everyone in the group, the owner first, then admins (6.1b). Each row opens the person's profile
+ * sheet (Report, Block and, for the owner and admins, their tools). Rows that leave slide the
+ * others up smoothly (none with Reduce Motion).
+ */
 function Members({
   groupId,
   members,
@@ -430,54 +398,65 @@ function Members({
   const blocks = useMyBlocks();
   return (
     <View style={{ gap: spacing.sm }}>
-      <SectionTitle>Members</SectionTitle>
+      <SectionHeading title="Members" count={members.data?.length} />
       {members.data ? (
-        <View testID="group-members">
+        <InfoCard testID="group-members" dividerInset={spacing.lg + 40 + spacing.md}>
           {members.data.map((member: GroupMember, index) => {
             const blocked = blocks.data?.includes(member.id) ?? false;
             const detail = blocked ? 'Blocked' : null;
             const badge = roleLabel(member.role);
             const name = member.id === me ? `${member.name} (you)` : member.name;
             return (
-              <Pressable
+              <Animated.View
                 key={member.id}
-                testID={`group-members-${index}`}
-                accessibilityRole="button"
-                accessibilityLabel={[name, badge, detail].filter(Boolean).join('. ')}
-                onPress={() =>
-                  router.push({
-                    pathname: '/groups/member/[id]',
-                    params: { id: member.id, groupId },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.member,
-                  {
-                    minHeight: minTouchTarget + spacing.sm,
-                    gap: spacing.md,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
+                layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
               >
-                <MemberAvatar name={member.name} url={member.avatarUrl} size={36} />
-                <View style={styles.fill}>
-                  <View style={[styles.member, { gap: spacing.sm }]}>
-                    <Text
-                      numberOfLines={1}
-                      style={[typography.body, styles.shrink, { color: colors.text }]}
-                    >
-                      {name}
-                    </Text>
-                    <RoleBadge role={member.role} testID={`group-members-${index}-role`} />
+                <Pressable
+                  testID={`group-members-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={[name, badge, detail].filter(Boolean).join('. ')}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/groups/member/[id]',
+                      params: { id: member.id, groupId },
+                    })
+                  }
+                  style={({ pressed }) => [
+                    styles.member,
+                    {
+                      minHeight: minTouchTarget + spacing.md,
+                      paddingHorizontal: spacing.lg,
+                      paddingVertical: spacing.sm,
+                      gap: spacing.md,
+                      backgroundColor: pressed ? colors.background : 'transparent',
+                    },
+                  ]}
+                >
+                  <MemberAvatar name={member.name} url={member.avatarUrl} size={40} />
+                  <View style={[styles.fill, { gap: spacing.xxs }]}>
+                    <View style={[styles.member, { gap: spacing.sm }]}>
+                      <Text
+                        numberOfLines={1}
+                        style={[typography.body, styles.shrink, { color: colors.text }]}
+                      >
+                        {name}
+                      </Text>
+                      <RoleBadge role={member.role} testID={`group-members-${index}-role`} />
+                    </View>
+                    {detail ? (
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>
+                        {detail}
+                      </Text>
+                    ) : null}
                   </View>
-                  {detail ? (
-                    <Text style={[typography.caption, { color: colors.textMuted }]}>{detail}</Text>
-                  ) : null}
-                </View>
-              </Pressable>
+                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+                  </View>
+                </Pressable>
+              </Animated.View>
             );
           })}
-        </View>
+        </InfoCard>
       ) : members.isError ? (
         <View style={{ gap: spacing.sm }}>
           <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
@@ -501,22 +480,28 @@ function Members({
   );
 }
 
+/**
+ * The one-way actions, together at the end: Leave group (R5: the owner hands the group on first,
+ * unless they're the last one in it), Report group (everyone but the owner), and Delete group
+ * (owner only). Each asks first.
+ */
 function LeaveSection({
   group,
-  owner,
+  role,
   memberCount,
-  onLeft,
+  onGone,
 }: {
   group: Group;
-  owner: boolean;
+  role: GroupRole | null;
   memberCount: number;
-  onLeft: () => void;
+  onGone: () => void;
 }) {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
   const leave = useLeaveGroup();
+  const remove = useDeleteGroup();
+  const owner = role === 'owner';
   const last = memberCount <= 1;
-  // R5: the owner hands the group on first, unless they're the last one in it.
   const mustTransfer = owner && !last;
 
   const confirmLeave = () =>
@@ -530,7 +515,9 @@ function LeaveSection({
         {
           text: last ? 'Leave and delete' : 'Leave',
           style: 'destructive',
-          // From the promise: see GroupSettings (the refetch after leaving unmounts this section).
+          // Navigate from the promise, not mutate's onSuccess: the refetch after leaving can
+          // unmount this section first, and mutate's callbacks don't run once it has (seen on
+          // the emulator, 2026-11-30). A failure shows from leave.error.
           onPress: () =>
             void leave
               .mutateAsync({
@@ -538,33 +525,53 @@ function LeaveSection({
                 // Leaving last deletes the group: its picture goes first (6.1c).
                 clearImage: owner && last && group.imagePath !== null,
               })
-              .then(onLeft, () => undefined),
+              .then(onGone, () => undefined),
         },
       ],
     );
 
+  const confirmDelete = () =>
+    Alert.alert(
+      `Delete ${group.name}?`,
+      'The group and its whole conversation will be removed for everyone. This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            void remove
+              .mutateAsync({ groupId: group.id, hasImage: group.imagePath !== null })
+              .then(onGone, () => undefined),
+        },
+      ],
+    );
+
+  const error = leave.isError
+    ? groupActionErrorMessage(leave.error)
+    : remove.isError
+      ? groupActionErrorMessage(remove.error)
+      : null;
   return (
-    <View style={{ gap: spacing.md }}>
-      {mustTransfer ? (
-        <Text testID="group-leave-note" style={[typography.body, { color: colors.textMuted }]}>
-          To leave, first make another member the owner: tap their name above.
-        </Text>
-      ) : null}
-      <View style={[styles.wrap, { gap: spacing.sm }]}>
-        <Button
+    <View style={{ gap: spacing.sm }}>
+      <InfoCard>
+        <InfoRow
           testID="group-leave"
-          variant="secondary"
+          icon={ICONS.leave}
           label="Leave group"
+          tone="danger"
+          chevron={false}
           busy={leave.isPending}
           disabled={mustTransfer}
           onPress={confirmLeave}
         />
         {!owner ? (
-          <Button
+          <InfoRow
             testID="group-report"
-            variant="link"
+            icon={ICONS.report}
             label="Report group"
             accessibilityLabel={`Report ${group.name}`}
+            accessibilityRole="link"
             onPress={() =>
               router.push({
                 pathname: '/report',
@@ -573,11 +580,27 @@ function LeaveSection({
             }
           />
         ) : null}
-      </View>
-      <FormMessage
-        testID="group-leave-error"
-        message={leave.isError ? groupActionErrorMessage(leave.error) : null}
-      />
+        {owner ? (
+          <InfoRow
+            testID="group-delete"
+            icon={ICONS.deleteGroup}
+            label="Delete group"
+            tone="danger"
+            chevron={false}
+            busy={remove.isPending}
+            onPress={confirmDelete}
+          />
+        ) : null}
+      </InfoCard>
+      {mustTransfer ? (
+        <Text
+          testID="group-leave-note"
+          style={[typography.caption, styles.note, { color: colors.textMuted }]}
+        >
+          To leave, first make another member the owner: tap their name in Members.
+        </Text>
+      ) : null}
+      <FormMessage testID="group-leave-error" message={error} />
     </View>
   );
 }
@@ -619,9 +642,7 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   start: { alignSelf: 'flex-start' },
   line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  column: { alignItems: 'flex-start' },
   member: { flexDirection: 'row', alignItems: 'center' },
   shrink: { flexShrink: 1 },
-  card: { borderWidth: StyleSheet.hairlineWidth },
+  note: { paddingHorizontal: 4 },
 });

@@ -1,5 +1,10 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import { initialOf } from '@/features/groups/lib/initial';
 import { useTheme } from '@/theme';
@@ -63,26 +68,59 @@ export function GroupThumb({
   );
 }
 
+/** How far the banner's picture drifts per point scrolled: it moves at 60% of the page's speed. */
+const PARALLAX = 0.4;
+
 /**
  * The cover at the top of a group's screens: the whole 16:9 picture, as the owner or admin
  * cropped it. Only shown when the group has a picture. A faint tile shows while it loads.
  * Decorative, like the thumbnail: the picture is hidden from screen readers. The frame keeps
  * its testID visible, so UI tests (which see only what accessibility sees) can find it.
+ *
+ * `bleed` (redesign, 2026-12-02) makes it a banner across the whole screen width, with square
+ * corners and no frame. With `scrollY`, the picture drifts a little slower than the page as it
+ * scrolls away, and a pull past the top stretches it from the top edge (iOS bounce). That runs
+ * on the UI thread from the scroll position, and is off with Reduce Motion.
  */
-export function GroupCover({ url, testID }: { url: string; testID?: string }) {
+export function GroupCover({
+  url,
+  testID,
+  bleed = false,
+  scrollY,
+}: {
+  url: string;
+  testID?: string;
+  bleed?: boolean;
+  scrollY?: SharedValue<number>;
+}) {
   const { colors, radii } = useTheme();
+  const reduceMotion = useReducedMotion();
+  const depth = useAnimatedStyle(() => {
+    if (!scrollY || reduceMotion) return {};
+    const y = scrollY.get();
+    if (y >= 0) return { transform: [{ translateY: y * PARALLAX }] };
+    // Pulled down past the top: grow from the top edge so no gap opens above the picture.
+    return { transform: [{ translateY: y / 2 }, { scale: 1 + Math.min(-y, 200) / 400 }] };
+  });
   return (
     <View
       testID={testID}
       style={[
         styles.cover,
-        { borderRadius: radii.lg, backgroundColor: colors.surface, borderColor: colors.border },
+        bleed
+          ? { backgroundColor: colors.surface }
+          : {
+              borderRadius: radii.lg,
+              borderWidth: StyleSheet.hairlineWidth,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
       ]}
     >
-      <View
+      <Animated.View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, depth]}
       >
         <Image
           testID={testID ? `${testID}-image` : undefined}
@@ -91,7 +129,7 @@ export function GroupCover({ url, testID }: { url: string; testID?: string }) {
           contentFit="cover"
           transition={200}
         />
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -107,6 +145,5 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: COVER_ASPECT,
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });

@@ -18,6 +18,46 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Group page and Group info redesign (human's request, outside the PLAN tasks) · DONE (Android; Pixel check passed)
+Human: "we need to change the look of the group page, make it more user friendly and improve user experience. also for the group info page. … make the group image take up the full horizontal length no whitespace on the sides … the today's study tile image can just be a small thumbnail to the left of its name and how many people in the group read it today. improve the look, feel, animation fluidity of every element. in the group info page as well arrange everything better".
+Changed:
+- `GroupPicture.tsx`: `GroupCover` gains `bleed` (a banner across the whole width: square corners, no frame) and `scrollY` (the picture drifts at 60% of the page's speed as it scrolls away, and a pull past the top stretches it from the top edge; UI thread, off with Reduce Motion).
+- Group home (`GroupHome.tsx`):
+  - The banner sits edge to edge under the header (the list's side and top padding cancelled), linked to the feed's scroll.
+  - Under the name, one line of facts: the members' faces with the count (a button that opens Group info), the lock, and the person's place in the group. Each fact is as tall as the faces button, so they centre on one line.
+  - Today's study is a compact row: a 64 pt thumbnail (the study cover, or a book symbol), "Today's study", the title (two lines at most), the readers' faces with "N of M members read today", and a chevron. Press: a 120 ms settle to 98% (UI thread; no scale with Reduce Motion).
+  - The write prompt shows the person's own photo beside the field; the field's outline turns brand blue while pressed.
+- Group info (`GroupInfoScreen.tsx`, rewritten around `InfoList.tsx`):
+  - The banner edge to edge with the same scroll drift; without a picture, the group's letter tile above the name.
+  - Grouped cards of rows (icon, label, value, chevron; 56 pt rows that tint when pressed; hairline dividers inset to the text), in place of stacks of pill buttons: Notifications (mute), Group settings (Add/Change picture, Remove picture, Name and description, Password with On/Off; members see the password row turned off with the note), Members (with the count beside the heading; rows with photo, name, badge and chevron; rows that leave slide the rest up, none with Reduce Motion).
+  - Leave group, Report group and Delete group together in one card at the end, Leave and Delete in the danger colour, with the "make another member the owner" note under it.
+  - "Picture saved." fades in (180 ms; none with Reduce Motion).
+  - Accessibility labels kept (e.g. "Edit name and description", "Ask for a password", "Change password. Only the owner and admins can change the password.").
+- A group's screen before joining: the cover is a full-width banner too.
+- Tests: 2 new Jest tests (the faces open Group info; the password row shows On/Off); the three write-prompt checks read the prompt's text inside the button (the button now also holds the decorative photo); the Remove picture check finds a button (it was a link). `groups-picture.yaml` scrolls to "Picture saved." (now under the settings card) and takes new screenshots of the settings and the end of Group info.
+Proof so far:
+- `npx tsc --noEmit` and ESLint clean; Jest for groups and moderation **177 passed** (before the fact-line fix).
+- Maestro Groups picture **1/1 passed** (4m 45s, `artifacts/logs/e2e-redesign-2.log`). The first try failed only because "Picture saved." is now below the fold (flow fixed).
+- Screenshots checked: `group-home-picture-light` (banner edge to edge, faces + count, today row with the book symbol since local studies have no covers, prompt with "B"), `group-info-picture-light`, `group-info-no-picture-light` (letter tile, settings card), `group-info-settings-dark`, `group-info-end-dark` (members card, Leave faded while the owner must hand over, Delete, the note). One flaw found and fixed: "You started this group" sat lower than "2 members".
+- `npx supabase db reset`, then `npm run e2e -- --include-tags groups,moderation` → **7/7 passed in 26m 14s** (`artifacts/logs/e2e-redesign-regression.log`): Group push offer, Groups admins, Groups create, Groups discussion, Groups join, Groups picture, Moderation.
+- The fact line was still a few points off in that run: a wrapping row packs its content at the top, so the faces button's content sat high. Fixed with non-wrapping rows inside the line (the line itself still wraps at large text sizes); the write prompt's row too. Re-run Groups picture **1/1 passed** (`artifacts/logs/e2e-redesign-3.log`); `group-home-picture-light` now shows the faces, "2 members" and "You started this group" on one centre line.
+- Final `npm run verify:fast` → typecheck and lint clean, Jest **1036 passed** (62 suites).
+- Also checked: `group-home-light` (Thursday Night Study without a picture: name first, then the facts, today row, tabs, prompt with Alice's "A", Bob's post), `group-home-picture-dark` (with a removed post and its reply in the feed).
+Not verified / risks:
+- Motion feel (the banner drift, the pull-past-the-top stretch, press settles, member rows sliding) needs a real phone; Maestro shows end states only.
+- Local studies have no covers, so the today row's real thumbnail is seen only on cloud dev.
+- iOS: `BLOCKED: Apple Developer account`.
+Device check (Pixel, cloud dev; reload from the cloud Metro):
+1. Open a group with a picture: the picture runs edge to edge under the header with no side margins; scrolling the feed, it drifts away a little slower than the posts, smoothly.   [x] Android
+2. Under the name: the members' faces, "N members" and your place in the group sit on one line; tapping the faces opens Group info.   [x] Android
+3. Today's study is a compact row with the study's small cover on the left, its title and "N of M members read today"; pressing it gives a gentle press and opens the study.   [x] Android
+4. The write prompt shows your photo (or initial) beside "Share a thought…"; it works on all three tabs.   [x] Android
+5. Group info: the banner edge to edge; Notifications, Group settings (picture, name and description, password with On/Off) and Members as tidy cards; Leave, Report and Delete together at the end. Everything opens what it says.   [x] Android
+6. A group without a picture still looks right on both screens (letter tile in Group info).   [x] Android
+7. Light and dark both look right, and nothing feels janky. With Reduce Motion (Remove animations) on, the banner doesn't drift.   [x] Android
+Device result (2026-12-02): the human's Pixel check, steps 1–7: "works well". iOS: `BLOCKED: Apple Developer account`.
+Committed locally (`feat(groups): …`); not pushed.
+
 ### 2026-12-02 · Task 6.1c Group picture (human's request; choices settled with 6.1b) · DONE (Android; Pixel check passed)
 Human: "start 6.1c now while I check 6.1b", then "yes 6.1b passed, commit it and carry on" (6.1b committed as `c2ca606`).
 Changed:

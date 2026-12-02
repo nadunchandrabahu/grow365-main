@@ -489,9 +489,12 @@ describe('the three tabs (2026-12-02)', () => {
     expect(screen.getByRole('tab', { name: 'Discussion' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'Questions' })).not.toBeSelected();
     expect(screen.getByRole('tab', { name: 'Prayer' })).not.toBeSelected();
-    expect(screen.getByRole('button', { name: 'Write to the group: a message' })).toHaveTextContent(
-      'Share a thought…',
-    );
+    // The prompt's words (beside it, the person's own photo, decorative).
+    expect(
+      within(screen.getByRole('button', { name: 'Write to the group: a message' })).getByText(
+        'Share a thought…',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('shows only questions on Questions, read by kind', async () => {
@@ -501,8 +504,10 @@ describe('the three tabs (2026-12-02)', () => {
     expect(screen.getByRole('tab', { name: 'Questions' })).toBeSelected();
     expect(screen.queryByText('Verse 4 stayed with me all morning.')).toBeNull();
     expect(
-      screen.getByRole('button', { name: 'Write to the group: a question' }),
-    ).toHaveTextContent('Ask the group a question…');
+      within(screen.getByRole('button', { name: 'Write to the group: a question' })).getByText(
+        'Ask the group a question…',
+      ),
+    ).toBeOnTheScreen();
     const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
     expect(reads.some((c) => c.filters.some((f) => f[1] === 'kind' && f[2] === 'question'))).toBe(
       true,
@@ -525,8 +530,10 @@ describe('the three tabs (2026-12-02)', () => {
     expect(second.getByRole('togglebutton', { name: 'I prayed for this' })).toBeOnTheScreen();
     expect(rpcCalls('prayer_counts')).toEqual([{ p_post_ids: [ID(36), ID(37)] }]);
     expect(
-      screen.getByRole('button', { name: 'Write to the group: a prayer request' }),
-    ).toHaveTextContent('Share a prayer request…');
+      within(
+        screen.getByRole('button', { name: 'Write to the group: a prayer request' }),
+      ).getByText('Share a prayer request…'),
+    ).toBeOnTheScreen();
   });
 
   it('opens on the tab in the link (a prayer-request push)', async () => {
@@ -1036,6 +1043,23 @@ describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
   });
 });
 
+describe('the group page redesign (2026-12-02)', () => {
+  it('opens Group info from the members’ faces under the name', async () => {
+    await openHome();
+    await fireEvent.press(
+      screen.getByRole('button', { name: "3 members. See who's in the group" }),
+    );
+    expect(await screen.findByTestId('group-info-screen')).toBeOnTheScreen();
+  });
+
+  it('shows the password setting as a row with its state', async () => {
+    myRole = 'owner';
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const row = await screen.findByRole('button', { name: 'Ask for a password' });
+    expect(row).toHaveTextContent(/Password.*Off/);
+  });
+});
+
 describe('the group’s picture (6.1c)', () => {
   const OLD = `${GROUP.id}/00000000-0000-4000-8000-0000000000aa.jpg`;
   const NEW = `${GROUP.id}/11111111-2222-4333-8444-555555555555.jpg`;
@@ -1189,7 +1213,9 @@ describe('the group’s picture (6.1c)', () => {
     const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
 
-    await fireEvent.press(await screen.findByRole('link', { name: 'Remove the group’s picture' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Remove the group’s picture' }),
+    );
     expect(alert).toHaveBeenCalledWith(
       'Remove the group’s picture?',
       'Everyone will see the group’s first letter instead.',

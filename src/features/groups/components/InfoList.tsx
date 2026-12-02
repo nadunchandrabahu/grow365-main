@@ -1,0 +1,180 @@
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { useTheme } from '@/theme';
+
+/** An SF Symbol on iOS and a Material Symbol on Android (expo-symbols). */
+export type RowIcon = Extract<SymbolViewProps['name'], { ios?: unknown }>;
+
+export const ICONS = {
+  picture: { ios: 'photo', android: 'image' },
+  removePicture: { ios: 'trash', android: 'delete' },
+  edit: { ios: 'pencil', android: 'edit' },
+  lock: { ios: 'lock', android: 'lock' },
+  leave: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
+  report: { ios: 'flag', android: 'flag' },
+  deleteGroup: { ios: 'trash', android: 'delete_forever' },
+  chevron: { ios: 'chevron.right', android: 'chevron_right' },
+  study: { ios: 'book', android: 'menu_book' },
+} as const satisfies Record<string, RowIcon>;
+
+/** Width of a row's icon column, so the dividers start where the text does. */
+const ICON_SIZE = 20;
+
+/**
+ * A card of rows with hairline dividers between them, like a phone's settings (Group info,
+ * 2026-12-02). Falsy children are skipped, so rows can be conditional.
+ */
+export function InfoCard({
+  children,
+  testID,
+  dividerInset,
+}: {
+  children: ReactNode;
+  testID?: string;
+  /** Where the dividers start; defaults to where an InfoRow's label starts. */
+  dividerInset?: number;
+}) {
+  const { colors, spacing, radii } = useTheme();
+  const rows = Children.toArray(children).filter(isValidElement);
+  return (
+    <View
+      testID={testID}
+      style={[
+        styles.card,
+        { borderRadius: radii.lg, backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      {rows.map((row, index) => (
+        <Fragment key={row.key ?? index}>
+          {index > 0 ? (
+            <View
+              style={[
+                styles.divider,
+                {
+                  marginLeft: dividerInset ?? spacing.lg + ICON_SIZE + spacing.md,
+                  backgroundColor: colors.border,
+                },
+              ]}
+            />
+          ) : null}
+          {row}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * One row in an InfoCard: an icon, a label, an optional value on the right, and a chevron when it
+ * opens something. The whole row is the touch target (at least 48 pt) and one button for screen
+ * readers. Pressing tints the row (list rows don't scale). `danger` rows are for leaving and
+ * deleting.
+ */
+export function InfoRow({
+  testID,
+  icon,
+  label,
+  value,
+  onPress,
+  tone = 'default',
+  chevron = true,
+  busy = false,
+  disabled = false,
+  accessibilityLabel,
+  accessibilityRole = 'button',
+}: {
+  testID: string;
+  icon: RowIcon;
+  label: string;
+  value?: string;
+  onPress: () => void;
+  tone?: 'default' | 'danger';
+  chevron?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'link';
+}) {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const ink = tone === 'danger' ? colors.textDanger : colors.text;
+  const iconTint = tone === 'danger' ? colors.textDanger : colors.icon;
+  const inactive = disabled || busy;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
+      accessibilityState={{ disabled: inactive, busy }}
+      disabled={inactive}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          minHeight: minTouchTarget + spacing.sm,
+          paddingHorizontal: spacing.lg,
+          paddingVertical: spacing.sm,
+          gap: spacing.md,
+          backgroundColor: pressed ? colors.background : 'transparent',
+          opacity: disabled ? 0.55 : 1,
+        },
+      ]}
+    >
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.icon}
+      >
+        <SymbolView name={icon} size={ICON_SIZE} tintColor={iconTint} />
+      </View>
+      <Text style={[typography.body, styles.label, { color: ink }]}>{label}</Text>
+      {value ? (
+        <Text
+          numberOfLines={1}
+          style={[typography.caption, styles.value, { color: colors.textMuted }]}
+        >
+          {value}
+        </Text>
+      ) : null}
+      {busy ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : chevron ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** A section's heading, with an optional count after it ("Members 3"). */
+export function SectionHeading({ title, count }: { title: string; count?: number }) {
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View style={[styles.heading, { gap: spacing.sm, paddingHorizontal: spacing.xs }]}>
+      <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
+        {title}
+      </Text>
+      {count !== undefined ? (
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[typography.label, { color: colors.textMuted }]}
+        >
+          {count}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  divider: { height: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  icon: { width: ICON_SIZE, alignItems: 'center' },
+  label: { flex: 1 },
+  value: { flexShrink: 1, maxWidth: '45%', textAlign: 'right' },
+  heading: { flexDirection: 'row', alignItems: 'baseline' },
+});

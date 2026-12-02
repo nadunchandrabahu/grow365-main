@@ -121,7 +121,10 @@ function GroupHeader({ group }: { group: Group }) {
   return (
     <View style={{ gap: spacing.md }}>
       {group.imageUrl ? (
-        <GroupCover url={group.imageUrl} testID="group-cover" />
+        // A banner across the whole width, like the group home (redesign, 2026-12-02).
+        <View style={{ marginHorizontal: -spacing.xl, marginTop: -spacing.xl }}>
+          <GroupCover url={group.imageUrl} testID="group-cover" bleed />
+        </View>
       ) : (
         <GroupThumb name={group.name} url={null} size={64} />
       )}

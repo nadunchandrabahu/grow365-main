@@ -1,8 +1,16 @@
 import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import Animated, {
+  cubicBezier,
+  LinearTransition,
+  ReduceMotion,
+  useAnimatedScrollHandler,
+  useReducedMotion,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -32,16 +40,22 @@ import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { GroupTabs } from '@/features/groups/components/GroupTabs';
+import { ICONS } from '@/features/groups/components/InfoList';
 import { PostItem } from '@/features/groups/components/PostItem';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
 import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
+import { useMyProfile } from '@/features/profile/api/profile';
 import { deviceTimeZone, now, withinMinutes } from '@/lib/dates';
 import { isOfflineError, prayedErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /** Avatars shown beside "N of M read today" before the rest are summed up. */
 const AVATARS_SHOWN = 5;
+/** Faces shown beside the member count under the group's name. */
+const FACES_SHOWN = 4;
+/** Press feedback: a quick settle on the UI thread (expo-animation: strong ease-out, ~120 ms). */
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 /**
  * A member's group home (task 4.3): today's study with how many members have read it (R5), then
@@ -51,6 +65,11 @@ const AVATARS_SHOWN = 5;
  * every post's More button offers Report and Block (and Delete for its author or the owner); an
  * author's avatar opens their profile sheet, with Report and Block too. Group info (members,
  * leave, owner tools) is in the header.
+ *
+ * Redesign (the human's request, 2026-12-02): the group's picture is a banner across the whole
+ * width that drifts a little slower than the page as it scrolls; under it the name and one line
+ * of facts, with the members' faces opening Group info; today's study is a compact row with a
+ * small thumbnail; the write prompt shows the person's own photo.
  */
 export function GroupHome({
   group,
@@ -72,6 +91,12 @@ export function GroupHome({
   useGroupFeedLive(group.id, true);
   const titles = useStudyTitles();
   const [refreshing, setRefreshing] = useState(false);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y);
+    },
+  });
 
   // Coming back from the composer, a sheet or another app shows what changed meanwhile
   // (Realtime can't announce deleted or hidden posts).
@@ -112,6 +137,7 @@ export function GroupHome({
     router.push({ pathname: '/groups/post/[id]', params: { id: post.id, groupId: group.id } });
   const openStudy = (studyId: string) =>
     router.push({ pathname: '/study/[id]', params: { id: studyId } });
+  const openInfo = () => router.push({ pathname: '/groups/info/[id]', params: { id: group.id } });
 
   const renderPost = (post: GroupPost | Thread, testID: string, reply: boolean) => (
     <PostItem
@@ -145,7 +171,19 @@ export function GroupHome({
   const refreshFailed = feed.isRefetchError && feed.data !== undefined;
   const header = (
     <View style={{ gap: spacing.xl, paddingBottom: spacing.md }}>
-      <HomeHeader group={group} role={role} />
+      {group.imageUrl ? (
+        // Edge to edge: cancel the list's side and top padding (redesign, 2026-12-02).
+        <View
+          style={{
+            marginHorizontal: -spacing.xl,
+            marginTop: -spacing.md,
+            marginBottom: -spacing.sm,
+          }}
+        >
+          <GroupCover url={group.imageUrl} testID="group-cover" bleed scrollY={scrollY} />
+        </View>
+      ) : null}
+      <HomeHeader group={group} role={role} members={members.data ?? []} onOpenInfo={openInfo} />
       {/* Once, the first time this person is in a group (task 5.4, R9). */}
       <GroupPushOffer />
       <TodayCard
@@ -189,9 +227,7 @@ export function GroupHome({
               variant="link"
               label="Group info"
               accessibilityLabel={`Group info for ${group.name}: members and settings`}
-              onPress={() =>
-                router.push({ pathname: '/groups/info/[id]', params: { id: group.id } })
-              }
+              onPress={openInfo}
             />
           ),
         }}
@@ -200,6 +236,8 @@ export function GroupHome({
         testID="group-feed"
         data={threads}
         keyExtractor={(thread: Thread) => thread.id}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         // New and removed posts move the others smoothly; nothing moves with Reduce Motion.
         itemLayoutAnimation={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
         contentContainerStyle={[
@@ -277,38 +315,68 @@ function useStudyTitles() {
   }, [home.data, library.data]);
 }
 
-function HomeHeader({ group, role }: { group: Group; role: GroupRole }) {
-  const { colors, spacing, typography } = useTheme();
+function HomeHeader({
+  group,
+  role,
+  members,
+  onOpenInfo,
+}: {
+  group: Group;
+  role: GroupRole;
+  members: GroupMember[];
+  onOpenInfo: () => void;
+}) {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const faces = members.slice(0, FACES_SHOWN);
+  // Every fact on the line is as tall as the faces button, so they all centre on one line.
+  const factHeight = minTouchTarget - spacing.md;
   return (
-    <View style={{ gap: spacing.xs }}>
-      {/* The group's picture (6.1c), when it has one. */}
-      {group.imageUrl ? (
-        <View style={{ marginBottom: spacing.sm }}>
-          <GroupCover url={group.imageUrl} testID="group-cover" />
-        </View>
-      ) : null}
+    <View style={{ gap: spacing.sm }}>
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>
-      <View style={[styles.factLine, { gap: spacing.md }]}>
-        <Text style={[typography.caption, { color: colors.textMuted }]}>
-          {memberCountLabel(group.memberCount)}
-        </Text>
+      <View style={[styles.factLine, { columnGap: spacing.md, rowGap: spacing.xs }]}>
+        <Pressable
+          testID="group-members-faces"
+          accessibilityRole="button"
+          accessibilityLabel={`${memberCountLabel(group.memberCount)}. See who's in the group`}
+          onPress={onOpenInfo}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.inline,
+            { gap: spacing.sm, minHeight: factHeight, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          {faces.length > 0 ? (
+            <View style={styles.stack}>
+              {faces.map((member, i) => (
+                <View key={member.id} style={i > 0 ? { marginLeft: -spacing.sm } : undefined}>
+                  <MemberAvatar name={member.name} url={member.avatarUrl} size={24} ringed />
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Text style={[typography.caption, { color: colors.text }]}>
+            {memberCountLabel(group.memberCount)}
+          </Text>
+        </Pressable>
         {group.hasPassword ? (
-          <View style={[styles.factLine, { gap: spacing.xs }]}>
+          <View style={[styles.inline, { gap: spacing.xs, minHeight: factHeight }]}>
             <LockMark testID="group-locked" size={14} />
             <Text style={[typography.caption, { color: colors.textMuted }]}>
               Asks for a password to join
             </Text>
           </View>
         ) : null}
-        <Text testID="group-member" style={[typography.caption, { color: colors.textMuted }]}>
-          {role === 'owner'
-            ? 'You started this group'
-            : role === 'admin'
-              ? 'You’re an admin here'
-              : 'You’re in this group'}
-        </Text>
+        <View style={[styles.inline, { minHeight: factHeight }]}>
+          <Text testID="group-member" style={[typography.caption, { color: colors.textMuted }]}>
+            {role === 'owner'
+              ? 'You started this group'
+              : role === 'admin'
+                ? 'You’re an admin here'
+                : 'You’re in this group'}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -338,6 +406,7 @@ function TodayCard({
   onOpen: (studyId: string) => void;
 }) {
   const { colors, spacing, radii, typography } = useTheme();
+  const reduceMotion = useReducedMotion();
   const frame = {
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
@@ -380,40 +449,52 @@ function TodayCard({
   const shown = readers.slice(0, AVATARS_SHOWN);
   const label = readTodayLabel(today.data);
   const body = (
-    <>
-      {study && coverUrl ? (
-        <Image
-          source={{ uri: coverUrl }}
-          style={[styles.cover, { borderTopLeftRadius: radii.lg, borderTopRightRadius: radii.lg }]}
-          contentFit="cover"
-          transition={150}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      ) : null}
-      <View style={{ padding: spacing.lg, gap: spacing.md }}>
-        <View style={{ gap: spacing.xxs }}>
-          <Text style={[typography.caption, { color: colors.textAccent }]}>Today’s study</Text>
-          <Text style={[typography.heading, { color: colors.heading }]}>
-            {study ? study.title : 'There’s no study today.'}
-          </Text>
-        </View>
-        <View style={[styles.factLine, { gap: spacing.md }]}>
+    <View style={[styles.todayRow, { padding: spacing.md, gap: spacing.md }]}>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.todayThumb, { borderRadius: radii.md, backgroundColor: colors.background }]}
+      >
+        {study && coverUrl ? (
+          <Image
+            source={{ uri: coverUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={150}
+          />
+        ) : (
+          <SymbolView name={ICONS.study} size={26} tintColor={colors.iconAccent} />
+        )}
+      </View>
+      <View style={[styles.fill, { gap: spacing.xs }]}>
+        <Text style={[typography.caption, { color: colors.textAccent }]}>Today’s study</Text>
+        <Text numberOfLines={2} style={[typography.label, { color: colors.heading }]}>
+          {study ? study.title : 'There’s no study today.'}
+        </Text>
+        <View style={[styles.factLine, { gap: spacing.sm }]}>
           {shown.length > 0 ? (
             <View style={styles.stack}>
               {shown.map((member, i) => (
-                <View key={member.id} style={i > 0 ? { marginLeft: -spacing.sm } : undefined}>
-                  <MemberAvatar name={member.name} url={member.avatarUrl} size={28} ringed />
+                <View key={member.id} style={i > 0 ? { marginLeft: -spacing.xs } : undefined}>
+                  <MemberAvatar name={member.name} url={member.avatarUrl} size={20} ringed />
                 </View>
               ))}
             </View>
           ) : null}
-          <Text testID="group-today-count" style={[typography.caption, { color: colors.text }]}>
+          <Text
+            testID="group-today-count"
+            style={[typography.caption, styles.shrink, { color: colors.textMuted }]}
+          >
             {label}
           </Text>
         </View>
       </View>
-    </>
+      {study ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+        </View>
+      ) : null}
+    </View>
   );
 
   if (!study) {
@@ -429,9 +510,24 @@ function TodayCard({
       accessibilityRole="button"
       accessibilityLabel={`Today’s study: ${study.title}. ${label}. Open the study`}
       onPress={() => onOpen(study.id)}
-      style={({ pressed }) => [styles.card, frame, { opacity: pressed ? 0.85 : 1 }]}
     >
-      {body}
+      {({ pressed }) => (
+        <Animated.View
+          style={[
+            styles.card,
+            frame,
+            {
+              transform: [{ scale: pressed && !reduceMotion ? 0.98 : 1 }],
+              opacity: pressed ? 0.9 : 1,
+              transitionProperty: ['transform', 'opacity'],
+              transitionDuration: 120,
+              transitionTimingFunction: EASE_OUT,
+            },
+          ]}
+        >
+          {body}
+        </Animated.View>
+      )}
     </Pressable>
   );
 }
@@ -457,28 +553,47 @@ const EMPTY_TABS: Record<PostKind, { title: string; text: string }> = {
   },
 };
 
-/** The way into the composer, shaped like the field it opens, worded for the tab. */
+/**
+ * The way into the composer, shaped like the field it opens, worded for the tab, with the
+ * person's own photo beside it (redesign, 2026-12-02) so it reads as "you, writing here".
+ */
 function WritePrompt({ kind, onPress }: { kind: PostKind; onPress: () => void }) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const profile = useMyProfile();
   return (
     <Pressable
       testID="group-write"
       accessibilityRole="button"
       accessibilityLabel={WRITE_PROMPTS[kind].a11y}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.prompt,
-        {
-          minHeight: minTouchTarget,
-          paddingHorizontal: spacing.lg,
-          borderRadius: radii.pill,
-          borderColor: colors.outline,
-          backgroundColor: colors.background,
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
+      style={[styles.inline, { gap: spacing.md }]}
     >
-      <Text style={[typography.body, { color: colors.textMuted }]}>{WRITE_PROMPTS[kind].text}</Text>
+      {({ pressed }) => (
+        <>
+          <MemberAvatar
+            name={profile.data?.displayName ?? ''}
+            url={profile.data?.avatarUrl ?? null}
+            size={36}
+          />
+          <View
+            style={[
+              styles.prompt,
+              styles.fill,
+              {
+                minHeight: minTouchTarget,
+                paddingHorizontal: spacing.lg,
+                borderRadius: radii.pill,
+                borderColor: pressed ? colors.primary : colors.outline,
+                backgroundColor: pressed ? colors.surface : colors.background,
+              },
+            ]}
+          >
+            <Text style={[typography.body, { color: colors.textMuted }]}>
+              {WRITE_PROMPTS[kind].text}
+            </Text>
+          </View>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -536,9 +651,19 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   start: { alignSelf: 'flex-start' },
   factLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  // A wrapping row packs its content at the top, so a fact inside the line doesn't wrap.
+  inline: { flexDirection: 'row', alignItems: 'center' },
   card: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  cover: { width: '100%', aspectRatio: 16 / 9 },
   stack: { flexDirection: 'row' },
+  shrink: { flexShrink: 1 },
+  todayRow: { flexDirection: 'row', alignItems: 'center' },
+  todayThumb: {
+    width: 64,
+    height: 64,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   prompt: { borderWidth: 1, justifyContent: 'center' },
   separator: { height: StyleSheet.hairlineWidth },
 });

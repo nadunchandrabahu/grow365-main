@@ -66,17 +66,34 @@ env:
     label: The 16:9 crop screen
 - takeScreenshot: screens/group-picture-crop
 - tapOn: CROP
-- extendedWaitUntil:
-    visible: 'Picture saved\.'
+# The confirmation sits under the settings card (redesign, 2026-12-02), where the person tapped.
+- scrollUntilVisible:
+    element: 'Picture saved\.'
     timeout: 30000
     label: The picture was prepared, uploaded and saved
-- extendedWaitUntil:
-    visible:
-      id: group-info-cover
-    timeout: 15000
-    label: Group info shows the cover
 - assertVisible: Change picture
 - assertVisible: Remove picture
+- takeScreenshot: screens/group-info-settings-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-settings-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+# The rest of Group info: members, then Leave and Delete at the end.
+- scrollUntilVisible:
+    element:
+      id: group-delete
+- takeScreenshot: screens/group-info-end-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-end-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: group-info-cover
+    direction: UP
+    label: Group info shows the cover
 - takeScreenshot: screens/group-info-picture-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
