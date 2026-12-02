@@ -1,6 +1,15 @@
 import { useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -15,6 +24,7 @@ import {
   type MyGroup,
 } from '@/features/groups/api/groups';
 import { GroupRow } from '@/features/groups/components/GroupRow';
+import { ICONS } from '@/features/groups/components/InfoList';
 import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
 import { isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -33,6 +43,7 @@ export const SEARCH_DELAY_MS = 300;
  * The Groups tab (task 4.2, SPEC §2, R5). My groups: the groups the person is in. Discover: every
  * group, largest first, with a search on name and description; a lock marks groups that ask for
  * a password. "New group" starts one. Loading, empty, error and offline states; pull to refresh.
+ * The QR button beside it (task 6.1d) opens the scanner for a group's invite code.
  */
 export function GroupsScreen() {
   const { colors, spacing, typography } = useTheme();
@@ -61,6 +72,7 @@ export function GroupsScreen() {
             Read the daily study together.
           </Text>
         </View>
+        <ScanButton onPress={() => router.push('/groups/scan')} />
         <Button testID="groups-new" label="New group" onPress={newGroup} />
       </View>
       <Segments segments={SEGMENTS} value={segment} onChange={setSegment} />
@@ -74,6 +86,31 @@ export function GroupsScreen() {
         <DiscoverList onOpen={openGroup} onCreate={newGroup} />
       )}
     </SafeAreaView>
+  );
+}
+
+/** Scan a group's QR code (task 6.1d): a round icon button, as tall as "New group". */
+function ScanButton({ onPress }: { onPress: () => void }) {
+  const { colors, minTouchTarget } = useTheme();
+  return (
+    <Pressable
+      testID="groups-scan"
+      accessibilityRole="button"
+      accessibilityLabel="Scan a group’s QR code"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.scan,
+        {
+          width: minTouchTarget,
+          height: minTouchTarget,
+          borderRadius: minTouchTarget / 2,
+          borderColor: colors.outline,
+          backgroundColor: pressed ? colors.surface : colors.background,
+        },
+      ]}
+    >
+      <SymbolView name={ICONS.scan} size={22} tintColor={colors.icon} />
+    </Pressable>
   );
 }
 
@@ -391,6 +428,7 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
+  scan: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 56 },
   emptyRule: { width: 40, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },

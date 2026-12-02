@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-import appConfig, { E2E_CLEARTEXT_HOSTS, googleSignInPlugin } from '../../app.config';
+import appConfig, { CAMERA_TEXT, E2E_CLEARTEXT_HOSTS, googleSignInPlugin } from '../../app.config';
 import {
   buildNetworkSecurityConfig,
   setNetworkSecurityConfig,
@@ -257,13 +257,28 @@ describe('app identity (SPEC §8) and permissions', () => {
     }
   });
 
-  it('uses the photo picker without camera or microphone access (task 5.1)', () => {
+  it('uses the photo picker without microphone access, and the scanner’s camera text (5.1, 6.1d)', () => {
     const entry = config.plugins?.find(
       (p): p is [string, Record<string, unknown>] =>
         Array.isArray(p) && p[0] === 'expo-image-picker',
     );
+    // `false` here would block the camera the scanner needs; both plugins share one text.
     expect(entry?.[1]).toEqual(
-      expect.objectContaining({ cameraPermission: false, microphonePermission: false }),
+      expect.objectContaining({ cameraPermission: CAMERA_TEXT, microphonePermission: false }),
     );
+  });
+
+  it('asks for the camera only to scan invites, with no microphone (task 6.1d)', () => {
+    const entry = config.plugins?.find(
+      (p): p is [string, Record<string, unknown>] => Array.isArray(p) && p[0] === 'expo-camera',
+    );
+    expect(entry?.[1]).toEqual({
+      cameraPermission: CAMERA_TEXT,
+      microphonePermission: false,
+      recordAudioAndroid: false,
+    });
+    expect(CAMERA_TEXT).toMatch(/QR code/);
+    // Microphone stays blocked on Android (the photo picker's `microphonePermission: false`).
+    expect(config.android?.blockedPermissions ?? []).not.toContain('android.permission.CAMERA');
   });
 });

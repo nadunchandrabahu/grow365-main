@@ -1,0 +1,167 @@
+# Task 6.1d: invites. Bob (owner of the seed groups, SPEC §11) opens Invite people in Morning
+# Psalms' Group info: the QR code, the open-group note and Share invite link (the share sheet).
+# The scanner on the Groups tab asks for the camera and shows the frame (the emulator's camera is
+# a virtual scene, so a real scan is on the device checklist). Then the invite link for the
+# locked Romans Reading Circle: Carol, signed in, lands on its page with Join with password (no
+# automatic join); signed out, the link waits and opens the group right after she signs in.
+# Changes no data. Needs the local stack with the seed and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups invites
+tags:
+  - groups
+  - invites
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+  APP_LINK_SCHEME: grow365-dev
+  ROMANS_ID: 00000000-0000-4000-8000-00000000f002
+---
+- setDarkMode: disabled
+# The camera starts unasked, so the scanner's prompt shows every run.
+- launchApp:
+    appId: ${APP_ID}
+    permissions:
+      camera: unset
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+
+# Bob's invite screen for Morning Psalms.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-invite
+    timeout: 15000
+- tapOn:
+    id: group-invite
+- extendedWaitUntil:
+    visible:
+      id: group-invite-qr
+    timeout: 15000
+- assertVisible: Invite people
+- assertVisible: 'Your group is open, so anyone with the code or link can join\.'
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-invite-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-invite-dark
+- setDarkMode: disabled
+- scrollUntilVisible:
+    element:
+      id: group-invite-share
+- tapOn:
+    id: group-invite-share
+# Android's share sheet (its look varies by system image): it opened, then Back.
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-invite-share-sheet
+- back
+- extendedWaitUntil:
+    visible:
+      id: group-invite-qr
+    timeout: 15000
+# Invite → Group info → the group home → the Groups tab.
+- back
+- back
+- back
+
+# The scanner, from the Groups tab.
+- extendedWaitUntil:
+    visible:
+      id: groups-scan
+    timeout: 15000
+- takeScreenshot: screens/groups-tab-scan-light
+- tapOn:
+    id: groups-scan
+# Asked only now. After a refusal (or Maestro's reset, which Android counts as one) the scanner
+# first explains why, with Allow the camera; a first-time person gets Android's prompt at once.
+- extendedWaitUntil:
+    visible: 'Allow the camera|While using the app|Only this time'
+    timeout: 15000
+    label: The camera is asked for only now
+- runFlow:
+    when:
+      visible:
+        id: scan-allow
+    commands:
+      - assertVisible: 'Grow365 uses the camera only to read a group’s QR code\. Nothing is recorded or saved\.'
+      - takeScreenshot: screens/group-scan-no-camera-light
+      - tapOn:
+          id: scan-allow
+- extendedWaitUntil:
+    visible: 'While using the app|Only this time'
+    timeout: 15000
+- tapOn: 'While using the app|Only this time'
+- extendedWaitUntil:
+    visible: 'Point the camera at a group’s QR code\.'
+    timeout: 15000
+- takeScreenshot: screens/group-scan
+- tapOn:
+    id: scan-close
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+
+# Carol, signed in: the link opens the locked group's page, with no automatic join.
+- tapOn: Home
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: carol@test.local
+- openLink: ${APP_LINK_SCHEME}://invite/${ROMANS_ID}
+- extendedWaitUntil:
+    visible: Join with password
+    timeout: 15000
+    label: The invite opened the group's page
+- assertVisible: Romans Reading Circle
+- takeScreenshot: screens/group-invite-opened-light
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Signed out: the link waits for sign-in, then opens the group.
+- runFlow: subflows/sign-out.yaml
+- openLink: ${APP_LINK_SCHEME}://invite/${ROMANS_ID}
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 15000
+- tapOn:
+    id: welcome-sign-in
+- tapOn:
+    id: sign-in-email
+- eraseText
+- inputText: carol@test.local
+- tapOn:
+    id: sign-in-password
+- eraseText
+- inputText: grow365-local-1
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible: Join with password
+    timeout: 30000
+    label: The remembered invite opened after sign-in
+- assertVisible: Romans Reading Circle
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000

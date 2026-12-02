@@ -18,6 +18,42 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Task 6.1d Invites with a QR code and app-only links · DONE (Android; Pixel check passed)
+Human: "push to github with the current progress, then start 6.1d only" (pushed `04da42b..679ca53`; `expo-camera` confirmed in the same message, the other choices settled with 6.1b's plan).
+Changed:
+- Packages: `expo-camera` ~58.0.14 (`npx expo install`; native, so a new dev build) and `qrcode-generator` 2.0.4 (MIT, plain JavaScript).
+- `app.config.ts`: the `expo-camera` plugin with one camera text ("Grow365 uses the camera only to scan a group’s invite QR code."), `microphonePermission: false`, `recordAudioAndroid: false`. The photo picker's `cameraPermission` is now the same text instead of `false` (which blocked `CAMERA` on Android and dropped the iOS text). The rebuilt manifest has `CAMERA` and `RECORD_AUDIO tools:node="remove"`; the installed dev build lists CAMERA (not granted until asked) and no RECORD_AUDIO.
+- `src/features/groups/lib/invite.ts`: `inviteUrl` (`<scheme>://invite/<id>`), `parseScannedInvite` (any of the three build schemes, exact shape only), `inviteGroupIdFromPath` and `isInvitePath` for incoming links.
+- `+native-intent.tsx` + `lib/inviteRedirect.ts` + `lib/pendingInvite.ts` (Zustand) + `components/InviteOpener.tsx` (in the tabs layout): an invite link is remembered, never routed, so the route guards never see it; signed in, the group opens over the tabs at once; signed out, it opens right after sign-in (and Finish sign-up). Malformed invites do nothing. The Facebook return link and other links behave as before.
+- `components/QrCode.tsx`: the code drawn with views (runs per row, whole device pixels per square, error correction M, 4-square quiet zone), brand blue on white in every theme (new theme tokens `qrCode`/`qrBackground`, contrast ≥ 7:1 in `themes.test.ts`).
+- `components/InviteScreen.tsx` (route `groups/invite/[id]`): "Invite people" with the QR code on a card, the group's thumbnail and name, three facts (how to scan; open group or "still need the password"; the link needs the app), **Share invite link** (system share sheet: "Join “<name>” on Grow365. Open this link on a phone with the Grow365 app: <link>"). Owner and admins only; members, a missing group, offline and loading handled.
+- Group info: an "Invite people" card under the name for the owner and admins (`group-invite`).
+- `components/ScanInviteScreen.tsx` (route `groups/scan`, full-screen): camera with a QR-only scanner, a frame and a hint; asks for the camera on opening; refused → explanation and Allow the camera, or Open Settings once the phone won't ask; a Grow365 invite replaces the scanner with the group's page (light haptic, once); anything else: "That QR code isn’t a Grow365 group invite." and scanning carries on. Groups tab: a round QR button beside New group (`groups-scan`).
+- Docs: PLAN 6.1d, SPEC R5 (Invites), DECISIONS D17, STORE_COMPLIANCE (camera row; the photo-picker row corrected).
+Proof:
+- `npm run verify:fast` → typecheck and lint clean, Jest **1094 passed** (64 suites; new: `invite.test.ts` 37 for links, QR text, the deep-link handler and the QR drawing; `GroupInvites.test.tsx` 17 for the invite screen per role and state, the scanner's permission states, foreign and repeated codes, the link signed in and signed out, Group info's row; config tests for the camera texts).
+- Emulator (new dev build after `npx expo prebuild -p android --no-install`, local Metro 8082, `npx supabase db reset`): `npm run e2e -- --include-tags invites` → **Groups invites 1/1 passed** (2m 57s, `artifacts/logs/e2e-6.1d-5.log`). Earlier tries failed on the flow itself (one Back short; Sign out from the Groups tab; Maestro's permission reset reads as a refusal, so the flow now handles the explanation screen too).
+- Screenshots checked: `group-invite-light/dark` (QR on white in both themes, name with thumbnail, the open-group fact with a person-add icon after the first run showed two look-alike QR icons), `group-invite-share-sheet` (Android's sheet with the message and `grow365-dev://invite/…f001`), `group-scan` (camera's virtual scene, frame, hint pill, close disc), `group-scan-no-camera-light` (now in the theme's colours: the first version kept the dark camera backdrop, where the blue button had weak edges), `group-invite-opened-light` (Carol: Romans Reading Circle with Join with password, no join).
+- Full suite (this task touches app-wide link handling), `npx supabase db reset` then `npm run e2e -- -e METRO_URL=http://10.0.2.2:8082`:
+  - First run (2026-12-02 evening): Groups admins and Groups create failed because Invite people moves Group info's members and Delete group below the fold (both flows now scroll to them); then the emulator's Android System WebView crashed in the reader (SIGTRAP in `libwebviewchromium`, NetworkService) during Journal and Maestro hung for 8 hours with the PC near its memory limit. Stopped; not an app fault (Journal passes below).
+  - Second run on a fresh emulator (2026-12-03, `artifacts/logs/e2e-6.1d-full2.log`): **25/26 passed**; Group push offer timed out waiting for the app to start (its first step). Re-run alone (`maestro test .maestro/group-push-offer.yaml`, `artifacts/logs/e2e-6.1d-pushoffer.log`): **passed**. So every flow passed on this code, Groups invites included.
+- Pixel (2026-12-03, USB): `npx expo run:android -d 57021FDCH0031G --no-bundler` installed the new dev build (the first try failed in `:app:packageDebug`, stale incremental packaging after the emulator's x86_64 build; cleared `android/app/build/intermediates/incremental/packageDebug` and the debug APK output, then BUILD SUCCESSFUL). It loads from the human's cloud Metro (8081). `dumpsys package`: CAMERA requested, not yet granted (first-time prompt on the device check); no RECORD_AUDIO.
+Not verified / risks:
+- A real scan (the emulator's camera shows a virtual room), Android's first-time prompt as a new user sees it (Maestro's reset counts as a refusal), the share sheet into a real chat app, and opening a link from another app: device checklist.
+- A cold start from a link (app closed) on a dev build goes through the dev launcher first; on the Pixel check it should still land on the group.
+- App-only links aren't tappable in some apps (they show as text); universal links later (D17).
+- iOS: `BLOCKED: Apple Developer account` (camera text and scheme are set).
+Device check (Pixel with the new dev build, cloud dev; plus a second phone with Grow365 or the Pixel and the emulator):
+1. As an owner or admin: Group info → Invite people shows a QR code, the group's name and the right note (open, or "still need the password"). A member doesn't see Invite people.   [x] Android
+2. Share invite link opens the share sheet with the message and link; send it to yourself (e.g. Messages or WhatsApp).   [x] Android
+3. Groups → the QR button → Android asks for the camera (first time). Allow → the camera with the frame and "Point the camera at a group’s QR code."   [x] Android
+4. Point it at the code on the other phone: the group's page opens, with Join (or Join with password for a locked group); nothing joins by itself. Point it at any other QR code: "That QR code isn’t a Grow365 group invite."   [x] Android
+5. Tap the shared link (where the app shows it as a link, or paste it into Chrome's address bar): Grow365 opens on the group. Signed out first: sign in, and the group opens straight after.   [x] Android
+6. Deny the camera once: the scanner explains and offers Allow the camera; deny it for good: Open Settings opens Grow365's settings.   [x] Android
+7. Light and dark look right; the scanner's frame and hint read well; Close returns to Groups.   [x] Android
+Device result (2026-12-03): the human's Pixel check, steps 1–7: "everything works". iOS: `BLOCKED: Apple Developer account`.
+Committed (`feat(groups): …`) and pushed at the human's request.
+
 ### 2026-12-02 · Group page and Group info redesign (human's request, outside the PLAN tasks) · DONE (Android; Pixel check passed)
 Human: "we need to change the look of the group page, make it more user friendly and improve user experience. also for the group info page. … make the group image take up the full horizontal length no whitespace on the sides … the today's study tile image can just be a small thumbnail to the left of its name and how many people in the group read it today. improve the look, feel, animation fluidity of every element. in the group info page as well arrange everything better".
 Changed:

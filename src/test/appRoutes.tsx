@@ -16,11 +16,13 @@ import GroupRoute from '@/app/(app)/groups/[id]';
 import ComposeRoute from '@/app/(app)/groups/compose/[id]';
 import EditGroupRoute from '@/app/(app)/groups/edit/[id]';
 import GroupInfoRoute from '@/app/(app)/groups/info/[id]';
+import GroupInviteRoute from '@/app/(app)/groups/invite/[id]';
 import JoinGroupRoute from '@/app/(app)/groups/join/[id]';
 import MemberRoute from '@/app/(app)/groups/member/[id]';
 import GroupPasswordRoute from '@/app/(app)/groups/password/[id]';
 import PostActionsRoute from '@/app/(app)/groups/post/[id]';
 import NewGroupRoute from '@/app/(app)/groups/new';
+import ScanInviteRoute from '@/app/(app)/groups/scan';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
 import StudyAboutRoute from '@/app/(app)/study/about/[id]';
@@ -47,6 +49,8 @@ export const APP_ROUTES = {
   '(app)/groups/join/[id]': JoinGroupRoute,
   '(app)/groups/compose/[id]': ComposeRoute,
   '(app)/groups/info/[id]': GroupInfoRoute,
+  '(app)/groups/invite/[id]': GroupInviteRoute,
+  '(app)/groups/scan': ScanInviteRoute,
   '(app)/groups/edit/[id]': EditGroupRoute,
   '(app)/groups/password/[id]': GroupPasswordRoute,
   '(app)/groups/post/[id]': PostActionsRoute,

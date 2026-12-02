@@ -27,8 +27,20 @@ const REQUIREMENTS: { fg: ColorToken; bg: ColorToken; min: number; use: string }
   { fg: 'onScrim', bg: 'scrim', min: BODY_TEXT, use: 'text over cover photos, on the fade' },
   { fg: 'onScrim', bg: 'brandPanel', min: BODY_TEXT, use: 'text on the missing-cover panel' },
   { fg: 'onGoogleButton', bg: 'googleButton', min: BODY_TEXT, use: 'the Google button label' },
-  { fg: 'onFacebookButton', bg: 'facebookButton', min: BODY_TEXT, use: 'the Facebook button label' },
-  { fg: 'onAppleButton', bg: 'appleButton', min: BODY_TEXT, use: 'the Apple button label (Android)' },
+  {
+    fg: 'onFacebookButton',
+    bg: 'facebookButton',
+    min: BODY_TEXT,
+    use: 'the Facebook button label',
+  },
+  {
+    fg: 'onAppleButton',
+    bg: 'appleButton',
+    min: BODY_TEXT,
+    use: 'the Apple button label (Android)',
+  },
+  // Scanners want strong contrast; 7:1 keeps a wide margin over what they need.
+  { fg: 'qrCode', bg: 'qrBackground', min: 7, use: 'the invite QR code' },
   ...BACKGROUNDS.map((bg) => ({
     fg: 'googleButtonOutline' as const,
     bg,

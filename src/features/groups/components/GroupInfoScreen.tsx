@@ -64,6 +64,8 @@ const STATUS_IN = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
  * setting is a row in a grouped card (Notifications, Group settings, Members), in place of a
  * stack of buttons. Leave, Report and Delete sit together at the very end, so a destructive
  * action never sits beside an everyday one.
+ *
+ * Task 6.1d: the owner and admins get "Invite people" under the name (QR code and link).
  */
 export function GroupInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -143,6 +145,7 @@ export function GroupInfoScreen() {
           }}
         >
           <About group={group.data} />
+          {managesGroup(role) ? <InviteSection groupId={groupId} /> : null}
           <MuteSection groupId={groupId} />
           {role ? <GroupSettings group={group.data} role={role} /> : null}
           <Members groupId={groupId} members={members} />
@@ -183,6 +186,29 @@ function About({ group }: { group: Group }) {
       {group.description.trim() !== '' ? (
         <Text style={[typography.body, { color: colors.text }]}>{group.description.trim()}</Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Invite people (task 6.1d): the owner and admins open the group's QR code and invite link. Near
+ * the top, since it's how a group grows; the invite screen says joining still needs the password.
+ */
+function InviteSection({ groupId }: { groupId: string }) {
+  const { spacing } = useTheme();
+  const router = useRouter();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <SectionHeading title="Invite people" />
+      <InfoCard>
+        <InfoRow
+          testID="group-invite"
+          icon={ICONS.invite}
+          label="QR code and invite link"
+          accessibilityLabel="Invite people with a QR code or link"
+          onPress={() => router.push({ pathname: '/groups/invite/[id]', params: { id: groupId } })}
+        />
+      </InfoCard>
     </View>
   );
 }

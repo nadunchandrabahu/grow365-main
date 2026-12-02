@@ -39,6 +39,10 @@ jest.mock('expo-haptics', () => ({
 // before every test.
 jest.mock('expo-notifications', () => require('./src/test/notificationsMock'));
 
+// expo-camera is a native module (task 6.1d, the invite QR scanner). A stateful stand-in for the
+// permission; CameraView renders a View so tests can call its onBarcodeScanned.
+jest.mock('expo-camera', () => require('./src/test/cameraMock'));
+
 // @expo/ui's time picker is a native view (task 5.3). The stand-in renders a View that keeps its
 // props, so tests can "pick" a time by firing its onValueChange (or onDismiss).
 jest.mock('@expo/ui/community/datetime-picker', () => {

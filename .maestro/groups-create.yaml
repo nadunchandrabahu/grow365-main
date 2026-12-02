@@ -186,6 +186,11 @@ env:
     timeout: 15000
     label: The group no longer asks for a password
 - takeScreenshot: screens/group-info-owner-tools-light
+# Delete group is the last row on the screen (below Invite people since 6.1d).
+- scrollUntilVisible:
+    element:
+      id: group-delete
+    timeout: 15000
 - tapOn:
     id: group-delete
 - extendedWaitUntil:

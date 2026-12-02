@@ -23,6 +23,9 @@ const EAS_PROJECT_ID = '91ca160d-caab-4c9d-a607-6210ff87e3ac';
 
 const BRAND_BLUE = '#004080';
 
+/** Why the camera is asked for (iOS shows it in the permission prompt; task 6.1d). */
+export const CAMERA_TEXT = 'Grow365 uses the camera only to scan a group’s invite QR code.';
+
 /** Android crop screen of the photo picker: white controls on a brand-blue toolbar. */
 const CROP_COLORS = {
   cropToolbarColor: BRAND_BLUE,
@@ -145,17 +148,29 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Keeps SecureStore (the session key) out of Android Auto Backup. No biometrics are
       // used, so no Face ID usage text is added to iOS.
       ['expo-secure-store', { faceIDPermission: false }],
-      // Profile photo (task 5.1, R8): the system photo picker only. No camera or microphone, so
-      // those permissions are blocked on Android and their usage texts left out on iOS. The
-      // picker on iOS 14+ needs no library permission; the text is there for older paths.
+      // Profile photo (task 5.1, R8): the system photo picker only. No microphone, so it's
+      // blocked on Android and its usage text left out on iOS. The picker on iOS 14+ needs no
+      // library permission; the text is there for older paths. The picker never opens the camera,
+      // but the scanner below needs it (task 6.1d), so the picker gets the same camera text
+      // rather than `false` (which would block the camera on Android and drop the iOS text).
       [
         'expo-image-picker',
         {
           photosPermission: 'Grow365 uses a photo you choose as your profile picture.',
-          cameraPermission: false,
+          cameraPermission: CAMERA_TEXT,
           microphonePermission: false,
           colors: CROP_COLORS,
           dark: { colors: CROP_COLORS },
+        },
+      ],
+      // Group invites (task 6.1d): the in-app QR scanner. Camera only: no microphone on either
+      // platform, so no RECORD_AUDIO and no iOS microphone text.
+      [
+        'expo-camera',
+        {
+          cameraPermission: CAMERA_TEXT,
+          microphonePermission: false,
+          recordAudioAndroid: false,
         },
       ],
       // Notifications (task 5.3, R9): the daily reminder (local) and, from 5.4, group pushes.

@@ -59,6 +59,12 @@ export type ThemeColors = {
   /** Apple's Sign in with Apple button on Android: black on light themes, white on dark (Apple's rule). */
   appleButton: string;
   onAppleButton: string;
+  /**
+   * A group's invite QR code (task 6.1d): brand-blue squares on a white card in every theme,
+   * because cameras read dark-on-light codes most reliably.
+   */
+  qrCode: string;
+  qrBackground: string;
 };
 
 export type Theme = {
@@ -95,6 +101,8 @@ const lightText = {
   onFacebookButton: palette.white,
   appleButton: palette.appleBlack,
   onAppleButton: palette.white,
+  qrCode: palette.brandBlue,
+  qrBackground: palette.white,
 } as const;
 
 export const themes: Record<ThemeName, Theme> = {
@@ -140,6 +148,8 @@ export const themes: Record<ThemeName, Theme> = {
       onFacebookButton: palette.white,
       appleButton: palette.white,
       onAppleButton: palette.appleBlack,
+      qrCode: palette.brandBlue,
+      qrBackground: palette.white,
     },
   },
 };

@@ -116,6 +116,14 @@ Decided 2026-11-30 (task 4.4, chosen by the human).
 - **Secrets:** the Brevo API key and the shared secret live only in the function secrets (`BREVO_API_KEY`, `NOTIFY_REPORT_SECRET`); the database keeps the function's address and the same shared secret in Supabase Vault (`notify_report_url`, `notify_report_secret`). A project without them sends nothing.
 - Rejected for now: Resend (a second provider and a second domain verification); push only (waits for Phase 5 and misses moderators without the app open).
 
+## D17. Group invites: app-only links, an in-app QR scanner, a plain-JavaScript QR code
+Decided 2026-12-02 (task 6.1d; the human's choices with 6.1b's plan, and the go-ahead for `expo-camera` on 2026-12-02).
+- **Links:** `<scheme>://invite/<group id>` (`grow365://` in store builds), opened only by the app. They don't open in a web browser or show a preview in social apps; universal links / App Links on grow365.net can replace them later (they need the site to host `apple-app-site-association` and `assetlinks.json`).
+- **An invite only opens the group's page.** Joining still goes through Join and the password, so a leaked link or code gives nothing a search in Discover doesn't, and no database change was needed.
+- **Scanner:** `expo-camera` (native; needs a new development build), QR codes only, camera permission asked in context, no microphone.
+- **QR code:** `qrcode-generator` (MIT, plain JavaScript, no native code), drawn with views; no `react-native-svg`.
+- Rejected for now: universal links (no web setup yet); the phone's own camera app (can't open `grow365://` reliably everywhere, so the in-app scanner is the dependable path).
+
 ## Cost summary while building and testing
 | Service | Testing | At launch |
 |---|---|---|

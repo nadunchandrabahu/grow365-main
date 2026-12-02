@@ -21,6 +21,8 @@ import { useTheme } from '@/theme';
  * Task 6.1: a new Google, Apple or Facebook account sees only Finish sign-up (name and Terms) and,
  * from there, Delete account, until the profile says the Terms are accepted. Email accounts
  * accepted them at sign-up, so they never wait for this check.
+ *
+ * Task 6.1d: a group's invite (QR code and link) and the QR scanner, a full-screen camera.
  */
 export default function AppLayout() {
   const headerOptions = useHeaderOptions();
@@ -77,6 +79,11 @@ export default function AppLayout() {
         <Stack.Screen name="groups/password/[id]" options={sheetOptions} />
         <Stack.Screen name="groups/post/[id]" options={sheetOptions} />
         <Stack.Screen name="groups/member/[id]" options={sheetOptions} />
+        <Stack.Screen name="groups/invite/[id]" options={headerOptions} />
+        <Stack.Screen
+          name="groups/scan"
+          options={{ headerShown: false, presentation: 'fullScreenModal' }}
+        />
         <Stack.Screen name="report" options={sheetOptions} />
         <Stack.Screen name="moderation" options={headerOptions} />
         {/* The Phase 0 reader spike (development only). Declared so the guard covers it too. */}

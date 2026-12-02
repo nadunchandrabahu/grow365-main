@@ -300,6 +300,22 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - The migration and `delete-account` are on cloud dev.
     - iOS: `BLOCKED: Apple Developer account`.
 
+- [x] **6.1d Invites with a QR code and app-only links** `[human]` (asked for by the human on 2026-12-02 with 6.1b and 6.1c; the choices were settled with 6.1b's plan: app-only `grow365://` links for now, an in-app scanner with `expo-camera`, the QR drawn with the plain-JavaScript `qrcode-generator`; started 2026-12-02 at the human's request)
+  - Acceptance:
+    - The owner and admins open **Invite people** in Group info: a large QR code and **Share invite link** (the phone's share sheet). Both carry `<scheme>://invite/<group id>` (`grow365://` in store builds; the dev and preview builds use their own scheme). Members don't see it.
+    - **Scan a QR code** on the Groups tab opens the camera. Permission is asked only there; if it's refused, the screen explains why and offers the phone's Settings. A Grow365 invite opens the group; anything else says it isn't a Grow365 group invite and keeps scanning.
+    - An invite never joins anyone by itself: it opens the group's page, with Join (and the password on locked groups), or the group home for members. A link opened while signed out is remembered and opened after sign-in, in the same app session. Malformed links do nothing.
+    - No database change: any signed-in user can already see a group's page (R5).
+    - Camera: the CAMERA permission and an iOS camera text, used only for scanning. No microphone. STORE_COMPLIANCE and DECISIONS updated.
+  - Proof:
+    - Jest for parsing links and QR text (each scheme, malformed and foreign links), the deep-link handler and the remembered invite, the invite screen (owner, admin, member refused), the scanner (permission asked, refused, a foreign code, an invite), and the config (camera text, no microphone).
+    - Maestro: the owner's invite screen, and the invite link opened signed in and signed out (opened after sign-in), with screenshots in light and dark; the full suite (this touches app-wide link handling).
+    - A device check on the Pixel with a second phone (scan, share).
+  - Status (2026-12-03): Android `DONE` (the human's Pixel check, steps 1–7: "everything works").
+    - Local proof: Jest 1094; Maestro Groups invites 1/1 and the full suite (25/26 on a fresh emulator, the 26th, Group push offer, passed on a re-run after a slow start).
+    - No database or function change. The Pixel has the new dev build with the camera.
+    - iOS: `BLOCKED: Apple Developer account`.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.

@@ -17,6 +17,10 @@ export const ICONS = {
   deleteGroup: { ios: 'trash', android: 'delete_forever' },
   chevron: { ios: 'chevron.right', android: 'chevron_right' },
   study: { ios: 'book', android: 'menu_book' },
+  invite: { ios: 'qrcode', android: 'qr_code_2' },
+  scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },
+  share: { ios: 'square.and.arrow.up', android: 'share' },
+  openGroup: { ios: 'person.badge.plus', android: 'person_add' },
 } as const satisfies Record<string, RowIcon>;
 
 /** Width of a row's icon column, so the dividers start where the text does. */

@@ -70,7 +70,11 @@ env:
     id: group-info
 - extendedWaitUntil:
     visible:
-      id: group-members
+      id: group-info-screen
+    timeout: 15000
+# Members sit below Invite people (6.1d) and the settings.
+- scrollUntilVisible:
+    element: '^Carol$'
     timeout: 15000
 - tapOn: '^Carol$'
 - extendedWaitUntil:
@@ -167,8 +171,14 @@ env:
     id: group-info
 - extendedWaitUntil:
     visible:
-      id: group-edit
+      id: group-info-screen
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: group-password
+    timeout: 15000
+- assertVisible:
+    id: group-edit
 - assertVisible:
     id: group-password
     enabled: true
@@ -206,7 +216,11 @@ env:
 - tapOn:
     id: group-info
 - extendedWaitUntil:
-    visible: 'Carol\. Admin'
+    visible:
+      id: group-info-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'Carol\. Admin'
     timeout: 15000
 - tapOn: 'Carol\. Admin'
 - extendedWaitUntil:
