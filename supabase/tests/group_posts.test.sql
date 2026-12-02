@@ -3,7 +3,7 @@
 -- hidden posts). Posts are read under RLS (Realtime uses the same policy) and written only
 -- through RPC bodies, which run as the server at T = 2026-11-18 13:30 UTC.
 begin;
-select plan(76);
+select plan(77);
 
 delete from public.studies;
 insert into public.studies (study_date, title, express_url) values
@@ -243,14 +243,19 @@ select is((select deleted_at from public.group_posts where id = pg_temp.pid('vic
   'refused deletes change nothing');
 select lives_ok($$ select private.delete_group_post(pg_temp.u('mod'), pg_temp.pid('olive-msg'), '2026-11-18 14:03Z') $$,
   'a moderator deletes any post');
-select ok((select deleted_at is not null from public.group_posts where id = pg_temp.pid('olive-msg')), 'it is soft-deleted');
+select ok((select deleted_at is null and removed_at is not null and body = '' from public.group_posts where id = pg_temp.pid('olive-msg')),
+  'someone else''s post deleted by a moderator stays as an empty placeholder (6.1b)');
 select tests.authenticate_as('mia');
 select lives_ok($$ select public.delete_group_post((select id from p where name = 'mia-wrapper')) $$,
   'the public wrapper deletes the caller''s post');
 select throws_ok($$ select private.delete_group_post(tests.get_supabase_uid('olive'), (select id from p where name = 'vic-q'), now()) $$,
   'P0001', 'NOT_ALLOWED', 'she can''t delete as the owner');
--- Left: mia-msg, vic-q, Grandarn, mia-cxs, the 2,000-character post, olive-reply.
-select is((select count(*)::int from public.group_posts), 6, 'the feed shows only the posts that weren''t deleted');
+-- Left: mia-msg, vic-q, Grandarn, mia-cxs, the 2,000-character post, olive-reply, plus vic-msg and
+-- olive-msg as placeholders (removed by the owner and a moderator, 6.1b).
+select is((select count(*)::int from public.group_posts), 8,
+  'the feed shows the posts that weren''t deleted, and removed ones as placeholders');
+select is((select count(*)::int from public.group_posts where removed_at is not null and body = ''), 2,
+  'the placeholders carry no text');
 select tests.clear_authentication();
 reset role;
 
@@ -260,7 +265,7 @@ select tests.authenticate_as('vic');
 select is((select count(*)::int from public.group_posts), 0, 'after leaving, vic reads none of the group''s posts');
 select tests.clear_authentication();
 reset role;
-select is((select count(*)::int from public.group_posts where author_id = pg_temp.u('vic') and deleted_at is null), 1,
+select is((select count(*)::int from public.group_posts where author_id = pg_temp.u('vic') and deleted_at is null and removed_at is null), 1,
   'his question stays for the group');
 
 select * from finish();

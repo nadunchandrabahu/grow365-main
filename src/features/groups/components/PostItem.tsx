@@ -8,6 +8,8 @@ import { useTheme } from '@/theme';
 
 /** Shown for posts by people who have since left the group (their posts stay). */
 export const FORMER_MEMBER = 'Former member';
+/** What's left of a post the group's owner, an admin or a moderator deleted (6.1b). */
+export const REMOVED_POST = 'This message was deleted by an admin.';
 
 type Props = {
   post: GroupPost;
@@ -35,6 +37,8 @@ type Props = {
  * actions. Prayer requests start the actions with "I prayed" and how many have (2026-12-02; the
  * tab says what kind a post is, so there's no label). Replies sit under their post on a thin
  * rule. Plain rows rather than cards, so a long conversation reads like a conversation.
+ * A post deleted by an admin keeps its place, author and time, with a muted line instead of its
+ * words and no actions (6.1b); its replies stay under it.
  */
 export function PostItem({
   post,
@@ -57,6 +61,7 @@ export function PostItem({
   const name = author?.name ?? FORMER_MEMBER;
   const when = postTimeLabel(new Date(post.createdAt), current, timeZone);
   const question = post.kind === 'question';
+  const removed = post.removedAt !== null;
   return (
     <View
       testID={testID}
@@ -79,8 +84,8 @@ export function PostItem({
       <View style={[styles.fill, { gap: spacing.xs }]}>
         <View
           accessible
-          accessibilityLabel={`${name}, ${when}${question ? ', asked a question' : ''}${
-            post.editedAt ? ', edited' : ''
+          accessibilityLabel={`${name}, ${when}${question && !removed ? ', asked a question' : ''}${
+            post.editedAt && !removed ? ', edited' : ''
           }`}
           style={[styles.meta, { gap: spacing.sm }]}
         >
@@ -88,14 +93,33 @@ export function PostItem({
             {name}
           </Text>
           <Text style={[typography.caption, { color: colors.textMuted }]}>{when}</Text>
-          {post.editedAt ? (
+          {post.editedAt && !removed ? (
             <Text style={[typography.caption, { color: colors.textMuted }]}>Edited</Text>
           ) : null}
         </View>
-        <Text selectable style={[typography.body, { color: colors.text }]}>
-          {post.body}
-        </Text>
-        {post.studyId ? (
+        {removed ? (
+          <View
+            testID={`${testID}-removed`}
+            accessible
+            accessibilityLabel={REMOVED_POST}
+            style={[styles.removed, { gap: spacing.xs, paddingBottom: spacing.xs }]}
+          >
+            <SymbolView
+              name={{ ios: 'nosign', android: 'block' }}
+              size={14}
+              tintColor={colors.textMuted}
+              fallback={null}
+            />
+            <Text style={[typography.body, styles.shrink, { color: colors.textMuted }]}>
+              {REMOVED_POST}
+            </Text>
+          </View>
+        ) : (
+          <Text selectable style={[typography.body, { color: colors.text }]}>
+            {post.body}
+          </Text>
+        )}
+        {post.studyId && !removed ? (
           <Pressable
             testID={`${testID}-study`}
             accessibilityRole="link"
@@ -122,27 +146,34 @@ export function PostItem({
             </Text>
           </Pressable>
         ) : null}
-        <View style={[styles.actions, { gap: spacing.xs, marginLeft: -spacing.sm }]}>
-          {onPray ? (
-            <PrayedButton
-              testID={`${testID}-prayed`}
-              prayed={prayed ?? { count: 0, mine: false }}
-              onPress={() => onPray(!(prayed?.mine ?? false))}
-            />
-          ) : null}
-          {onReply ? (
-            <Action
-              testID={`${testID}-reply`}
-              label="Reply"
-              a11y={`Reply to ${name}`}
-              onPress={onReply}
-            />
-          ) : null}
-          {canEdit ? (
-            <Action testID={`${testID}-edit`} label="Edit" a11y="Edit your post" onPress={onEdit} />
-          ) : null}
-          <MoreButton testID={`${testID}-more`} name={name} onPress={onMore} />
-        </View>
+        {removed ? null : (
+          <View style={[styles.actions, { gap: spacing.xs, marginLeft: -spacing.sm }]}>
+            {onPray ? (
+              <PrayedButton
+                testID={`${testID}-prayed`}
+                prayed={prayed ?? { count: 0, mine: false }}
+                onPress={() => onPray(!(prayed?.mine ?? false))}
+              />
+            ) : null}
+            {onReply ? (
+              <Action
+                testID={`${testID}-reply`}
+                label="Reply"
+                a11y={`Reply to ${name}`}
+                onPress={onReply}
+              />
+            ) : null}
+            {canEdit ? (
+              <Action
+                testID={`${testID}-edit`}
+                label="Edit"
+                a11y="Edit your post"
+                onPress={onEdit}
+              />
+            ) : null}
+            <MoreButton testID={`${testID}-more`} name={name} onPress={onMore} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -284,6 +315,7 @@ const styles = StyleSheet.create({
   study: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
   studyMark: { width: 3, height: 14, borderRadius: 2 },
   actions: { flexDirection: 'row', alignItems: 'center' },
+  removed: { flexDirection: 'row', alignItems: 'center' },
   action: { justifyContent: 'center', alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
   // Press feedback for the chip: a slight press-in (no animation needed at this size).

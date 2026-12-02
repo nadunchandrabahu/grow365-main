@@ -118,7 +118,7 @@ export function GroupHome({
       post={post}
       prayed={!reply && post.kind === 'prayer' && 'prayed' in post ? post.prayed : null}
       onPray={
-        !reply && post.kind === 'prayer'
+        !reply && post.kind === 'prayer' && post.removedAt === null
           ? (prayed: boolean) => setPrayed.mutate({ postId: post.id, prayed })
           : undefined
       }
@@ -130,11 +130,12 @@ export function GroupHome({
       reply={reply}
       canEdit={
         post.authorId === me &&
+        post.removedAt === null &&
         withinMinutes(new Date(post.createdAt), current, GROUP_LIMITS.editWindowMinutes)
       }
       onAuthor={() => openPerson(post.authorId)}
       onStudy={() => post.studyId && openStudy(post.studyId)}
-      onReply={reply ? undefined : () => compose({ parentId: post.id })}
+      onReply={reply || post.removedAt !== null ? undefined : () => compose({ parentId: post.id })}
       onEdit={() => compose({ postId: post.id })}
       onMore={() => openMore(post)}
     />
@@ -295,7 +296,11 @@ function HomeHeader({ group, role }: { group: Group; role: GroupRole }) {
           </View>
         ) : null}
         <Text testID="group-member" style={[typography.caption, { color: colors.textMuted }]}>
-          {role === 'owner' ? 'You started this group' : 'You’re in this group'}
+          {role === 'owner'
+            ? 'You started this group'
+            : role === 'admin'
+              ? 'You’re an admin here'
+              : 'You’re in this group'}
         </Text>
       </View>
     </View>

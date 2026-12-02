@@ -62,8 +62,14 @@ const groupRow = z.object({
   has_password: z.boolean(),
   member_count: z.number().int(),
 });
+/**
+ * Group roles (6.1b adds admin). A role this version doesn't know yet reads as a member, so a
+ * newer server never breaks an older app.
+ */
+export const groupRoleSchema = z.enum(['owner', 'admin', 'member']).catch('member');
+
 const membershipRow = z.object({
-  role: z.enum(['owner', 'member']),
+  role: groupRoleSchema,
   joined_at: z.string(),
   group: groupRow,
 });
@@ -75,7 +81,12 @@ export type Group = {
   hasPassword: boolean;
   memberCount: number;
 };
-export type GroupRole = 'owner' | 'member';
+export type GroupRole = 'owner' | 'admin' | 'member';
+
+/** The owner and admins run the group: name, description, password, members and posts (6.1b). */
+export function managesGroup(role: GroupRole | null | undefined): boolean {
+  return role === 'owner' || role === 'admin';
+}
 export type MyGroup = Group & { role: GroupRole; joinedAt: string };
 
 function toGroup(row: z.infer<typeof groupRow>): Group {

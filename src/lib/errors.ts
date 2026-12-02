@@ -278,13 +278,14 @@ export function prayedErrorMessage(error: unknown): string {
   return 'We couldn’t save that. Try again.';
 }
 
-/** delete_group_post, blocking, leaving and the owner tools. */
+/** delete_group_post, blocking, leaving, and the owner and admin tools. */
 export function groupActionErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;
   const message = rpcMessage(error);
   if (message === 'OWNER_MUST_TRANSFER')
     return 'You started this group. Make another member the owner before you leave.';
-  if (message === 'NOT_OWNER') return 'Only the person who started the group can do that.';
+  if (message === 'NOT_OWNER') return 'Only the group’s owner can do that.';
+  if (message === 'NOT_GROUP_ADMIN') return 'Only the group’s owner and admins can do that.';
   if (message === 'NOT_MEMBER') return 'They’re no longer in this group.';
   if (message === 'NOT_ALLOWED') return 'You can’t do that to this post.';
   if (message === 'INVALID_INPUT') return 'Check what you typed, then try again.';

@@ -107,7 +107,7 @@ select results_eq(
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
             ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'), ('prayer_counts'),
             ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
-            ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
+            ('set_group_admin'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );
 -- Policy helpers (task 4.1): RLS on group_members and group_posts needs "is the caller a member"

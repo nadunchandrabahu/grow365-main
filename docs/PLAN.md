@@ -253,6 +253,34 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: pgTAP for the prayer kind, `prayer_marks` (server only), `prayer_counts` and `set_prayed` (member, non-member, blocked, hidden, deleted, left, account deletion, direct access refused) and the new switch; Deno tests for prayer pushes and the tab in the push; Jest for tabs, "I prayed", the composer and the switch; Maestro Groups discussion (all three tabs, "I prayed" by two people) and Notifications, screenshots light and dark; device check on the Pixel.
   - Status (2026-12-02): Android `DONE` (the human's Pixel check: "it works well"). Local proof: Jest 992, pgTAP 885, Deno 147, Maestro 7/7 (discussion, moderation, notifications, smoke). Migration and function on cloud dev. iOS: `BLOCKED: Apple Developer account`.
 
+- [x] **6.1b Group admins** `[human]` (asked for by the human on 2026-12-02, with 6.1c Group picture and 6.1d Invites with QR and app-only links; the plan was approved on 2026-12-02)
+  - Acceptance:
+    - A third role, `admin`. Only the owner makes or removes admins (`set_group_admin`), from a member's sheet ("Make admin" / "Remove as admin"). Group info shows an Admin badge, and lists the owner, then admins, then members.
+    - Admins can:
+      - edit the name and description
+      - set, change or remove the password
+      - remove regular members, but not admins or the owner
+      - delete any post
+    - Owner only: delete the group, transfer ownership (the old owner becomes an admin), and manage admins.
+    - Members see the password row disabled, with "Only the owner and admins can change the password."
+    - When the owner's account is deleted, the group passes to the longest-standing admin, then to the longest-standing member.
+    - When the owner, an admin or a moderator deletes someone else's post, "This message was deleted by an admin." stays in its place, and its replies stay under it.
+      - The original text and study link move to `group_post_removals`, which no client can read. Moderators still see the text in reports.
+      - A removed post can't be edited, replied to, or marked "I prayed".
+    - When authors delete their own post, it disappears with its replies, as before.
+  - Proof:
+    - pgTAP for the role, `set_group_admin`, each admin power and each refused case (member, admin against an admin or the owner, non-member), the placeholder and `group_post_removals` (no client access), the handover order on account deletion, and the `security.test.sql` allowlist.
+    - Jest for the new role, badge, sheets and placeholder.
+    - Maestro Groups flows, with screenshots in light and dark.
+    - The `verifier` (this touches account deletion).
+    - A device check on the Pixel.
+  - Status (2026-12-02): Android `DONE` (the human's Pixel check, steps 1–7: "yes 6.1b passed").
+    - Local proof: pgTAP 990, Jest 1004, Maestro groups 5/5 (admins re-run 1/1) and smoke 3/3.
+    - The migration is on cloud dev.
+    - The `verifier` said FAIL on the older-apps note (corrected) and listed test gaps (filled); its re-check found only a docs wording point (fixed).
+    - Older builds (APK 1.0.0, Appetize) break when the user holds an admin role in any group; testers need APK 1.2.0.
+    - iOS: `BLOCKED: Apple Developer account`.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.

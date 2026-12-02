@@ -61,6 +61,7 @@ type PostRow = {
   body: string;
   created_at: string;
   edited_at: string | null;
+  removed_at?: string | null;
 };
 const row = (overrides: Partial<PostRow> & Pick<PostRow, 'id' | 'author_id'>): PostRow => ({
   group_id: GROUP.id,
@@ -74,9 +75,9 @@ const row = (overrides: Partial<PostRow> & Pick<PostRow, 'id' | 'author_id'>): P
 });
 
 let fake: ReturnType<typeof createFakeSupabase>;
-let myRole: 'owner' | 'member';
+let myRole: 'owner' | 'admin' | 'member';
 let posts: PostRow[];
-let members: { user_id: string; display_name: string; role: 'owner' | 'member' }[];
+let members: { user_id: string; display_name: string; role: 'owner' | 'admin' | 'member' }[];
 let blocked: string[];
 /** False once the person leaves or deletes the group, as the server would answer from then on. */
 let inGroup: boolean;
@@ -847,6 +848,173 @@ describe('a member’s profile sheet', () => {
   });
 });
 
+const REMOVED = 'This message was deleted by an admin.';
+/** Carol's question (ID 32) as the server has it after an admin deleted it (6.1b). */
+const removeCarolsPost = () => {
+  posts = posts.map((p) =>
+    p.id === ID(32) ? { ...p, body: '', removed_at: '2026-11-30T12:00:00+00:00' } : p,
+  );
+};
+
+describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
+  it('shows a post an admin deleted as a placeholder, with its replies and no actions', async () => {
+    removeCarolsPost();
+    await openHome();
+    expect(await screen.findByText(REMOVED)).toBeOnTheScreen();
+    expect(screen.getByTestId('feed-post-1-removed')).toBeOnTheScreen();
+    expect(screen.queryByText('How do you pray through a psalm?')).toBeNull();
+    expect(screen.getByText('One line at a time.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('feed-post-1-more')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reply to Carol' })).toBeNull();
+    // Its reply keeps its own actions.
+    expect(screen.getByTestId('feed-post-1-reply-0-more')).toBeOnTheScreen();
+  });
+
+  it('lets an admin delete someone else’s post, leaving a placeholder', async () => {
+    myRole = 'admin';
+    fake.rpcResults.delete_group_post = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await openHome();
+    await fireEvent.press(screen.getByTestId('feed-post-1-more'));
+    const sheet = within(await screen.findByTestId('post-actions'));
+    await fireEvent.press(await sheet.findByRole('button', { name: 'Delete post' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Delete Carol’s post?',
+      `Everyone will see “${REMOVED}” in its place. Its replies stay. This can’t be undone.`,
+      expect.any(Array),
+    );
+    removeCarolsPost();
+    await answerAlert(alert, 'Delete');
+    await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(32) }]));
+    expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
+    expect(await screen.findByText(REMOVED)).toBeOnTheScreen();
+    expect(screen.getByText('One line at a time.')).toBeOnTheScreen();
+  });
+
+  it('says a removed post was deleted by an admin when its sheet is opened', async () => {
+    removeCarolsPost();
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/post/${ID(32)}?groupId=${GROUP.id}`,
+    });
+    expect(await screen.findByText(REMOVED)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Delete post' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Report post' })).toBeNull();
+  });
+
+  it('badges the owner and admins in the members list', async () => {
+    members = members.map((m) => (m.user_id === CAROL ? { ...m, role: 'admin' } : m));
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    expect(await screen.findByRole('button', { name: 'Bob. Owner' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Carol. Admin' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Alice (you)' })).toBeOnTheScreen();
+    // The badge is read as part of the row, so it's hidden from screen readers on its own.
+    expect(
+      screen.getByTestId('group-members-1-role', { includeHiddenElements: true }),
+    ).toHaveTextContent('Admin');
+  });
+
+  it('gives an admin the group’s settings, but not Delete group', async () => {
+    myRole = 'admin';
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    expect(
+      await screen.findByRole('button', { name: 'Edit name and description' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Ask for a password' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Delete group' })).toBeNull();
+    expect(screen.queryByTestId('group-password-note', { includeHiddenElements: true })).toBeNull();
+    // Admins leave like anyone else.
+    expect(screen.getByRole('button', { name: 'Leave group' })).toBeEnabled();
+  });
+
+  it('shows members the password setting turned off, and who can change it', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const password = await screen.findByRole('button', {
+      name: 'Change password. Only the owner and admins can change the password.',
+    });
+    expect(password).toBeDisabled();
+    expect(
+      screen.getByTestId('group-password-note', { includeHiddenElements: true }),
+    ).toHaveTextContent('Only the owner and admins can change the password.');
+    expect(screen.queryByRole('button', { name: 'Edit name and description' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete group' })).toBeNull();
+  });
+
+  it('lets the owner make a member an admin, and back', async () => {
+    myRole = 'owner';
+    members = [
+      { user_id: ME, display_name: 'Alice', role: 'owner' },
+      { user_id: CAROL, display_name: 'Carol', role: 'member' },
+    ];
+    fake.rpcResults.set_group_admin = { data: null, error: null };
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Make Carol an admin' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Make Carol an admin?',
+      expect.stringMatching(/edit the group’s name, description and password/),
+      expect.any(Array),
+    );
+    await answerAlert(alert, 'Cancel');
+    expect(rpcCalls('set_group_admin')).toEqual([]);
+    members = members.map((m) => (m.user_id === CAROL ? { ...m, role: 'admin' } : m));
+    await answerAlert(alert, 'Make admin');
+    await waitFor(() =>
+      expect(rpcCalls('set_group_admin')).toEqual([
+        { p_group_id: GROUP.id, p_user_id: CAROL, p_admin: true },
+      ]),
+    );
+    expect(
+      await screen.findByTestId('member-role', { includeHiddenElements: true }),
+    ).toHaveTextContent('Admin');
+    expect(screen.getByRole('header', { name: 'Carol, admin' })).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove Carol as admin' }));
+    expect(alert).toHaveBeenLastCalledWith(
+      'Remove Carol as admin?',
+      'They’ll stay in the group as a member.',
+      expect.any(Array),
+    );
+    await answerAlert(alert, 'Remove as admin');
+    await waitFor(() =>
+      expect(rpcCalls('set_group_admin')).toContainEqual({
+        p_group_id: GROUP.id,
+        p_user_id: CAROL,
+        p_admin: false,
+      }),
+    );
+  });
+
+  const adminView = () => {
+    myRole = 'admin';
+    members = [
+      { user_id: BOB, display_name: 'Bob', role: 'owner' },
+      { user_id: ME, display_name: 'Alice', role: 'admin' },
+      { user_id: CAROL, display_name: 'Carol', role: 'member' },
+      { user_id: GONE, display_name: 'Dan', role: 'admin' },
+    ];
+  };
+
+  it('lets an admin remove a member, without owner tools', async () => {
+    adminView();
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
+    expect(
+      await screen.findByRole('button', { name: 'Remove Carol from the group' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /admin/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Make Carol the owner' })).toBeNull();
+  });
+
+  it.each([
+    [BOB, 'Bob', 'Bob, owner'],
+    [GONE, 'Dan', 'Dan, admin'],
+  ])('doesn’t let an admin remove %s', async (id, name, header) => {
+    adminView();
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${id}?groupId=${GROUP.id}` });
+    expect(await screen.findByRole('header', { name: header })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: `Report ${name}` })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: `Remove ${name} from the group` })).toBeNull();
+  });
+});
+
 describe('Group info', () => {
   it('mutes the group’s notifications for this person only (task 5.3, R9)', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
@@ -907,7 +1075,7 @@ describe('Group info', () => {
     await openHome();
     await fireEvent.press(screen.getByRole('link', { name: /^Group info for Morning Psalms/ }));
     const info = within(await screen.findByTestId('group-info-screen'));
-    expect(await info.findByRole('button', { name: 'Bob. Started this group' })).toBeOnTheScreen();
+    expect(await info.findByRole('button', { name: 'Bob. Owner' })).toBeOnTheScreen();
     expect(info.getByRole('button', { name: 'Alice (you)' })).toBeOnTheScreen();
     expect(info.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
     expect(info.queryByRole('button', { name: 'Delete group' })).toBeNull();
@@ -939,7 +1107,7 @@ describe('Group info', () => {
     members = [{ user_id: ME, display_name: 'Alice', role: 'owner' }];
     const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
-    await screen.findByRole('button', { name: 'Alice (you). Started this group' });
+    await screen.findByRole('button', { name: 'Alice (you). Owner' });
     await fireEvent.press(screen.getByRole('button', { name: 'Leave group' }));
     expect(alert).toHaveBeenCalledWith(
       'Leave Morning Psalms?',

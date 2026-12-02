@@ -245,7 +245,7 @@ env:
       id: group-members
     timeout: 15000
 - takeScreenshot: screens/group-info-member-light
-- tapOn: 'Bob\. Started this group.*'
+- tapOn: 'Bob\. Owner.*'
 - extendedWaitUntil:
     visible:
       id: member-blocked

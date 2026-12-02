@@ -23,15 +23,18 @@ import {
   type GroupMember,
 } from '@/features/groups/api/discussion';
 import {
+  managesGroup,
   memberCountLabel,
   useGroup,
   useMyGroups,
   useUserId,
   type Group,
+  type GroupRole,
 } from '@/features/groups/api/groups';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
+import { RoleBadge, roleLabel } from '@/features/groups/components/RoleBadge';
 import {
   groupActionErrorMessage,
   isOfflineError,
@@ -42,7 +45,8 @@ import { useTheme } from '@/theme';
 /**
  * Group info (task 4.3, R5), opened from the group home's header: what the group is, its members
  * (each opens their profile sheet with Report and Block), Leave group, and Report group. The
- * owner also gets the group's settings: edit, password, delete.
+ * owner and admins get the group's settings (edit, password); only the owner can delete the group.
+ * Members see the password setting turned off, with who can change it (6.1b).
  */
 export function GroupInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -103,7 +107,7 @@ export function GroupInfoScreen() {
       <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.xxl }}>
         <About group={group.data} />
         <MuteSection groupId={groupId} />
-        {role === 'owner' ? <OwnerTools group={group.data} onDeleted={back} /> : null}
+        {role ? <GroupSettings group={group.data} role={role} onDeleted={back} /> : null}
         <Members groupId={groupId} members={members} />
         <LeaveSection
           group={group.data}
@@ -198,8 +202,17 @@ function SectionTitle({ children }: { children: string }) {
   );
 }
 
-function OwnerTools({ group, onDeleted }: { group: Group; onDeleted: () => void }) {
-  const { spacing } = useTheme();
+function GroupSettings({
+  group,
+  role,
+  onDeleted,
+}: {
+  group: Group;
+  role: GroupRole;
+  onDeleted: () => void;
+}) {
+  const { colors, spacing, typography } = useTheme();
+  const manager = managesGroup(role);
   const router = useRouter();
   const remove = useDeleteGroup();
   const confirmDelete = () =>
@@ -223,27 +236,54 @@ function OwnerTools({ group, onDeleted }: { group: Group; onDeleted: () => void 
       <SectionTitle>Group settings</SectionTitle>
       {/* One per line, so Delete never sits beside an everyday setting. */}
       <View style={[styles.column, { gap: spacing.sm }]}>
-        <Button
-          testID="group-edit"
-          variant="secondary"
-          label="Edit name and description"
-          onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
-        />
+        {manager ? (
+          <Button
+            testID="group-edit"
+            variant="secondary"
+            label="Edit name and description"
+            onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
+          />
+        ) : null}
         <Button
           testID="group-password"
           variant="secondary"
-          label={group.hasPassword ? 'Change or remove password' : 'Ask for a password'}
+          label={
+            !manager
+              ? 'Change password'
+              : group.hasPassword
+                ? 'Change or remove password'
+                : 'Ask for a password'
+          }
+          disabled={!manager}
+          accessibilityLabel={
+            manager
+              ? undefined
+              : 'Change password. Only the owner and admins can change the password.'
+          }
           onPress={() =>
             router.push({ pathname: '/groups/password/[id]', params: { id: group.id } })
           }
         />
-        <Button
-          testID="group-delete"
-          variant="danger"
-          label="Delete group"
-          busy={remove.isPending}
-          onPress={confirmDelete}
-        />
+        {!manager ? (
+          <Text
+            testID="group-password-note"
+            // The button reads this out already.
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={[typography.caption, { color: colors.textMuted }]}
+          >
+            Only the owner and admins can change the password.
+          </Text>
+        ) : null}
+        {role === 'owner' ? (
+          <Button
+            testID="group-delete"
+            variant="danger"
+            label="Delete group"
+            busy={remove.isPending}
+            onPress={confirmDelete}
+          />
+        ) : null}
       </View>
       <FormMessage
         testID="group-delete-error"
@@ -271,15 +311,15 @@ function Members({
         <View testID="group-members">
           {members.data.map((member: GroupMember, index) => {
             const blocked = blocks.data?.includes(member.id) ?? false;
-            const detail =
-              member.role === 'owner' ? 'Started this group' : blocked ? 'Blocked' : null;
+            const detail = blocked ? 'Blocked' : null;
+            const badge = roleLabel(member.role);
             const name = member.id === me ? `${member.name} (you)` : member.name;
             return (
               <Pressable
                 key={member.id}
                 testID={`group-members-${index}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${name}${detail ? `. ${detail}` : ''}`}
+                accessibilityLabel={[name, badge, detail].filter(Boolean).join('. ')}
                 onPress={() =>
                   router.push({
                     pathname: '/groups/member/[id]',
@@ -297,9 +337,15 @@ function Members({
               >
                 <MemberAvatar name={member.name} url={member.avatarUrl} size={36} />
                 <View style={styles.fill}>
-                  <Text numberOfLines={1} style={[typography.body, { color: colors.text }]}>
-                    {name}
-                  </Text>
+                  <View style={[styles.member, { gap: spacing.sm }]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[typography.body, styles.shrink, { color: colors.text }]}
+                    >
+                      {name}
+                    </Text>
+                    <RoleBadge role={member.role} testID={`group-members-${index}-role`} />
+                  </View>
                   {detail ? (
                     <Text style={[typography.caption, { color: colors.textMuted }]}>{detail}</Text>
                   ) : null}
@@ -360,7 +406,7 @@ function LeaveSection({
         {
           text: last ? 'Leave and delete' : 'Leave',
           style: 'destructive',
-          // From the promise: see OwnerTools (the refetch after leaving unmounts this section).
+          // From the promise: see GroupSettings (the refetch after leaving unmounts this section).
           onPress: () => void leave.mutateAsync(group.id).then(onLeft, () => undefined),
         },
       ],
@@ -445,5 +491,6 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   column: { alignItems: 'flex-start' },
   member: { flexDirection: 'row', alignItems: 'center' },
+  shrink: { flexShrink: 1 },
   card: { borderWidth: StyleSheet.hairlineWidth },
 });

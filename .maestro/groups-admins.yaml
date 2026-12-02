@@ -1,0 +1,275 @@
+# Task 6.1b: group admins, in the seed group "Morning Psalms" (Bob owns it, Carol is a member;
+# SPEC §11). Bob writes a message with a reply and makes Carol an admin (the badge shows in Group info) →
+# Carol sees "You're an admin here", deletes Bob's message, and a placeholder takes its place
+# with the reply still under it;
+# Group info gives her the settings but not Delete group → Bob makes her a member again → Carol
+# sees the password setting turned off, with who can change it. Ends with Carol a member again,
+# so the seed's roles are as they were (the placeholder stays).
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups admins
+tags:
+  - groups
+  - admins
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+
+# Bob writes a message in Morning Psalms.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-write
+    timeout: 15000
+- tapOn:
+    id: group-write
+- extendedWaitUntil:
+    visible:
+      id: compose-screen
+    timeout: 10000
+- tapOn:
+    id: compose-body
+- inputText: Bob checks in before work
+- hideKeyboard
+- tapOn:
+    id: compose-submit
+- extendedWaitUntil:
+    visible: Bob checks in before work
+    timeout: 15000
+    label: Bob's message is at the top
+# And a reply under it, to show replies stay when an admin deletes the post.
+- tapOn: Reply to Bob
+- extendedWaitUntil:
+    visible:
+      id: compose-parent
+    timeout: 10000
+- tapOn:
+    id: compose-body
+- inputText: Coffee first, then the psalm
+- hideKeyboard
+- tapOn:
+    id: compose-submit
+- extendedWaitUntil:
+    visible: Coffee first, then the psalm
+    timeout: 15000
+
+# He makes Carol an admin from her profile sheet in Group info.
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-members
+    timeout: 15000
+- tapOn: '^Carol$'
+- extendedWaitUntil:
+    visible:
+      id: member-admin
+    timeout: 10000
+- tapOn:
+    id: member-admin
+- extendedWaitUntil:
+    visible: Make Carol an admin?
+    timeout: 5000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible: Remove as admin
+    timeout: 10000
+    label: Carol is an admin now
+- takeScreenshot: screens/member-sheet-admin-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/member-sheet-admin-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: member-close
+- extendedWaitUntil:
+    visible: 'Carol\. Admin'
+    timeout: 10000
+    label: Group info badges Carol as an admin
+- assertVisible: 'Bob \(you\)\. Owner'
+- takeScreenshot: screens/group-info-admin-badge-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-admin-badge-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Carol, now an admin, deletes Bob's message: a placeholder stays.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: carol@test.local
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible: Bob checks in before work
+    timeout: 15000
+- assertVisible:
+    id: group-member
+    text: 'You.re an admin here'
+- tapOn:
+    id: feed-post-0-more
+- extendedWaitUntil:
+    visible:
+      id: post-delete
+    timeout: 10000
+- tapOn:
+    id: post-delete
+- extendedWaitUntil:
+    visible: Delete Bob’s post?
+    timeout: 5000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible: This message was deleted by an admin.
+    timeout: 15000
+    label: The placeholder takes the message's place
+- assertNotVisible: Bob checks in before work
+- assertVisible: Coffee first, then the psalm
+- assertNotVisible:
+    id: feed-post-0-more
+- assertVisible:
+    id: feed-post-0-reply-0-more
+- takeScreenshot: screens/group-removed-post-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-removed-post-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Her Group info: the settings, but not Delete group.
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-edit
+    timeout: 15000
+- assertVisible:
+    id: group-password
+    enabled: true
+- assertNotVisible:
+    id: group-delete
+- takeScreenshot: screens/group-info-admin-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-admin-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Bob makes Carol a member again.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible: This message was deleted by an admin.
+    timeout: 15000
+    label: Bob sees the placeholder too
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible: 'Carol\. Admin'
+    timeout: 15000
+- tapOn: 'Carol\. Admin'
+- extendedWaitUntil:
+    visible: Remove as admin
+    timeout: 10000
+- tapOn:
+    id: member-admin
+- extendedWaitUntil:
+    visible: Remove Carol as admin?
+    timeout: 5000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible: Make admin
+    timeout: 10000
+    label: Carol is a member again
+- tapOn:
+    id: member-close
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# As a member, Carol sees the password setting turned off, and who can change it.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: carol@test.local
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Morning Psalms
+    timeout: 15000
+- tapOn: Morning Psalms
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-password
+    timeout: 15000
+- assertVisible:
+    id: group-password
+    enabled: false
+- assertVisible: 'Change password\. Only the owner and admins can change the password\.'
+- assertNotVisible:
+    id: group-edit
+- takeScreenshot: screens/group-info-member-password-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-info-member-password-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- back
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000

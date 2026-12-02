@@ -58,7 +58,11 @@ describe('rows from the server', () => {
       expect.objectContaining({ id: ID, role: 'owner', joinedAt: '2026-11-30T08:00:00+00:00' }),
     ]);
     expect(() => toGroups([{ ...GROUP, member_count: '3' }])).toThrow();
-    expect(() => toMyGroups([{ role: 'admin', joined_at: 'x', group: GROUP }])).toThrow();
+    expect(toMyGroups([{ role: 'admin', joined_at: 'x', group: GROUP }])[0]?.role).toBe('admin');
+    // A role from a newer server reads as a member instead of breaking the list (6.1b).
+    expect(toMyGroups([{ role: 'moderator', joined_at: 'x', group: GROUP }])[0]?.role).toBe(
+      'member',
+    );
     expect(() => toMyGroups([{ role: 'member', joined_at: 'x', group: null }])).toThrow();
   });
 

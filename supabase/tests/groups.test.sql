@@ -164,9 +164,9 @@ select results_eq($$ select name, description from public.groups where id = pg_t
 select throws_ok($$ select private.update_group(pg_temp.u('olive'), pg_temp.gid('open'), 'x', '') $$,
   'P0001', 'INVALID_INPUT', 'the owner can''t set an invalid name');
 select throws_ok($$ select private.update_group(pg_temp.u('nate'), pg_temp.gid('open'), 'Taken over', '') $$,
-  'P0001', 'NOT_OWNER', 'someone else can''t rename it');
+  'P0001', 'NOT_GROUP_ADMIN', 'someone else can''t rename it');
 select throws_ok($$ select private.update_group(pg_temp.u('olive'), gen_random_uuid(), 'Ghost', '') $$,
-  'P0001', 'NOT_OWNER', 'a missing group is NOT_OWNER too');
+  'P0001', 'NOT_GROUP_ADMIN', 'a missing group is NOT_GROUP_ADMIN too');
 
 -- join_group: open groups (10.4) ------------------------------------------------------------
 select is(private.join_group(pg_temp.u('mia'), pg_temp.gid('open'), null, '2026-11-18 13:31Z'), 'JOINED',
@@ -280,7 +280,7 @@ select is(private.join_group(pg_temp.u('sam'), pg_temp.gid('open'), 'dawn-chorus
 select throws_ok($$ select private.set_group_password(pg_temp.u('olive'), pg_temp.gid('open'), 'abc') $$,
   'P0001', 'INVALID_INPUT', 'a short password is refused');
 select throws_ok($$ select private.set_group_password(pg_temp.u('mia'), pg_temp.gid('open'), null) $$,
-  'P0001', 'NOT_OWNER', 'a member can''t change the password');
+  'P0001', 'NOT_GROUP_ADMIN', 'a member can''t change the password');
 select lives_ok($$ select private.set_group_password(pg_temp.u('olive'), pg_temp.gid('open'), null) $$,
   'the owner removes the password');
 select ok((select not has_password from public.groups where id = pg_temp.gid('open'))
@@ -359,13 +359,13 @@ select results_eq(
   $$ select (select owner_id from public.groups where id = pg_temp.gid('open')),
             (select role from public.group_members where group_id = pg_temp.gid('open') and user_id = pg_temp.u('mia')),
             (select role from public.group_members where group_id = pg_temp.gid('open') and user_id = pg_temp.u('olive')) $$,
-  $$ values (pg_temp.u('mia'), 'owner'::text, 'member'::text) $$,
-  'mia is the owner in both places; olive is a member');
-select throws_ok($$ select private.update_group(pg_temp.u('olive'), pg_temp.gid('open'), 'Mine again', '') $$,
+  $$ values (pg_temp.u('mia'), 'owner'::text, 'admin'::text) $$,
+  'mia is the owner in both places; olive is now an admin (6.1b)');
+select throws_ok($$ select private.delete_group(pg_temp.u('olive'), pg_temp.gid('open')) $$,
   'P0001', 'NOT_OWNER', 'the old owner has no owner rights');
 
-select throws_ok($$ select private.remove_group_member(pg_temp.u('olive'), pg_temp.gid('open'), pg_temp.u('lee')) $$,
-  'P0001', 'NOT_OWNER', '10.4 non-owner calls remove_group_member → NOT_OWNER');
+select throws_ok($$ select private.remove_group_member(pg_temp.u('sam'), pg_temp.gid('open'), pg_temp.u('lee')) $$,
+  'P0001', 'NOT_GROUP_ADMIN', '10.4 a member (not owner or admin) calls remove_group_member → NOT_GROUP_ADMIN');
 select lives_ok($$ select private.remove_group_member(pg_temp.u('mia'), pg_temp.gid('open'), pg_temp.u('lee')) $$,
   'the owner removes a member');
 select ok((select member_count from public.groups where id = pg_temp.gid('open')) = 3

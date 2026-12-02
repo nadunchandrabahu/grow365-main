@@ -125,16 +125,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"group_posts": {
+                },"group_post_removals": {
                   Row: {
-                    "author_id": string,"body": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"group_id": string,"hidden_at": string | null,"hidden_by": string | null,"id": string,"kind": string,"parent_id": string | null,"study_id": string | null
+                    "body": string,"post_id": string,"removed_at": string,"removed_by": string | null,"study_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id": string,"body": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id": string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind": string,"parent_id"?: string | null,"study_id"?: string | null
+                    "body": string,"post_id": string,"removed_at": string,"removed_by"?: string | null,"study_id"?: string | null
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind"?: string,"parent_id"?: string | null,"study_id"?: string | null
+                    "body"?: string,"post_id"?: string,"removed_at"?: string,"removed_by"?: string | null,"study_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_post_removals_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: true
+      referencedRelation: "group_posts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_post_removals_study_id_fkey"
+      columns: ["study_id"]
+isOneToOne: false
+      referencedRelation: "studies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"group_posts": {
+                  Row: {
+                    "author_id": string,"body": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"group_id": string,"hidden_at": string | null,"hidden_by": string | null,"id": string,"kind": string,"parent_id": string | null,"removed_at": string | null,"removed_by": string | null,"study_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": string,"body": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id": string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind": string,"parent_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
+                  }
+                  Update: {
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind"?: string,"parent_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -452,6 +478,9 @@ isOneToOne: false
                            },
 "resolve_report":
 { Args: { "p_action": string,"p_report_id": string }; Returns: undefined
+                           },
+"set_group_admin":
+{ Args: { "p_admin": boolean,"p_group_id": string,"p_user_id": string }; Returns: undefined
                            },
 "set_group_password":
 { Args: { "p_group_id": string,"p_password": string }; Returns: undefined

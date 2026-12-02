@@ -8,19 +8,22 @@ import {
   useMyBlocks,
   useRemoveMember,
   useSetBlocked,
+  useSetGroupAdmin,
   useTransferOwnership,
 } from '@/features/groups/api/discussion';
 import { useMyGroups, useUserId } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
+import { RoleBadge } from '@/features/groups/components/RoleBadge';
 import { entryDay, deviceTimeZone } from '@/lib/dates';
 import { groupActionErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /**
  * A member's profile sheet (R5, R6, R8), opened as /groups/member/<user id>?groupId=: their name,
- * avatar and when they joined; Report and Block (or Unblock) for anyone but yourself; and for the
- * group's owner, Make owner and Remove from group.
+ * avatar, role and when they joined; Report and Block (or Unblock) for anyone but yourself. The
+ * group's owner also gets Make admin (or Remove as admin), Make owner and Remove from group; an
+ * admin gets Remove from group for regular members (6.1b).
  */
 export function MemberSheet() {
   const params = useLocalSearchParams<{ id: string; groupId: string }>();
@@ -35,6 +38,7 @@ export function MemberSheet() {
   const block = useSetBlocked();
   const removeMember = useRemoveMember();
   const transfer = useTransferOwnership();
+  const setAdmin = useSetGroupAdmin();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/groups'));
   const frame = { backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg };
 
@@ -60,10 +64,13 @@ export function MemberSheet() {
   }
 
   const self = person.id === me;
-  const iOwn = mine.data?.find((g) => g.id === groupId)?.role === 'owner';
+  const myRole = mine.data?.find((g) => g.id === groupId)?.role;
+  const iOwn = myRole === 'owner';
+  // The owner removes anyone; an admin removes regular members only.
+  const canRemove = !self && (iOwn || (myRole === 'admin' && person.role === 'member'));
   const blocked = blocks.data?.includes(person.id) ?? false;
   const joined = entryDay(new Date(person.joinedAt), deviceTimeZone());
-  const failure = block.error ?? removeMember.error ?? transfer.error;
+  const failure = block.error ?? removeMember.error ?? transfer.error ?? setAdmin.error;
 
   const confirmBlock = () =>
     blocked
@@ -97,12 +104,27 @@ export function MemberSheet() {
   const confirmTransfer = () =>
     Alert.alert(
       `Make ${person.name} the owner?`,
-      'They’ll be able to change the group, remove members and delete it. You’ll stay as a member.',
+      'They’ll be able to change the group, manage admins and members, and delete it. You’ll stay as an admin.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Make owner',
           onPress: () => transfer.mutate({ groupId, personId: person.id }, { onSuccess: close }),
+        },
+      ],
+    );
+  const admin = person.role === 'admin';
+  const confirmAdmin = () =>
+    Alert.alert(
+      admin ? `Remove ${person.name} as admin?` : `Make ${person.name} an admin?`,
+      admin
+        ? 'They’ll stay in the group as a member.'
+        : 'Admins can edit the group’s name, description and password, remove members and delete posts.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: admin ? 'Remove as admin' : 'Make admin',
+          onPress: () => setAdmin.mutate({ groupId, personId: person.id, admin: !admin }),
         },
       ],
     );
@@ -112,11 +134,20 @@ export function MemberSheet() {
       <View style={[styles.who, { gap: spacing.md }]}>
         <MemberAvatar name={person.name} url={person.avatarUrl} size={56} />
         <View style={[styles.fill, { gap: spacing.xxs }]}>
-          <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-            {self ? `${person.name} (you)` : person.name}
-          </Text>
+          <View style={[styles.who, { gap: spacing.sm }]}>
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={`${self ? `${person.name} (you)` : person.name}${
+                person.role === 'owner' ? ', owner' : admin ? ', admin' : ''
+              }`}
+              style={[typography.heading, styles.shrink, { color: colors.heading }]}
+            >
+              {self ? `${person.name} (you)` : person.name}
+            </Text>
+            <RoleBadge role={person.role} testID="member-role" />
+          </View>
           <Text style={[typography.caption, { color: colors.textMuted }]}>
-            {person.role === 'owner' ? 'Started this group' : `Joined ${joined.full}`}
+            {`Joined ${joined.full}`}
           </Text>
           {blocked ? (
             <Text testID="member-blocked" style={[typography.caption, { color: colors.textMuted }]}>
@@ -153,6 +184,16 @@ export function MemberSheet() {
         {iOwn && !self ? (
           <>
             <Button
+              testID="member-admin"
+              variant="secondary"
+              label={admin ? 'Remove as admin' : 'Make admin'}
+              accessibilityLabel={
+                admin ? `Remove ${person.name} as admin` : `Make ${person.name} an admin`
+              }
+              busy={setAdmin.isPending}
+              onPress={confirmAdmin}
+            />
+            <Button
               testID="member-make-owner"
               variant="secondary"
               label="Make owner"
@@ -160,15 +201,17 @@ export function MemberSheet() {
               busy={transfer.isPending}
               onPress={confirmTransfer}
             />
-            <Button
-              testID="member-remove"
-              variant="danger"
-              label="Remove from group"
-              accessibilityLabel={`Remove ${person.name} from the group`}
-              busy={removeMember.isPending}
-              onPress={confirmRemove}
-            />
           </>
+        ) : null}
+        {canRemove ? (
+          <Button
+            testID="member-remove"
+            variant="danger"
+            label="Remove from group"
+            accessibilityLabel={`Remove ${person.name} from the group`}
+            busy={removeMember.isPending}
+            onPress={confirmRemove}
+          />
         ) : null}
         <FormMessage
           testID="member-error"
@@ -185,4 +228,5 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   start: { alignSelf: 'flex-start' },
   who: { flexDirection: 'row', alignItems: 'center' },
+  shrink: { flexShrink: 1 },
 });

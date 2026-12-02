@@ -14,6 +14,7 @@ import {
   groupsKeys,
   invalidateGroups,
   shouldRetryGroups,
+  groupRoleSchema,
   useUserId,
   type GroupRole,
 } from '@/features/groups/api/groups';
@@ -33,7 +34,7 @@ import type { AppSupabaseClient } from '@/lib/supabase';
 /** Top-level posts per page; their replies come with them. */
 export const FEED_PAGE_SIZE = 30;
 const POST_COLUMNS =
-  'id, group_id, author_id, kind, study_id, parent_id, body, created_at, edited_at';
+  'id, group_id, author_id, kind, study_id, parent_id, body, created_at, edited_at, removed_at';
 
 // ---- Members -------------------------------------------------------------------------------
 
@@ -41,7 +42,7 @@ const memberRow = z.object({
   user_id: z.string().uuid(),
   display_name: z.string(),
   avatar_path: z.string().nullable(),
-  role: z.enum(['owner', 'member']),
+  role: groupRoleSchema,
   joined_at: z.string(),
 });
 
@@ -66,7 +67,7 @@ export function toMembers(rows: unknown, avatarUrl: (path: string) => string): G
     }));
 }
 
-/** group_members(): owner first, then by joining time. Members only (`NOT_MEMBER`). */
+/** group_members(): the owner, then admins, then members, each by joining time (`NOT_MEMBER`). */
 export function useGroupMembers(groupId: string, enabled = true) {
   const { client } = useAuth();
   const userId = useUserId();
@@ -147,6 +148,8 @@ const postRow = z.object({
   body: z.string(),
   created_at: z.string(),
   edited_at: z.string().nullable(),
+  // Absent from a server before 6.1b.
+  removed_at: z.string().nullable().optional(),
 });
 
 export { POST_KINDS, postKindParam, type PostKind } from '@/features/groups/lib/postKind';
@@ -160,6 +163,11 @@ export type GroupPost = {
   body: string;
   createdAt: string;
   editedAt: string | null;
+  /**
+   * Set when the group's owner, an admin or a moderator deleted it (6.1b): it stays as a
+   * placeholder with no text, and its replies stay under it.
+   */
+  removedAt: string | null;
 };
 /** "I prayed" on a prayer request: how many prayed, and whether the caller did. */
 export type Prayed = { count: number; mine: boolean };
@@ -184,6 +192,7 @@ export function toPosts(rows: unknown): GroupPost[] {
       body: row.body,
       createdAt: row.created_at,
       editedAt: row.edited_at,
+      removedAt: row.removed_at ?? null,
     }));
 }
 
@@ -387,28 +396,30 @@ export function useEditPost() {
   });
 }
 
-/** delete_group_post: the author or the group's owner (a soft delete; gone for everyone). */
+/**
+ * delete_group_post. The author's own post goes for everyone, with its replies. Someone else's
+ * post, deleted by the group's owner or an admin, stays as a placeholder with its replies (6.1b).
+ * Either way the feed shows it at once.
+ */
 export function useDeletePost() {
   const { client } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
+    mutationFn: async ({ postId }: { postId: string; own: boolean }) => {
       const { error } = await client.rpc('delete_group_post', { p_post_id: postId });
       if (error) throw error;
     },
-    onSuccess: (_data, postId) => {
+    onSuccess: (_data, { postId, own }) => {
       queryClient.setQueriesData<InfiniteData<FeedPage, string | null>>(
         { queryKey: [...groupsKeys.all, 'feed'] },
-        (data) => withoutPost(data, postId),
+        (data) => (own ? withoutPost(data, postId) : withRemoved(data, postId)),
       );
       return invalidatePosts(queryClient);
     },
   });
 }
 
-/**
- * Feed pages without one post, so a deleted post leaves at once (Realtime can't announce it).
- */
+/** Feed pages without one post, so a deleted post leaves at once. */
 export function withoutPost(
   data: InfiniteData<FeedPage, string | null> | undefined,
   postId: string,
@@ -424,6 +435,29 @@ export function withoutPost(
           ...thread,
           replies: thread.replies.filter((reply) => reply.id !== postId),
         })),
+    })),
+  };
+}
+
+/** Feed pages with one post turned into a placeholder, as the server now has it. */
+export function withRemoved(
+  data: InfiniteData<FeedPage, string | null> | undefined,
+  postId: string,
+): InfiniteData<FeedPage, string | null> | undefined {
+  if (!data) return data;
+  const removed = <T extends GroupPost>(post: T): T =>
+    post.id === postId
+      ? { ...post, body: '', studyId: null, removedAt: post.removedAt ?? post.createdAt }
+      : post;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      threads: page.threads.map((thread) => ({
+        ...removed(thread),
+        prayed: thread.id === postId ? null : thread.prayed,
+        replies: thread.replies.map(removed),
+      })),
     })),
   };
 }
@@ -628,7 +662,7 @@ function useGroupRpc<TArgs>(
 export const useLeaveGroup = () =>
   useGroupRpc((client, groupId: string) => client.rpc('leave_group', { p_group_id: groupId }));
 
-/** update_group (owner): name and description. */
+/** update_group (owner or admin): name and description. */
 export const useUpdateGroup = () =>
   useGroupRpc((client, args: { groupId: string; name: string; description: string }) =>
     client.rpc('update_group', {
@@ -638,7 +672,7 @@ export const useUpdateGroup = () =>
     }),
   );
 
-/** set_group_password (owner): null removes it. People already in the group stay. */
+/** set_group_password (owner or admin): null removes it. People already in the group stay. */
 export const useSetGroupPassword = () =>
   useGroupRpc((client, args: { groupId: string; password: string | null }) =>
     client.rpc('set_group_password', {
@@ -652,17 +686,27 @@ export const useSetGroupPassword = () =>
 export const useDeleteGroup = () =>
   useGroupRpc((client, groupId: string) => client.rpc('delete_group', { p_group_id: groupId }));
 
-/** remove_group_member (owner). */
+/** remove_group_member: the owner removes anyone; an admin removes members only (6.1b). */
 export const useRemoveMember = () =>
   useGroupRpc((client, args: { groupId: string; personId: string }) =>
     client.rpc('remove_group_member', { p_group_id: args.groupId, p_user_id: args.personId }),
   );
 
-/** transfer_group_ownership (owner): the caller becomes a member. */
+/** transfer_group_ownership (owner): the caller becomes an admin (6.1b). */
 export const useTransferOwnership = () =>
   useGroupRpc((client, args: { groupId: string; personId: string }) =>
     client.rpc('transfer_group_ownership', {
       p_group_id: args.groupId,
       p_new_owner: args.personId,
+    }),
+  );
+
+/** set_group_admin (owner): makes a member an admin, or an admin a member again (6.1b). */
+export const useSetGroupAdmin = () =>
+  useGroupRpc((client, args: { groupId: string; personId: string; admin: boolean }) =>
+    client.rpc('set_group_admin', {
+      p_group_id: args.groupId,
+      p_user_id: args.personId,
+      p_admin: args.admin,
     }),
   );

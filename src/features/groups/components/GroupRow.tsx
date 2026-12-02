@@ -46,7 +46,13 @@ export function GroupRow({
   const { colors, spacing, typography } = useTheme();
   // "Joined" helps in Discover; in My groups every row is joined, so only ownership is said.
   const standing =
-    role === 'owner' ? 'You started this group' : role && markJoined ? 'Joined' : null;
+    role === 'owner'
+      ? 'You started this group'
+      : role === 'admin'
+        ? 'You’re an admin'
+        : role && markJoined
+          ? 'Joined'
+          : null;
   const label = [
     group.name,
     group.hasPassword ? 'Asks for a password' : null,

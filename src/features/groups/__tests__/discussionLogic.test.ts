@@ -37,6 +37,7 @@ function post(n: number, overrides: Partial<GroupPost> = {}): GroupPost {
     body: `Post ${n}`,
     createdAt: `2026-11-30T0${n % 10}:00:00+00:00`,
     editedAt: null,
+    removedAt: null,
     ...overrides,
   };
 }
@@ -65,9 +66,28 @@ describe('posts from the server', () => {
         body: 'What stood out?',
         createdAt: '2026-11-30T08:00:00+00:00',
         editedAt: null,
+        removedAt: null,
       },
     ]);
     expect(() => toPosts([{ ...row, kind: 'poll' }])).toThrow();
+  });
+
+  it('keeps a post an admin deleted as a placeholder with no text (6.1b)', () => {
+    const row = {
+      id: ID(2),
+      group_id: GROUP,
+      author_id: ID(900),
+      kind: 'message',
+      study_id: null,
+      parent_id: null,
+      body: '',
+      created_at: '2026-11-30T08:00:00+00:00',
+      edited_at: null,
+      removed_at: '2026-11-30T09:00:00+00:00',
+    };
+    expect(toPosts([row])[0]).toEqual(
+      expect.objectContaining({ body: '', removedAt: '2026-11-30T09:00:00+00:00' }),
+    );
   });
 
   it('puts replies under their post, oldest first, and leaves out orphans', () => {
@@ -284,7 +304,10 @@ describe('post rules and messages', () => {
     expect(groupActionErrorMessage(server('OWNER_MUST_TRANSFER'))).toMatch(
       /Make another member the owner/,
     );
-    expect(groupActionErrorMessage(server('NOT_OWNER'))).toMatch(/Only the person who started/);
+    expect(groupActionErrorMessage(server('NOT_OWNER'))).toBe('Only the group’s owner can do that.');
+    expect(groupActionErrorMessage(server('NOT_GROUP_ADMIN'))).toBe(
+      'Only the group’s owner and admins can do that.',
+    );
     expect(groupActionErrorMessage(server('NOT_ALLOWED'))).toBe('You can’t do that to this post.');
     expect(groupActionErrorMessage(offline)).toBe(GROUPS_OFFLINE);
   });

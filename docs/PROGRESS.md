@@ -18,6 +18,103 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-02 · Task 6.1b Group admins (human's request and plan, approved 2026-12-02) · DONE (Android; Pixel check passed)
+Human: "uploaded it, works on appetize, can we do the 6.1b group updates?" — the go-ahead for the plan proposed earlier the same day (kept in memory, now 6.1b in PLAN.md). Also from that message: **the Appetize build works** (the 2026-12-02 iOS entry below is done).
+Changed:
+- `supabase/migrations/20261201225046_group_admins.sql`:
+  - **Role:** `admin` added to the role check. New server-only helper `private.is_group_manager`.
+  - **Owner or admin:** `update_group`, `set_group_password` and `remove_group_member` (admins remove members only). Everyone else gets the new code `NOT_GROUP_ADMIN`.
+  - **Owner only:** new `set_group_admin` (allowlisted, public wrapper), `delete_group` and `transfer_group_ownership`. After a transfer the old owner is an admin.
+  - **Lists:** `group_members` orders the owner, then admins, then members. On account deletion, `hand_over_groups` picks admins first.
+  - **Removed posts:**
+    - `group_posts` gets `removed_at` and `removed_by`. The body check now allows an empty body only for removed posts.
+    - New server-only `group_post_removals` holds the original text and study link (RLS on, no policies, no client grants).
+    - `delete_group_post` leaves a placeholder when the owner, an admin or a moderator deletes someone else's post. Authors deleting their own post work as before.
+    - `edit_group_post`, `create_group_post` (replies), `report_content` and `visible_prayer_request` refuse removed posts.
+    - `list_open_reports` shows moderators the original text.
+- App:
+  - `groups.ts` and `discussion.ts`: the admin role. A role this app doesn't know reads as member, so a future role won't break older apps. Also `removedAt` on posts, `useSetGroupAdmin`, and `useDeletePost({ postId, own })` (own deletes leave the feed; others become placeholders at once).
+  - New `RoleBadge`.
+  - `PostItem`: the "This message was deleted by an admin." placeholder, with no actions.
+  - `GroupHome`: "You're an admin here"; no Reply, Edit or "I prayed" on removed posts.
+  - `PostActionsSheet`: Delete for admins, with a placeholder explanation.
+  - `GroupInfoScreen`:
+    - Admins get the settings without Delete group.
+    - Members get Change password turned off, with "Only the owner and admins can change the password."
+    - Owner and Admin badges in the member list.
+  - `MemberSheet`: the owner gets Make admin and Remove as admin; admins can remove regular members.
+  - `GroupRow`: "You're an admin".
+  - `errors.ts`: `NOT_GROUP_ADMIN`, and NOT_OWNER now says "Only the group's owner can do that."
+- Docs:
+  - SPEC: R5, R6 and R10; §2 screens; §4 `group_members`, `group_posts` and `group_post_removals`; §5 RLS; §6 contracts; §10.4 rows.
+  - PLAN: 6.1b added.
+- Tests:
+  - New `supabase/tests/group_admins.test.sql` (96).
+  - `groups.test.sql`, `group_posts.test.sql` (+1) and `security.test.sql` (allowlist) updated for the new rules.
+  - Jest: 10 new tests in `GroupDiscussion.test.tsx`, plus updates in `discussionLogic` and `groupsLogic`.
+  - New Maestro flow `.maestro/groups-admins.yaml` (tags groups, admins, backend). `groups-discussion.yaml` now taps "Bob. Owner".
+Proof:
+- `npm run test:db` → **26 files, 982 tests, PASS** (990 after the verifier's gaps, below).
+  - Before the test updates, the 11 failures were exactly the changed rules: owner deletes now leave a placeholder, `NOT_OWNER` → `NOT_GROUP_ADMIN`, the old owner becomes an admin, and the allowlist.
+  - `group_admins.test.sql` covers:
+    - `set_group_admin`, with each refusal (admin, member, non-member, missing group, self, nulls, non-member target, acting as someone else, anon)
+    - the members order
+    - placeholders: owner, admin and moderator deletes, reply kept, no client read of `group_post_removals`, no edit, reply, report or "I prayed", first removal kept, the interaction link dropped
+    - an author's own delete
+    - the original text in `list_open_reports`
+    - admin powers and refusals (rename, password, remove member versus admin and owner, delete group, transfer)
+    - transfer → admin
+    - R10 handover: admin before an earlier member; no admins → the earliest member; the next admin when that owner goes too
+    - the remover's account deleted (placeholder kept, `removed_by` cleared)
+    - the author's account deleted (removed text gone)
+- `npm run verify:fast` → **61 suites, 1004 tests passed**; typecheck and lint clean.
+- Maestro (emulator, local stack after `db reset`, Metro 8082):
+  - `npm run e2e -- --include-tags groups` → **5/5 passed in 17m 12s** (`artifacts/logs/e2e-6-1b-groups.log`): Group push offer, **Groups admins**, Groups create, Groups discussion, Groups join.
+  - `npm run e2e:smoke` → **3/3 passed** (`artifacts/logs/e2e-6-1b-smoke.log`).
+  - Why only these flows: the change is groups only, with no subflows, auth or navigation.
+  - The first try failed at launch on 2 flows: the start link opened Android's "Open with" chooser, because the Preview APK I installed on the emulator for the APK test also handles `exp+grow365`. I uninstalled the Preview APK from the emulator (it was my own test install) and reran.
+- Screenshots checked, light and dark:
+  - `group-info-admin-badge-*`: the owner's view, with Owner and Admin pills
+  - `member-sheet-admin-light`: Remove as admin, Make owner, Remove from group
+  - `group-removed-post-*`: the placeholder with the icon, and "You're an admin here"
+  - `group-info-admin-*`: Edit and password, no Delete group
+  - `group-info-member-password-*`: Change password greyed out, with the note
+- Cloud dev: `supabase db push --remote` applied `20261201225046_group_admins.sql` to Grow365-data under the standing OK. `migration list --remote` shows it, so this migration must never be edited from now on.
+- **Verifier (independent subagent): FAIL**, for one reason: the older-apps note understated the break (corrected above).
+  - Everything else passed. It re-ran `verify:fast` (1004) and `test:db` (982 at that point; 990 after the fixes below) and matched the counts, read the Maestro logs, and found no security problems:
+    - definer functions, `search_path` and `assert_caller` are as required
+    - `group_post_removals` can't be read by clients, by any path (RLS, Realtime old records carry only the key, RPCs)
+    - there is no way for anyone to escalate their role
+    - account deletion still passes, with the catalog-based foreign-key check covering the new table
+  - Gaps it listed, and what I did:
+    - **No tests for admins of another group, non-members or missing groups** on `delete_group_post`, `remove_group_member` and `set_group_password`: added 8 assertions. Every new §10.4 row is now named in its test description.
+    - **Only a light screenshot of the member sheet, and "replies stay" not shown on screen:** the admin flow now writes a reply under Bob's message, checks it stays (and keeps its own More) once Carol deletes the message, and takes `member-sheet-admin-dark`.
+    - **Jest's "worker failed to exit gracefully" warning:** old, noted since the Phase 4 gate; not from this task.
+  - After the fixes:
+    - `npm run test:db` → **26 files, 990 tests, PASS**.
+    - `npm run e2e -- --include-tags admins` (after a local `db reset`) → **1/1 passed in 5m 4s** (`artifacts/logs/e2e-6-1b-admins.log`).
+    - Checked `group-removed-post-light` (the placeholder with Bob's reply under it) and `member-sheet-admin-dark`. In that dark shot the screen behind the sheet keeps a light header strip; the flow switched the theme while the sheet was open. Not confirmed either way: it could be a real bug (the screen under a sheet not updating its header colours when the system theme changes, for users on the System theme) or a screenshot taken before the redraw. It's probably older than 6.1b. Added as device step 7.
+- **Verifier re-check: FAIL (docs only).**
+  - Its first report is resolved, and it re-ran `test:db` (990) and `verify:fast` (1004), which match.
+  - Its one new finding: I had called the header strip above "test-only" without proof. Reworded, and added as device step 7.
+  - Gap it noted: the full `--include-tags groups` run wasn't repeated after the admin flow started leaving a reply in Morning Psalms. The discussion flow uses Thursday Night Study and counts only top-level posts, so the risk is low; the next groups or full run will cover it.
+- Not run yet: the device check (below).
+- **Older apps (corrected after the verifier's FAIL, below):** the 1.0.0 APK and the Appetize build run against cloud dev, where this migration is live, and they only know the owner and member roles.
+  - Their `toMyGroups` parses all of a user's memberships with `z.enum(['owner','member'])`. One `admin` row anywhere makes it throw, so the whole Groups area fails to load for that user (the Groups tab, a group, Group info and the sheets).
+  - "Make owner" now turns the old owner into an admin, so an owner on an old build who hands over a group breaks their own Groups tab, even if nobody chose to make an admin.
+  - Old builds also show a removed post as an empty post that still has Reply and More, and Reply then fails with "That post has been removed."
+  - The new app reads roles it doesn't know as member, so this can't happen again with later roles.
+  - Until testers have APK 1.2.0 (and the Appetize build is rebuilt), nobody should make admins or transfer ownership in groups that include testers on old builds, and testers on old builds shouldn't use Make owner. The human decides when to build 1.2.0.
+Device check (Pixel, cloud dev; needs two accounts in one group: A owns it, B is a member):
+1. A: Group info → tap B → Make admin → confirm. B's row shows an Admin pill, and A's shows Owner.   [x] Android
+2. B: the group header says "You're an admin here". Group info has Edit name and description and the password button, but no Delete group.   [x] Android
+3. B: on one of A's posts (one with a reply, if possible), More → Delete post. The dialog explains the placeholder. After deleting, "This message was deleted by an admin." shows in its place, the reply stays under it, and the placeholder has no Reply or More.   [x] Android
+4. B: delete one of B's own posts → it disappears completely.   [x] Android
+5. A: Group info → B → Remove as admin. B (now a member) sees Change password greyed out, with "Only the owner and admins can change the password."   [x] Android
+6. Everything feels smooth, with nothing janky.   [x] Android
+7. With Appearance set to System, open a member's sheet in Group info, switch dark theme on or off in Quick Settings, then close the sheet. The Group info header and screen should match the new theme (a light strip left behind is a bug, probably older than 6.1b).   [x] Android
+Human (2026-12-02): "yes 6.1b passed" (all seven steps on the Pixel, step 7 included: no light strip). Committed locally; not pushed.
+
 ### 2026-12-02 · iOS preview on Appetize for a friend with an iPhone (human's request) · DONE (built); waiting on the human's upload
 Human: wanted a friend with an Apple device to view and use the app; asked for a more native way, otherwise Appetize with the latest app, and approved the EAS build.
 - More native ways all need the Apple Developer Program: TestFlight (the right route once the ministry's account exists), and ad hoc installs (registered devices). Expo Go can't run this app (native modules). So Appetize for now.
