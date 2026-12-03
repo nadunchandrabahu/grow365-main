@@ -51,17 +51,14 @@ export function GroupTile({
   group,
   testID,
   role,
-  markJoined = true,
   index,
   width,
   onPress,
 }: {
   group: Group;
   testID: string;
-  /** The person's place in the group, or null when they aren't in it. */
+  /** The person's place in the group, or null when they aren't in it (all of Discover). */
   role: GroupRole | null;
-  /** Say "Joined" on groups the person is in (Discover); off in My groups. */
-  markJoined?: boolean;
   /** Position in the list, for the entrance's order. */
   index: number;
   width: number;
@@ -69,15 +66,10 @@ export function GroupTile({
 }) {
   const { colors, spacing, typography, radii } = useTheme();
   const reduceMotion = useReducedMotion();
-  // "Joined" helps in Discover; in My groups every group is joined, so only ownership is said.
+  // Every group in My groups is joined, and Discover shows only groups the person isn't in
+  // (2026-12-04), so only a special place in the group is said.
   const standing =
-    role === 'owner'
-      ? 'You started this group'
-      : role === 'admin'
-        ? 'You’re an admin'
-        : role && markJoined
-          ? 'Joined'
-          : null;
+    role === 'owner' ? 'You started this group' : role === 'admin' ? 'You’re an admin' : null;
   const label = [
     group.name,
     group.hasPassword ? 'Asks for a password' : null,

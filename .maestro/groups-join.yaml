@@ -97,6 +97,13 @@ env:
 - takeScreenshot: screens/group-joined-light
 - back
 
+# Joined, it leaves Discover (2026-12-04): the same search now finds nothing.
+- extendedWaitUntil:
+    visible:
+      id: groups-discover-no-match
+    timeout: 15000
+    label: The joined group is no longer in Discover
+
 # The locked group: the password sheet.
 - extendedWaitUntil:
     visible:

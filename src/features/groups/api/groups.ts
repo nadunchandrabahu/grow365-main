@@ -172,10 +172,17 @@ async function fetchMyGroups(client: AppSupabaseClient, userId: string): Promise
 
 async function fetchDiscoverPage(
   client: AppSupabaseClient,
+  userId: string,
   search: string,
   page: number,
 ): Promise<Group[]> {
-  let query = client.from('groups').select(GROUP_COLUMNS);
+  // Only groups the caller isn't in (2026-12-04, the human's request): embed the caller's own
+  // membership and keep the groups where there is none, so paging and the empty state stay right.
+  let query = client
+    .from('groups')
+    .select(`${GROUP_COLUMNS}, me:group_members!left(user_id)`)
+    .eq('me.user_id', userId)
+    .is('me', null);
   const filter = discoverFilter(search);
   if (filter) query = query.or(filter);
   const from = page * DISCOVER_PAGE_SIZE;
@@ -215,7 +222,7 @@ export function useDiscoverGroups(search: string) {
   const userId = useUserId();
   return useInfiniteQuery({
     queryKey: groupsKeys.discover(userId, search.trim()),
-    queryFn: ({ pageParam }) => fetchDiscoverPage(client, search, pageParam),
+    queryFn: ({ pageParam }) => fetchDiscoverPage(client, userId, search, pageParam),
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) =>
       lastPage.length < DISCOVER_PAGE_SIZE ? undefined : pages.length,

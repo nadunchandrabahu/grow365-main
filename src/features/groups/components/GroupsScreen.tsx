@@ -155,7 +155,6 @@ function MyGroupsList({
       rowPrefix="groups-mine"
       groups={mine.data}
       roleOf={(group) => group.role}
-      markJoined={false}
       onOpen={onOpen}
       notice={
         mine.isError
@@ -200,11 +199,13 @@ function DiscoverList({
   const offline = discover.isError && isOfflineError(discover.error);
   const [refreshing, setRefreshing] = useState(false);
 
-  const groups = useMemo(() => discover.data?.pages.flat() ?? [], [discover.data]);
-  const roles = useMemo(
-    () => new Map((mine.data ?? []).map((group) => [group.id, group.role] as const)),
-    [mine.data],
-  );
+  // The server leaves out the person's own groups (2026-12-04); a group joined since this page
+  // loaded is dropped here too, until the refetch the join starts arrives.
+  const groups = useMemo(() => {
+    const joined = new Set((mine.data ?? []).map((group) => group.id));
+    return (discover.data?.pages.flat() ?? []).filter((group) => !joined.has(group.id));
+  }, [discover.data, mine.data]);
+  const inSomeGroup = (mine.data?.length ?? 0) > 0;
   const refresh = async () => {
     setRefreshing(true);
     await Promise.all([discover.refetch(), mine.refetch()]);
@@ -221,7 +222,7 @@ function DiscoverList({
           testID="groups-discover-list"
           rowPrefix="groups-discover"
           groups={groups}
-          roleOf={(group) => roles.get(group.id) ?? null}
+          roleOf={() => null}
           onOpen={onOpen}
           notice={
             discover.isError
@@ -250,8 +251,12 @@ function DiscoverList({
             query === '' ? (
               <Empty
                 testID="groups-discover-empty"
-                title="No groups yet"
-                body="Start the first one and invite people to read with you."
+                title={inSomeGroup ? 'No new groups to join' : 'No groups yet'}
+                body={
+                  inSomeGroup
+                    ? 'You’re in every group so far. Start a new one and invite people to read with you.'
+                    : 'Start the first one and invite people to read with you.'
+                }
               >
                 <Button testID="groups-start-first" label="Start a group" onPress={onCreate} />
               </Empty>
@@ -259,7 +264,11 @@ function DiscoverList({
               <Empty
                 testID="groups-discover-no-match"
                 title={`No groups match “${query}”`}
-                body="Check the spelling, try a shorter word, or start a group with that name."
+                body={
+                  inSomeGroup
+                    ? 'Groups you’re in are under My groups. Or check the spelling, try a shorter word, or start a group with that name.'
+                    : 'Check the spelling, try a shorter word, or start a group with that name.'
+                }
               >
                 <Button
                   testID="groups-start-match"
@@ -370,7 +379,6 @@ function GroupList<T extends Group>({
   rowPrefix,
   groups,
   roleOf,
-  markJoined = true,
   onOpen,
   notice,
   refreshing,
@@ -383,7 +391,6 @@ function GroupList<T extends Group>({
   rowPrefix: string;
   groups: T[];
   roleOf: (group: T) => GroupRole | null;
-  markJoined?: boolean;
   onOpen: (id: string) => void;
   notice: string | null;
   refreshing: boolean;
@@ -416,7 +423,6 @@ function GroupList<T extends Group>({
           group={item}
           testID={`${rowPrefix}-${index}`}
           role={roleOf(item)}
-          markJoined={markJoined}
           index={index}
           width={tileWidth}
           onPress={() => onOpen(item.id)}

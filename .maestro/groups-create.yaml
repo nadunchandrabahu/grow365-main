@@ -114,7 +114,8 @@ env:
     text: You started this group
 - takeScreenshot: screens/groups-mine-light
 
-# Discover finds it by name.
+# Discover is only for groups to join (2026-12-04): searching for your own group finds nothing
+# and points to My groups.
 - tapOn:
     id: groups-segment-discover
 - tapOn:
@@ -123,16 +124,23 @@ env:
 - hideKeyboard
 - extendedWaitUntil:
     visible:
-      id: groups-discover-0
-      text: '.*Evening Gospel Readers.*'
+      id: groups-discover-no-match
     timeout: 15000
-    label: Discover finds the new group
-- assertNotVisible: Morning Psalms
+    label: Discover leaves out the person's own group
+- assertVisible: 'Groups you’re in are under My groups.*'
+- assertNotVisible: Evening Gospel Readers
 - takeScreenshot: screens/groups-discover-search-light
 
-# Task 4.3: the owner's tools in Group info.
+# Task 4.3: the owner's tools in Group info, opened from My groups.
 - tapOn:
-    id: groups-discover-0
+    id: groups-segment-mine
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-0
+      text: '.*Evening Gospel Readers.*'
+    timeout: 15000
+- tapOn:
+    id: groups-mine-0
 - extendedWaitUntil:
     visible:
       id: group-info

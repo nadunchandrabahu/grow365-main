@@ -77,6 +77,12 @@ const singleGroup = (call: SelectCall) => {
   const id = call.filters.find(([method, column]) => method === 'eq' && column === 'id')?.[2];
   return { data: groups.filter((g) => g.id === id), error: null };
 };
+/** Like PostgREST with the caller's membership embedded: `me=is.null` keeps the groups they aren't in. */
+const listGroups = (call: SelectCall) => {
+  const notMine = call.filters.some(([m, c, v]) => m === 'is' && c === 'me' && v === null);
+  const mine = new Set(memberships.map((m) => m.group.id));
+  return { data: notMine ? groups.filter((g) => !mine.has(g.id)) : groups, error: null };
+};
 const groupSelects = () =>
   fake.selects.mock.calls.map(([call]) => call).filter((call) => call.table === 'groups');
 
@@ -89,8 +95,7 @@ beforeEach(() => {
   memberships = [{ role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE }];
   groups = [OPEN, LOCKED, MINE];
   fake.selectResults.group_members = () => ({ data: memberships, error: null });
-  fake.selectResults.groups = (call) =>
-    call.single ? singleGroup(call) : { data: groups, error: null };
+  fake.selectResults.groups = (call) => (call.single ? singleGroup(call) : listGroups(call));
   // A member's group home (task 4.3); its own tests are in GroupDiscussion.test.tsx.
   fake.selectResults.group_posts = { data: [], error: null };
   fake.rpcResults.group_members = { data: [], error: null };
@@ -159,8 +164,48 @@ describe('the Groups tab', () => {
       'Morning Psalms. 2 members',
     );
     expect(tab.queryByTestId('groups-mine-0-joined')).toBeNull();
-    await fireEvent.press(tab.getByRole('tab', { name: 'Discover' }));
-    expect(await tab.findByTestId('groups-discover-0-joined')).toHaveTextContent('Joined');
+  });
+
+  // The human's request (2026-12-04): Discover is for groups to join, not ones the person is in.
+  it('Discover leaves out the groups the person is in, asking the server for the others', async () => {
+    memberships = [
+      { role: 'member', joined_at: '2026-11-21T08:00:00+00:00', group: OPEN },
+      { role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE },
+    ];
+    const tab = within(await openDiscover());
+    expect(await tab.findByTestId('groups-discover-0')).toHaveAccessibleName(
+      'Romans Reading Circle. Asks for a password. 1 member',
+    );
+    expect(tab.queryByTestId('groups-discover-1')).toBeNull();
+    expect(tab.queryByText('Morning Psalms')).toBeNull();
+    expect(tab.queryByText('Family Study')).toBeNull();
+    const [list] = groupSelects();
+    expect(list.columns).toContain('me:group_members!left(user_id)');
+    expect(list.filters).toContainEqual(['eq', 'me.user_id', fakeSession().user.id]);
+    expect(list.filters).toContainEqual(['is', 'me', null]);
+  });
+
+  it('drops a group joined since Discover loaded, before the server answers again', async () => {
+    // The server's answer predates the join; My groups already has it.
+    fake.selectResults.groups = (call) =>
+      call.single ? singleGroup(call) : { data: groups, error: null };
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    expect(tab.queryByText('Family Study')).toBeNull();
+    expect(tab.getByText('Morning Psalms')).toBeOnTheScreen();
+    expect(tab.getByText('Romans Reading Circle')).toBeOnTheScreen();
+  });
+
+  it('says there’s nothing new to join when the person is in every group', async () => {
+    groups = [MINE];
+    const tab = within(await openDiscover());
+    const empty = await tab.findByTestId('groups-discover-empty');
+    expect(within(empty).getByText('No new groups to join')).toBeOnTheScreen();
+    expect(
+      within(empty).getByText(
+        'You’re in every group so far. Start a new one and invite people to read with you.',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('invites someone with no groups to find one or start one', async () => {
@@ -184,7 +229,7 @@ describe('the Groups tab', () => {
     expect(await tab.findByTestId('groups-mine-0')).toBeOnTheScreen();
   });
 
-  it('Discover lists every group, largest first, with a lock and the person’s own groups marked', async () => {
+  it('Discover lists the other groups, largest first, with a lock on those that ask', async () => {
     const tab = within(await openDiscover());
     expect(await tab.findByTestId('groups-discover-0')).toHaveAccessibleName(
       'Morning Psalms. 2 members',
@@ -198,9 +243,12 @@ describe('the Groups tab', () => {
     expect(
       tab.queryByTestId('groups-discover-0-locked', { includeHiddenElements: true }),
     ).toBeNull();
-    expect(tab.getByTestId('groups-discover-2-joined')).toHaveTextContent('You started this group');
+    // Family Study is the person's own, so it's in My groups, not here.
+    expect(tab.queryByTestId('groups-discover-2')).toBeNull();
     const [list] = groupSelects();
     expect(list.filters).toEqual([
+      ['eq', 'me.user_id', fakeSession().user.id],
+      ['is', 'me', null],
       ['order', 'member_count', { ascending: false }],
       ['order', 'name'],
       ['order', 'id'],
@@ -220,7 +268,7 @@ describe('the Groups tab', () => {
       expect(groupSelects().some((c) => c.filters.some(([m]) => m === 'or'))).toBe(true),
     );
     const search = groupSelects().find((c) => c.filters.some(([m]) => m === 'or'));
-    expect(search?.filters[0]).toEqual([
+    expect(search?.filters[2]).toEqual([
       'or',
       'name.ilike."*Morning*",description.ilike."*Morning*"',
     ]);
@@ -259,7 +307,21 @@ describe('the Groups tab', () => {
     groups = [];
     memberships = [];
     const tab = within(await openDiscover());
-    expect(await tab.findByTestId('groups-discover-empty')).toBeOnTheScreen();
+    const empty = await tab.findByTestId('groups-discover-empty');
+    expect(within(empty).getByText('No groups yet')).toBeOnTheScreen();
+  });
+
+  it('points to My groups when a search finds nothing new', async () => {
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    await fireEvent.changeText(tab.getByLabelText('Search groups'), 'Family');
+    fake.selectResults.groups = { data: [], error: null };
+    expect(await tab.findByText('No groups match “Family”')).toBeOnTheScreen();
+    expect(
+      tab.getByText(
+        'Groups you’re in are under My groups. Or check the spelling, try a shorter word, or start a group with that name.',
+      ),
+    ).toBeOnTheScreen();
   });
 });
 
