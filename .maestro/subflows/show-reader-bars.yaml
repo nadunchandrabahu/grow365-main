@@ -1,0 +1,19 @@
+# Full-screen reading (2026-12-04): 5 s after the study page shows, the reader's header and bar
+# slide away, and a tap on the page brings them back. Before using them, tap the page if they've
+# gone. The sample study's middle is a plain photo, so the tap can't hit one of the page's links.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+---
+- runFlow:
+    when:
+      notVisible:
+        id: reader-journal
+    commands:
+      - tapOn:
+          point: 50%,45%
+      - extendedWaitUntil:
+          visible:
+            id: reader-journal
+          timeout: 5000
+          label: A tap on the page brings the bars back

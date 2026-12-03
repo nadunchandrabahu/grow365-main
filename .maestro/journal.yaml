@@ -97,6 +97,7 @@ env:
     visible:
       id: reader-journal
     timeout: 30000
+- runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-journal
 - extendedWaitUntil:

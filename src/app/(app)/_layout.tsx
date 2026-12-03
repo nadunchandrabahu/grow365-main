@@ -67,7 +67,8 @@ export default function AppLayout() {
       </Stack.Protected>
       <Stack.Screen name="profile/delete-account" options={headerOptions} />
       <Stack.Protected guard={!finishing}>
-        <Stack.Screen name="study/[id]" options={headerOptions} />
+        {/* The reader draws its own header, which slides away for full-screen reading. */}
+        <Stack.Screen name="study/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="study/about/[id]" options={sheetOptions} />
         <Stack.Screen name="journal/[id]" options={headerOptions} />
         <Stack.Screen name="groups/new" options={headerOptions} />

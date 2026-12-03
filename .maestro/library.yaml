@@ -35,6 +35,7 @@ onFlowComplete:
       id: reader-bookmark-off
     timeout: 30000
     label: The reader opened today's study, not bookmarked yet
+- runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-bookmark
 - extendedWaitUntil:
@@ -115,6 +116,7 @@ onFlowComplete:
 - takeScreenshot: screens/reader-old-study-light
 
 # Removing the bookmark would close it for good, so it asks first.
+- runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-bookmark
 - extendedWaitUntil:

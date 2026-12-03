@@ -12,7 +12,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import Animated, {
   cancelAnimation,
   cubicBezier,
@@ -38,11 +46,12 @@ import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeS
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
+import { useFullScreenHint, useImmersive } from '@/features/reader/hooks/useImmersive';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
 import { parseReaderMessage } from '@/features/reader/lib/messages';
 import { decideNavigation } from '@/features/reader/lib/navigation';
 import { streakKeys } from '@/features/streak/api/streak';
-import { FIRST_CONTENT_SCRIPT } from '@/features/reader/lib/pageScripts';
+import { READER_SCRIPTS } from '@/features/reader/lib/pageScripts';
 import {
   classifyLoadError,
   type ReaderStatus,
@@ -61,6 +70,10 @@ const LINE_SEGMENT = 44;
 const CSS_EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+/** The bars' slide in and out of full-screen reading: the iOS sheet curve, quick then gentle. */
+const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
+const BARS_HIDE_MS = 340;
+const BARS_SHOW_MS = 280;
 
 /** The logo settles in as the study opens (once per opening): a slight rise in scale, no bounce. */
 const LOGO_ENTER = new Keyframe({
@@ -100,11 +113,12 @@ function useHomePreview(studyId: string): Preview | null {
  * journal (task 3.2: a new entry linked to this study), within reach of the thumb.
  */
 export function StudyReaderScreen() {
-  const { colors, typography } = useTheme();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const studyId = typeof id === 'string' ? id : '';
   const study = useStudy(studyId);
   const preview = useHomePreview(studyId);
+  const focused = useIsFocused();
   const [pageStatus, setPageStatus] = useState<ReaderStatus['kind']>('loading');
   const title = study.data?.title ?? preview?.title ?? '';
   // One opening screen from the tap until the page paints, so it never restarts when the
@@ -113,24 +127,24 @@ export function StudyReaderScreen() {
   const coverUrl = study.data?.coverUrl ?? preview?.coverUrl ?? null;
   // The opening screen is the photo under navy, or the brand blue when there's no photo.
   const openingBackground = coverUrl ? colors.scrim : colors.brandPanel;
+  // Full-screen reading (2026-12-04): only once the page shows and this screen is in front.
+  const immersive = useImmersive(study.data !== undefined && pageStatus === 'ready' && focused);
+  const hint = useFullScreenHint(immersive.hidden);
+  const bars = useBarsMotion(immersive.hidden);
 
   return (
     <View
       testID="study-reader-screen"
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <Stack.Screen
-        options={{
-          // While opening, the header joins the dark opening screen and leaves the title to it.
-          headerTitle: opening ? '' : title,
-          headerTitleStyle: { fontFamily: typography.heading.fontFamily, color: colors.heading },
-          headerTintColor: opening ? colors.onScrim : colors.link,
-          headerStyle: { backgroundColor: opening ? openingBackground : colors.background },
-        }}
-      />
-      <View style={styles.fill}>
+      {/* Our own header, so it can slide away with the reading bar (a native one can't). */}
+      <Stack.Screen options={{ headerShown: false }} />
+      <StatusBar hidden={immersive.hidden} animated hideTransitionAnimation="slide" />
+      {/* The page fills the screen and never changes size (a resize would make it lay itself out
+          again); the header and bar float over it and slide off for full-screen reading. */}
+      <View style={StyleSheet.absoluteFill}>
         {study.data ? (
-          <StudyPage study={study.data} onStatus={setPageStatus} />
+          <StudyPage study={study.data} onStatus={setPageStatus} onTap={immersive.toggle} />
         ) : study.isError ? (
           <StudyError error={study.error} onRetry={() => void study.refetch()} />
         ) : null}
@@ -149,19 +163,212 @@ export function StudyReaderScreen() {
           </Animated.View>
         ) : null}
       </View>
+      <ReaderHeader
+        title={opening ? '' : title}
+        dark={opening}
+        darkBackground={openingBackground}
+        hidden={immersive.hidden}
+        motion={bars.header}
+        onLayout={bars.measureHeader}
+        onTouch={immersive.restartCountdown}
+      />
       {study.data ? (
-        <ReadingBar study={study.data} dark={opening} darkBackground={openingBackground} />
-      ) : (
-        <BottomInset />
-      )}
+        <ReadingBar
+          study={study.data}
+          dark={opening}
+          darkBackground={openingBackground}
+          hidden={immersive.hidden}
+          motion={bars.bar}
+          onLayout={bars.measureBar}
+          onTouch={immersive.restartCountdown}
+        />
+      ) : null}
+      {hint ? <FullScreenHint /> : null}
     </View>
   );
 }
 
-/** Keeps the content clear of the home indicator when there's no reading bar. */
-function BottomInset() {
+/**
+ * The header and bar's slide (2026-12-04): up and down off the screen by their own height, on the
+ * UI thread, with the iOS sheet curve; back the same way. With Reduce Motion they fade instead.
+ */
+function useBarsMotion(hidden: boolean) {
+  const reduceMotion = useReducedMotion();
+  const progress = useSharedValue(0);
+  const headerHeight = useSharedValue(0);
+  const barHeight = useSharedValue(0);
+
+  useEffect(() => {
+    progress.set(
+      withTiming(hidden ? 1 : 0, {
+        duration: hidden ? BARS_HIDE_MS : BARS_SHOW_MS,
+        easing: EASE_SHEET,
+        // Reduce Motion keeps the fade (a state change); the slide is dropped below.
+        reduceMotion: ReduceMotion.Never,
+      }),
+    );
+  }, [hidden, progress]);
+
+  const header = useAnimatedStyle(() =>
+    reduceMotion
+      ? { opacity: 1 - progress.get() }
+      : { transform: [{ translateY: -progress.get() * (headerHeight.get() + 2) }] },
+  );
+  const bar = useAnimatedStyle(() =>
+    reduceMotion
+      ? { opacity: 1 - progress.get() }
+      : { transform: [{ translateY: progress.get() * (barHeight.get() + 2) }] },
+  );
+  const measureHeader = useCallback(
+    (event: LayoutChangeEvent) => headerHeight.set(event.nativeEvent.layout.height),
+    [headerHeight],
+  );
+  const measureBar = useCallback(
+    (event: LayoutChangeEvent) => barHeight.set(event.nativeEvent.layout.height),
+    [barHeight],
+  );
+  return { header, bar, measureHeader, measureBar };
+}
+
+/** Props that take a sliding bar out of reach while it's off the screen. */
+function offScreen(hidden: boolean) {
+  return {
+    pointerEvents: hidden ? ('none' as const) : ('auto' as const),
+    accessibilityElementsHidden: hidden,
+    importantForAccessibility: hidden ? ('no-hide-descendants' as const) : ('auto' as const),
+  };
+}
+
+/**
+ * The status bar's height, kept when the status bar hides for full-screen reading (Android may
+ * then report 0), so the header is the same height when it comes back.
+ */
+function useStableTopInset(): number {
+  const { top } = useSafeAreaInsets();
+  const [stable, setStable] = useState(top);
+  if (top > stable) setStable(top);
+  return Math.max(top, stable);
+}
+
+/**
+ * The reader's header: back and the study's title. While the study opens it joins the dark
+ * opening screen and leaves the title to it.
+ */
+function ReaderHeader({
+  title,
+  dark,
+  darkBackground,
+  hidden,
+  motion,
+  onLayout,
+  onTouch,
+}: {
+  title: string;
+  dark: boolean;
+  darkBackground: string;
+  hidden: boolean;
+  motion: ReturnType<typeof useBarsMotion>['header'];
+  onLayout: (event: LayoutChangeEvent) => void;
+  onTouch: () => void;
+}) {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const router = useRouter();
+  const top = useStableTopInset();
+  const tint = dark ? colors.onScrim : colors.link;
+  return (
+    <Animated.View
+      testID="reader-header"
+      {...offScreen(hidden)}
+      onLayout={onLayout}
+      onTouchStart={onTouch}
+      style={[styles.header, motion]}
+    >
+      <Animated.View
+        style={[
+          styles.headerRow,
+          {
+            paddingTop: top,
+            paddingHorizontal: spacing.xs,
+            paddingBottom: spacing.xxs,
+            gap: spacing.xs,
+            backgroundColor: dark ? darkBackground : colors.background,
+            borderBottomColor: dark ? darkBackground : colors.border,
+            transitionProperty: ['backgroundColor', 'borderBottomColor'],
+            transitionDuration: 260,
+            transitionTimingFunction: CSS_EASE_OUT,
+          },
+        ]}
+      >
+        <Pressable
+          testID="reader-back"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          style={({ pressed }) => [
+            styles.centered,
+            { width: minTouchTarget, height: minTouchTarget, opacity: pressed ? 0.5 : 1 },
+          ]}
+        >
+          <SymbolView
+            name={{ ios: 'chevron.left', android: 'arrow_back' }}
+            size={22}
+            weight="semibold"
+            tintColor={tint}
+            fallback={null}
+          />
+        </Pressable>
+        {title ? (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+            style={[typography.heading, styles.headerTitle, { color: colors.heading }]}
+          >
+            {title}
+          </Text>
+        ) : null}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** The first times the bars go, how to bring them back (useFullScreenHint). */
+function FullScreenHint() {
+  const { colors, spacing, radii, typography } = useTheme();
   const insets = useSafeAreaInsets();
-  return <View style={{ height: insets.bottom }} />;
+  return (
+    <Animated.View
+      testID="reader-fullscreen-hint"
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      entering={FadeInDown.duration(260).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
+      exiting={FadeOut.duration(200)}
+      style={[styles.hintWrap, { bottom: insets.bottom + spacing.xl }]}
+    >
+      <View
+        style={[
+          styles.hint,
+          {
+            gap: spacing.sm,
+            borderRadius: radii.pill,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.sm,
+            backgroundColor: withAlpha(colors.scrim, 0.86),
+          },
+        ]}
+      >
+        <SymbolView
+          name={{ ios: 'hand.tap', android: 'touch_app' }}
+          size={16}
+          tintColor={colors.onScrim}
+          fallback={null}
+        />
+        <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
+          Tap the page to show the buttons
+        </Text>
+      </View>
+    </Animated.View>
+  );
 }
 
 /**
@@ -174,35 +381,52 @@ function ReadingBar({
   study,
   dark,
   darkBackground,
+  hidden,
+  motion,
+  onLayout,
+  onTouch,
 }: {
   study: ReaderStudy;
   dark: boolean;
   darkBackground: string;
+  hidden: boolean;
+  motion: ReturnType<typeof useBarsMotion>['bar'];
+  onLayout: (event: LayoutChangeEvent) => void;
+  onTouch: () => void;
 }) {
   const { colors, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   return (
+    // The slide (outer) and the rise on arrival and colour change (inner) are separate layers.
     <Animated.View
-      testID="reader-bar"
-      entering={FadeInDown.duration(280).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
-      style={[
-        styles.bar,
-        {
-          backgroundColor: dark ? darkBackground : colors.background,
-          borderTopColor: dark ? withAlpha(colors.onScrim, 0.12) : colors.border,
-          paddingHorizontal: spacing.lg,
-          paddingTop: spacing.md,
-          paddingBottom: Math.max(insets.bottom, spacing.md),
-          gap: spacing.md,
-          transitionProperty: ['backgroundColor', 'borderTopColor'],
-          transitionDuration: 260,
-          transitionTimingFunction: CSS_EASE_OUT,
-        },
-      ]}
+      testID="reader-bar-dock"
+      {...offScreen(hidden)}
+      onLayout={onLayout}
+      onTouchStart={onTouch}
+      style={[styles.barDock, motion]}
     >
-      {/* Write in journal first, Bookmark on the right (human's choice, 2026-12-03). */}
-      <JournalButton studyId={study.id} dark={dark} />
-      <BookmarkButton study={study} dark={dark} />
+      <Animated.View
+        testID="reader-bar"
+        entering={FadeInDown.duration(280).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
+        style={[
+          styles.bar,
+          {
+            backgroundColor: dark ? darkBackground : colors.background,
+            borderTopColor: dark ? withAlpha(colors.onScrim, 0.12) : colors.border,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.md,
+            paddingBottom: Math.max(insets.bottom, spacing.md),
+            gap: spacing.md,
+            transitionProperty: ['backgroundColor', 'borderTopColor'],
+            transitionDuration: 260,
+            transitionTimingFunction: CSS_EASE_OUT,
+          },
+        ]}
+      >
+        {/* Write in journal first, Bookmark on the right (human's choice, 2026-12-03). */}
+        <JournalButton studyId={study.id} dark={dark} />
+        <BookmarkButton study={study} dark={dark} />
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -394,10 +618,13 @@ function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
 function StudyPage({
   study,
   onStatus,
+  onTap,
 }: {
   study: ReaderStudy;
   /** Tells the screen when the page has painted (or failed), so the opening screen can leave. */
   onStatus: (kind: ReaderStatus['kind']) => void;
+  /** The reader tapped the page itself (TAP_SCRIPT): show or hide the bars. */
+  onTap: () => void;
 }) {
   const { colors } = useTheme();
   const { client } = useAuth();
@@ -455,21 +682,21 @@ function StudyPage({
           source={{ uri: study.pageUrl }}
           onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
           // Android doesn't always run document-start scripts: inject at three points.
-          injectedJavaScriptBeforeContentLoaded={FIRST_CONTENT_SCRIPT}
-          injectedJavaScript={FIRST_CONTENT_SCRIPT}
+          injectedJavaScriptBeforeContentLoaded={READER_SCRIPTS}
+          injectedJavaScript={READER_SCRIPTS}
           onLoadProgress={({ nativeEvent }) => {
             if (!injectedEarly.current && nativeEvent.progress >= 0.3) {
               injectedEarly.current = true;
-              webView.current?.injectJavaScript(FIRST_CONTENT_SCRIPT);
+              webView.current?.injectJavaScript(READER_SCRIPTS);
             }
           }}
           onMessage={({ nativeEvent }) => {
             // Only the study page may speak; an error page or another site is ignored.
             if (decideNavigation(study.studyUrl, { url: nativeEvent.url }).action !== 'load')
               return;
-            if (parseReaderMessage(nativeEvent.data)?.type === 'content') {
-              dispatch({ type: 'content' });
-            }
+            const message = parseReaderMessage(nativeEvent.data);
+            if (message?.type === 'content') dispatch({ type: 'content' });
+            if (message?.type === 'tap') onTap();
           }}
           onLoadEnd={() => dispatch({ type: 'load-end' })}
           onError={({ nativeEvent }) =>
@@ -721,10 +948,20 @@ const styles = StyleSheet.create({
   logo: { width: LOGO_SIZE, height: LOGO_SIZE },
   lineTrack: { width: LINE_WIDTH, height: 3, overflow: 'hidden' },
   lineSegment: { width: LINE_SEGMENT, height: 3 },
+  header: { position: 'absolute', top: 0, left: 0, right: 0 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerTitle: { flex: 1, paddingRight: 12 },
+  barDock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  hintWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  hint: { flexDirection: 'row', alignItems: 'center' },
   barButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
 });

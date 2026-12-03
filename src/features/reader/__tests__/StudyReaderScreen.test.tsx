@@ -1,6 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Alert, Linking } from 'react-native';
+import { AccessibilityInfo, Alert, Linking } from 'react-native';
 
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import * as dates from '@/lib/dates';
@@ -368,5 +368,117 @@ describe('StudyReaderScreen bookmark', () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/study/${STUDY_ID}` });
     expect(await screen.findByText(/This study isn’t available/)).toBeOnTheScreen();
     expect(screen.queryByTestId('reader-bookmark')).toBeNull();
+  });
+});
+
+// Full-screen reading (2026-12-04, the human's request): a tap on the page slides the header and
+// reading bar away and the next brings them back; after 5 s with nothing pressed they go by
+// themselves. The page's tap arrives as the injected script's message.
+describe('StudyReaderScreen full-screen reading', () => {
+  /** Whether the header and the bar are slid away (out of reach and of the screen reader). */
+  function barsHidden(): [boolean, boolean] {
+    const opts = { includeHiddenElements: true };
+    const header = screen.getByTestId('reader-header', opts);
+    const dock = screen.getByTestId('reader-bar-dock', opts);
+    for (const bar of [header, dock]) {
+      // Hidden and unreachable go together.
+      expect(bar.props.pointerEvents === 'none').toBe(bar.props.accessibilityElementsHidden);
+    }
+    return [header.props.accessibilityElementsHidden, dock.props.accessibilityElementsHidden];
+  }
+  const advance = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    // No screen reader unless a test says so (set each time: the stand-in is a shared mock).
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+  });
+
+  it('injects the tap listener with the content script', async () => {
+    const webView = await openReader();
+    expect(webView.props.injectedJavaScript).toContain('"type":"tap"');
+    expect(webView.props.injectedJavaScriptBeforeContentLoaded).toContain('"type":"tap"');
+  });
+
+  it('goes full screen 5 s after the page shows, and not while it’s still opening', async () => {
+    await openReader();
+    await screen.findByTestId('reader-bar');
+    await advance(10_000); // still opening: the bars stay
+    expect(barsHidden()).toEqual([false, false]);
+    await pageSays('{"type":"content"}');
+    await advance(4_900);
+    expect(barsHidden()).toEqual([false, false]);
+    await advance(200);
+    expect(barsHidden()).toEqual([true, true]);
+  });
+
+  it('a tap on the page hides the bars, and the next brings them back', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"tap"}');
+    expect(barsHidden()).toEqual([true, true]);
+    await pageSays('{"type":"tap"}');
+    expect(barsHidden()).toEqual([false, false]);
+    expect(screen.getByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
+    // Back again, they go by themselves after another 5 s.
+    await advance(5_100);
+    expect(barsHidden()).toEqual([true, true]);
+  });
+
+  it('ignores taps while the page is still opening, and taps from another page', async () => {
+    await openReader();
+    await pageSays('{"type":"tap"}');
+    expect(barsHidden()).toEqual([false, false]);
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"tap"}', 'https://evil.example/');
+    expect(barsHidden()).toEqual([false, false]);
+  });
+
+  it('keeps the bars while a finger is on them, counting 5 s again from the touch', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await advance(4_000);
+    await fireEvent(screen.getByTestId('reader-bar-dock'), 'touchStart');
+    await advance(4_000);
+    expect(barsHidden()).toEqual([false, false]);
+    await advance(1_100);
+    expect(barsHidden()).toEqual([true, true]);
+  });
+
+  it('never hides the bars with a screen reader on (controls that vanish can’t be reached)', async () => {
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await advance(10_000);
+    await pageSays('{"type":"tap"}');
+    expect(barsHidden()).toEqual([false, false]);
+  });
+
+  it('says how to bring the bars back the first two times they go', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"tap"}');
+    expect(await screen.findByText('Tap the page to show the buttons')).toBeOnTheScreen();
+    await advance(3_100);
+    expect(screen.queryByText('Tap the page to show the buttons')).toBeNull();
+    expect(await AsyncStorage.getItem('grow365-reader-fullscreen-hint')).toBe('1');
+  });
+
+  it('doesn’t say it a third time', async () => {
+    await AsyncStorage.setItem('grow365-reader-fullscreen-hint', '2');
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"tap"}');
+    await advance(500);
+    expect(screen.queryByText('Tap the page to show the buttons')).toBeNull();
+    expect(await AsyncStorage.getItem('grow365-reader-fullscreen-hint')).toBe('2');
+  });
+
+  it('has its own Back, which leaves the reader (to Home when it was opened from a link)', async () => {
+    await openReader();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen).toHavePathname('/'));
   });
 });

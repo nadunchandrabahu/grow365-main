@@ -33,6 +33,12 @@ describe('parseReaderMessage', () => {
     expect(parseReaderMessage('{"type":"content","html":"<p>"}')).toEqual({ type: 'content' });
   });
 
+  it('accepts a tap on the page, for full-screen reading (2026-12-04)', () => {
+    expect(parseReaderMessage('{"type":"tap"}')).toEqual({ type: 'tap' });
+    expect(parseReaderMessage('{"type":"tap","x":5}')).toEqual({ type: 'tap' });
+    expect(parseReaderMessage('{"type":"taps"}')).toBeNull();
+  });
+
   it('drops extra fields it was not expecting', () => {
     expect(parseReaderMessage('{"type":"scroll","depth":1,"token":"abc"}')).toEqual({
       type: 'scroll',

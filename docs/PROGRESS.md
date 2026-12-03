@@ -18,6 +18,43 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-04 · Full-screen reading in the reader (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "if the user taps on the reader, then the title, and the bottom bar with the two buttons need to slide up and slide down … kind of like a fullscreen mode … when the user taps again … slide them out also if the user hasn't tapped anything for 5 seconds".
+Changed:
+- `reader/lib/pageScripts.ts`: `TAP_SCRIPT`, a second injected script (passive touch listeners only; the page is not changed) that posts `{"type":"tap"}` for a quick single touch on the page. Not counted: drags and scrolls, long presses, two fingers, touches on the page's links, buttons and fields, text selection, and double taps (it waits 260 ms for a second tap). Injected with the content script as `READER_SCRIPTS`; `messages.ts` accepts `tap`, only from the study page.
+- `reader/hooks/useImmersive.ts`: hide/show on tap; auto-hide after 5 s with nothing pressed (touching the bars restarts it); only while the page shows and the reader is in front; never with a screen reader on. `useFullScreenHint`: "Tap the page to show the buttons" the first two times (a counter in AsyncStorage).
+- `StudyReaderScreen.tsx`: the native header is replaced by the app's own (back, title), so it can slide. The WebView fills the screen and never resizes; the header and reading bar float over it and slide off by their own height (340 ms out, 280 ms in, iOS sheet curve, UI thread), with the status bar hidden in full screen. Reduce Motion: a fade. Hidden bars are out of reach and hidden from screen readers. `(app)/_layout.tsx`: no native header on the reader route.
+- e2e: `subflows/show-reader-bars.yaml` taps the page if the bars have gone; Journal and Library use it before tapping the bar; Reader checks the bars go after 5 s and come back on a tap (screenshots `reader-fullscreen-light`, `reader-bars-back-light`).
+- SPEC §7 updated.
+Proof:
+- `npm run verify:fast` → 64 suites, 1192 tests passed (new: tap script against a fake page, the tap message, auto-hide at 5 s and not while opening, tap toggles, taps from another page ignored, touching the bars restarts the 5 s, never with a screen reader, the hint twice only, Back).
+- e2e Reader/Journal/Library: NOT RUN YET (the emulator was busy with the groups run; pushed at the human's request to try on the phone).
+Device check (human, Pixel):
+1. Open a study and wait: about 5 s after the page shows, the title bar slides up and the buttons slide down, the status bar goes, and the page fills the screen. The first two times a note says how to bring them back.
+2. Tap the page: both slide back; tap again: they go. Smooth, nothing jumps or reflows.
+3. Scroll, pinch, double-tap and long-press the page: the bars don't toggle. Tap a link in the study: it opens as before.
+4. Hold a finger on the bar for a while: it doesn't slide away under you. Back and the swipe back both work.
+5. With TalkBack on, the bars stay.
+Not verified / risks: iPhone (blocked on the Apple account); how Adobe's own scripts react to the touches; the hidden status bar on Android with edge-to-edge.
+
+---
+
+### 2026-12-04 · Discover shows only groups to join (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "in the discover groups page, don't show groups that the user is already a part of or has joined, it only has to be for new groups the user is not a part of".
+Changed:
+- `groups/api/groups.ts`: Discover's query embeds the caller's own membership (`me:group_members!left(user_id)`, `me.user_id = caller`) and keeps groups where there is none (`me is null`). Done on the server so each page of 30 is full and the empty state is honest. No migration: group_members RLS already shows the caller's own rows. Checked by hand against the local stack as Alice: 3 groups in all, 1 hers, the query returned the other 2.
+- `GroupsScreen.tsx`: also drops a group joined since Discover loaded (until the refetch the join starts arrives). Empty Discover says "No new groups to join" when the person is in some group ("No groups yet" otherwise); a search with no match adds "Groups you're in are under My groups."
+- `GroupTile.tsx`: the "Joined" mark is gone (nothing joined shows in Discover); "You started this group" and "You're an admin" stay in My groups.
+- e2e: `groups-create` now checks that searching Discover for your new group finds nothing and opens it from My groups; `groups-join` checks the joined group leaves Discover.
+- SPEC §2 and the groups rules updated.
+Proof:
+- `npm run verify:fast` → 64 suites, 1175 tests passed (new: Discover asks the server without the caller's groups; a just-joined group is dropped; "No new groups to join"; the My groups hint on no match).
+- e2e groups (`--include-tags groups`): still running when pushed at the human's request; results to follow.
+Device check (human, Pixel): 1. Groups → Discover: none of your groups show. 2. Join one there, go back: it's gone from Discover and in My groups.
+Not verified / risks: cloud dev needs no change (PostgREST query only).
+
+---
+
 ### 2026-12-04 · Read more and Group info as pills; Olive and Retro themes (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
 Human: "the look of the "more" button on the home page bible study cards. and the look of the "group info" button on a group page. make them look more modern, stylish … let's also have two new themes: Olive and Retro, - make them cool!"
 Changed:
