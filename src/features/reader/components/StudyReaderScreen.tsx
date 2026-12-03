@@ -425,7 +425,7 @@ function ReadingBar({
       >
         {/* Write in journal first, Bookmark on the right (human's choice, 2026-12-03). */}
         <JournalButton studyId={study.id} dark={dark} />
-        <BookmarkButton study={study} dark={dark} />
+        <BookmarkButton study={study} dark={dark} onActivity={onTouch} />
       </Animated.View>
     </Animated.View>
   );
@@ -500,7 +500,16 @@ function BarButton({
  * agree; it holds its place unseen until that has loaded. Removing the last thing that keeps an
  * older study in My Studies would close it for good, so that asks first.
  */
-function BookmarkButton({ study, dark }: { study: ReaderStudy; dark: boolean }) {
+function BookmarkButton({
+  study,
+  dark,
+  onActivity,
+}: {
+  study: ReaderStudy;
+  dark: boolean;
+  /** Restarts full-screen reading's 5 s, so the bar stays to show what changed. */
+  onActivity: () => void;
+}) {
   const { colors, typography } = useTheme();
   const reduceMotion = useReducedMotion();
   const library = useMyLibrary();
@@ -515,6 +524,7 @@ function BookmarkButton({ study, dark }: { study: ReaderStudy; dark: boolean }) 
       { study, bookmarked: next },
       {
         onError: (error) => Alert.alert('Bookmark not changed', bookmarkErrorMessage(error)),
+        onSettled: onActivity,
       },
     );
 
@@ -526,8 +536,16 @@ function BookmarkButton({ study, dark }: { study: ReaderStudy; dark: boolean }) 
       'Remove bookmark?',
       'This study is no longer on Home. Without the bookmark it leaves My Studies and won’t open again.',
       [
-        { text: 'Keep', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => save(false) },
+        // The 5 s ran on while the dialog was open; the choice starts them again.
+        { text: 'Keep', style: 'cancel', onPress: onActivity },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            onActivity();
+            save(false);
+          },
+        },
       ],
     );
   };

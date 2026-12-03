@@ -18,7 +18,7 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-12-04 · Full-screen reading in the reader (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+### 2026-12-04 · Full-screen reading in the reader (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK (taps confirmed on the Pixel)
 Human: "if the user taps on the reader, then the title, and the bottom bar with the two buttons need to slide up and slide down … kind of like a fullscreen mode … when the user taps again … slide them out also if the user hasn't tapped anything for 5 seconds".
 Changed:
 - `reader/lib/pageScripts.ts`: `TAP_SCRIPT`, a second injected script (passive touch listeners only; the page is not changed) that posts `{"type":"tap"}` for a quick single touch on the page. Not counted: drags and scrolls, long presses, two fingers, touches on the page's links, buttons and fields, text selection, and double taps (it waits 260 ms for a second tap). Injected with the content script as `READER_SCRIPTS`; `messages.ts` accepts `tap`, only from the study page.
@@ -29,7 +29,10 @@ Changed:
 Proof:
 - `npm run verify:fast` → 64 suites, 1192 tests passed (new: tap script against a fake page, the tap message, auto-hide at 5 s and not while opening, tap toggles, taps from another page ignored, touching the bars restarts the 5 s, never with a screen reader, the hint twice only, Back).
 - e2e Reader/Journal/Library: NOT RUN YET (the emulator was busy with the groups run; pushed at the human's request to try on the phone).
-- **Pixel report (human, 2026-12-04): taps didn't bring the bars back; only the timer worked.** Found on the emulator through the WebView's DevTools: the page's script did post `{"type":"tap"}`, but Android names a message's sender by its origin alone (`https://new.express.adobe.com`), and the screen only accepted the study's full URL, so every message was dropped (the first-content signal too, so the page was only revealed at `onLoadEnd`). Fix: `isMessageFromStudy` in `navigation.ts` accepts the full study URL or the study's own https origin with nothing after it; other sites, other paths, http, user info, blank and data pages are refused (unit tests). Checked on the emulator: a tap brings the bars back, the next sends them away.
+- **Pixel report (human, 2026-12-04): taps didn't bring the bars back; only the timer worked.** Found on the emulator through the WebView's DevTools: the page's script did post `{"type":"tap"}`, but Android names a message's sender by its origin alone (`https://new.express.adobe.com`), and the screen only accepted the study's full URL, so every message was dropped (the first-content signal too, so the page was only revealed at `onLoadEnd`). Fix: `isMessageFromStudy` in `navigation.ts` accepts the full study URL or the study's own https origin with nothing after it; other sites, other paths, http, user info, blank and data pages are refused (unit tests). Checked on the emulator: a tap brings the bars back, the next sends them away. **The human confirmed on the Pixel: "works well".**
+- Bookmark: the 5 s kept running while the "Remove bookmark?" dialog was open, so after choosing, the bar was gone and the change couldn't be seen. Now the choice (Keep or Remove) and the save finishing each restart the 5 s (unit test: bookmarking 4 s in keeps the bar 4 s later).
+- e2e: Reader (with the full-screen checks: bars gone after 5 s, back on a tap; screenshots `reader-fullscreen-light`, `reader-bars-back-light` checked), Journal, and Bookmarks and My Studies → passed. On this emulator Maestro takes 2–4 s per step on the study page (reading the WebView's tree), longer than the bars' 5 s, so `show-reader-bars` now waits for the page, hides the bars if showing, brings them back fresh, and the bar taps use a short `waitToSettleTimeoutMs`; Library brings the bars back before each bookmark check. Also fixed a weak check: `visible: Remove bookmark?` was a regex that matched the button's own label ("Remove bookmar" + optional "k"); now `Remove bookmark\?`, the dialog's title.
+- `npm run verify:fast` → 64 suites, 1199 tests passed.
 Device check (human, Pixel):
 1. Open a study and wait: about 5 s after the page shows, the title bar slides up and the buttons slide down, the status bar goes, and the page fills the screen. The first two times a note says how to bring them back.
 2. Tap the page: both slide back; tap again: they go. Smooth, nothing jumps or reflows.
@@ -50,7 +53,7 @@ Changed:
 - SPEC §2 and the groups rules updated.
 Proof:
 - `npm run verify:fast` → 64 suites, 1175 tests passed (new: Discover asks the server without the caller's groups; a just-joined group is dropped; "No new groups to join"; the My groups hint on no match).
-- e2e groups (`--include-tags groups`): still running when pushed at the human's request; results to follow.
+- e2e groups (`--include-tags groups`, local stack reset first) → Group push offer, Groups admins, Groups create (searching Discover for your own new group finds nothing and points to My groups), Groups discussion, Groups invites, Groups join (a joined group leaves Discover) passed. Groups picture failed at `addMedia`: about 32 copies of `avatar-test-photo.png` from earlier runs filled the emulator's limit for one name ("Failed to build unique file", device log). Cleared them; `scripts/e2e.js` now deletes those test pictures from the emulator before each run (`clearTestMediaArgs`, unit-tested). Groups picture then passed.
 Device check (human, Pixel): 1. Groups → Discover: none of your groups show. 2. Join one there, go back: it's gone from Discover and in My groups.
 Not verified / risks: cloud dev needs no change (PostgREST query only).
 

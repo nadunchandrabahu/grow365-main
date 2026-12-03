@@ -38,6 +38,9 @@ onFlowComplete:
 - runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-bookmark
+    waitToSettleTimeoutMs: 300
+# Maestro is slower here than the bars' 5 s (see show-reader-bars), so bring them back to look.
+- runFlow: subflows/show-reader-bars.yaml
 - extendedWaitUntil:
     visible:
       id: reader-bookmark-on
@@ -119,11 +122,14 @@ onFlowComplete:
 - runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-bookmark
+    waitToSettleTimeoutMs: 300
+# The dialog's title (escaped: a bare "?" would also match the button's own label).
 - extendedWaitUntil:
-    visible: Remove bookmark?
+    visible: 'Remove bookmark\?'
     timeout: 10000
 - takeScreenshot: screens/reader-remove-bookmark-light
 - tapOn: Remove
+- runFlow: subflows/show-reader-bars.yaml
 - extendedWaitUntil:
     visible:
       id: reader-bookmark-off

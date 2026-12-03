@@ -1,19 +1,34 @@
 # Full-screen reading (2026-12-04): 5 s after the study page shows, the reader's header and bar
-# slide away, and a tap on the page brings them back. Before using them, tap the page if they've
-# gone. The sample study's middle is a plain photo, so the tap can't hit one of the page's links.
+# slide away, and a tap on the page brings them back (and hides them again). Maestro is slow on
+# this page (each step reads the WebView's large tree, often 3 s or more), so "tap only if they've
+# gone" can miss the 5 s window. Instead this always ends with the bars freshly brought back:
+# hide them if they're showing, then tap once to show them, and give them a moment to slide in.
+# Tap the bar's buttons right after, with a short `waitToSettleTimeoutMs`.
+# The sample study's middle is a plain photo, so these taps can't hit one of the page's links.
 appId: ${APP_ID}
 env:
   APP_ID: net.grow365.app.dev
 ---
+# Taps only work once the page shows (the bars stay put while the study opens).
+- extendedWaitUntil:
+    notVisible:
+      id: study-reader-loading
+    timeout: 60000
+    label: The study page shows
 - runFlow:
     when:
-      notVisible:
+      visible:
         id: reader-journal
     commands:
       - tapOn:
           point: 50%,45%
       - extendedWaitUntil:
-          visible:
+          notVisible:
             id: reader-journal
           timeout: 5000
-          label: A tap on the page brings the bars back
+          label: A tap on the page sends the bars away
+- tapOn:
+    point: 50%,45%
+    waitToSettleTimeoutMs: 200
+# The page waits 260 ms to rule out a double tap, then the bars slide in for 280 ms.
+- evalScript: ${ (function () { var end = Date.now() + 800; while (Date.now() < end) {} })() }

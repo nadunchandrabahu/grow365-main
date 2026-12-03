@@ -457,6 +457,36 @@ describe('StudyReaderScreen full-screen reading', () => {
     expect(barsHidden()).toEqual([true, true]);
   });
 
+  it('keeps the bar after a bookmark change, so the person sees it changed', async () => {
+    fake.rpcResults.my_library = { data: [], error: null };
+    await openReader();
+    await pageSays('{"type":"content"}');
+    const bookmark = await screen.findByRole('button', { name: 'Bookmark this study' });
+    await advance(4_000);
+    // What the server lists once the bookmark exists.
+    fake.rpcResults.my_library = {
+      data: [
+        {
+          study_id: STUDY_ID,
+          study_date: '2026-11-29',
+          title: 'Walking in the Light',
+          cover_path: '2026-11-29.jpg',
+          bookmarked: true,
+          journal_count: 0,
+          post_count: 0,
+          accessible: true,
+        },
+      ],
+      error: null,
+    };
+    await fireEvent.press(bookmark);
+    expect(fake.rpc).toHaveBeenCalledWith('add_bookmark', { p_study_id: STUDY_ID });
+    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeOnTheScreen();
+    // Saving restarted the 5 s: still there 4 s on.
+    await advance(4_000);
+    expect(barsHidden()).toEqual([false, false]);
+  });
+
   it('never hides the bars with a screen reader on (controls that vanish can’t be reached)', async () => {
     jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
     await openReader();

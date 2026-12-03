@@ -11,3 +11,4 @@ export declare function buildMaestroArgs(
 export declare function localSupabaseEnvArgs(dotenvText: string): string[];
 export declare function maskArgs(args: string[]): string[];
 export declare function copyScreenshots(runDirs: string[], destRoot: string): string[];
+export declare function clearTestMediaArgs(serial: string, fileNames: string[]): string[] | null;

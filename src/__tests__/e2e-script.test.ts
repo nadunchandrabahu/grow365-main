@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   MAESTRO_OUTPUT_DIR,
   buildMaestroArgs,
+  clearTestMediaArgs,
   copyScreenshots,
   localSupabaseEnvArgs,
   maskArgs,
@@ -231,5 +232,22 @@ describe('copyScreenshots', () => {
   it('returns an empty list when a run took no screenshots', () => {
     write('maestro/2026-11-21_115802/Launch/logs/maestro.log', 'log');
     expect(copyScreenshots([path.join(tmp, 'maestro/2026-11-21_115802')], tmp)).toEqual([]);
+  });
+});
+
+// 2026-12-04: addMedia's copies piled up on the emulator until Android refused another one.
+describe('clearTestMediaArgs', () => {
+  it('deletes the copies of the test pictures from the emulator, by name', () => {
+    expect(clearTestMediaArgs('emulator-5554', ['avatar-test-photo.png'])).toEqual([
+      '-s',
+      'emulator-5554',
+      'shell',
+      `content delete --uri content://media/external/images/media --where "_display_name LIKE 'avatar-test-photo%'"`,
+    ]);
+  });
+
+  it('skips names that aren’t plain file names, and does nothing without pictures', () => {
+    expect(clearTestMediaArgs('emulator-5554', ["x' OR '1'='1.png"])).toBeNull();
+    expect(clearTestMediaArgs('emulator-5554', [])).toBeNull();
   });
 });

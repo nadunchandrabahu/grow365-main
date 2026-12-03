@@ -186,6 +186,32 @@ function runMaestro(args) {
   });
 }
 
+// Pictures that flows add with `addMedia` (task 5.1 avatars, 6.1c group pictures).
+const MEDIA_DIR = '.maestro/media';
+
+/**
+ * adb arguments that delete the copies `addMedia` left on the emulator. Each run adds another
+ * "name (n).png"; at about 32 Android refuses a new one ("Failed to build unique file") and the
+ * picture flows fail (seen 2026-12-04). Only these test files are touched, by name; names that
+ * aren't plain file names are skipped.
+ * @param {string} serial
+ * @param {string[]} fileNames
+ * @returns {string[] | null} null when there is nothing to clear
+ */
+function clearTestMediaArgs(serial, fileNames) {
+  const stems = fileNames
+    .filter((name) => /^[A-Za-z0-9._-]+$/.test(name))
+    .map((name) => name.replace(/\.[^.]+$/, ''));
+  if (stems.length === 0) return null;
+  const where = stems.map((stem) => `_display_name LIKE '${stem}%'`).join(' OR ');
+  return [
+    '-s',
+    serial,
+    'shell',
+    `content delete --uri content://media/external/images/media --where "${where}"`,
+  ];
+}
+
 async function main() {
   let serial;
   try {
@@ -194,6 +220,15 @@ async function main() {
   } catch (error) {
     console.error(`e2e: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
+  }
+  const media = fs.existsSync(MEDIA_DIR) ? fs.readdirSync(MEDIA_DIR) : [];
+  const clearArgs = clearTestMediaArgs(serial, media);
+  if (clearArgs) {
+    try {
+      execFileSync('adb', clearArgs, { stdio: 'ignore' });
+    } catch {
+      console.log('e2e: could not clear old test pictures from the emulator (carrying on)');
+    }
   }
   // Flows that need time to pass (task 3.3) shift the local study dates through this server;
   // whatever they leave shifted is undone when the run ends, pass or fail.
@@ -242,6 +277,7 @@ module.exports = {
   localSupabaseEnvArgs,
   maskArgs,
   copyScreenshots,
+  clearTestMediaArgs,
 };
 
 if (require.main === module) {
