@@ -115,6 +115,22 @@ describe('profile', () => {
     expect(screen.getByText('Grow365 version 1.0.0')).toBeOnTheScreen();
   });
 
+  // Redesign (2026-12-03): titled cards of rows, as in Group info.
+  it('groups the rows under Account, Settings and About, and says which ones open the browser', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    await screen.findByRole('link', { name: 'Edit profile' });
+    ['Account', 'Settings', 'About'].forEach((title) =>
+      expect(screen.getByRole('header', { name: title })).toBeOnTheScreen(),
+    );
+    for (const name of ['Privacy Policy', 'Terms of Use', 'Help and contact']) {
+      expect(screen.getByRole('link', { name })).toHaveProp(
+        'accessibilityHint',
+        'Opens in your browser',
+      );
+    }
+    expect(screen.getByRole('link', { name: 'Edit profile' })).not.toHaveProp('accessibilityHint');
+  });
+
   it('shows the developer tools outside production: server check and reader spike', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     expect(await screen.findByText('Connected to the local server')).toBeOnTheScreen();

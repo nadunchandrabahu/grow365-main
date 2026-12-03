@@ -116,7 +116,12 @@ describe('My Studies', () => {
     expect(list.getByTestId('library-study-1')).toHaveAccessibleName(
       'Blessed is the man, Thursday 19 November. 2 journal entries',
     );
-    expect(list.getByText('Bookmarked, 1 journal entry')).toBeOnTheScreen();
+    // Shown as one chip per reason (redesign, 2026-12-03).
+    expect(within(first).getByText('Bookmarked')).toBeOnTheScreen();
+    expect(within(first).getByText('1 journal entry')).toBeOnTheScreen();
+    expect(
+      within(list.getByTestId('library-study-1')).getByText('2 journal entries'),
+    ).toBeOnTheScreen();
     expect(list.queryByTestId('library-study-0-locked')).toBeNull();
   });
 

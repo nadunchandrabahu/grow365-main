@@ -13,11 +13,35 @@ import {
 } from 'react-native';
 
 import { Button } from '@/components/form/Button';
+import { type RowIcon } from '@/components/InfoList';
 import { Notice } from '@/components/Notice';
 import { useMyLibrary, type LibraryStudy } from '@/features/library/api/library';
 import { formatStudyDate } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
+
+type Reason = { text: string; icon: RowIcon };
+
+/** Why the study is kept, each with its icon (redesign, 2026-12-03: shown as small chips). */
+export function keptReasons(study: LibraryStudy): Reason[] {
+  const reasons: Reason[] = [];
+  if (study.bookmarked) {
+    reasons.push({ text: 'Bookmarked', icon: { ios: 'bookmark.fill', android: 'bookmark' } });
+  }
+  if (study.journalCount > 0) {
+    reasons.push({
+      text: `${study.journalCount} journal ${study.journalCount === 1 ? 'entry' : 'entries'}`,
+      icon: { ios: 'square.and.pencil', android: 'edit_note' },
+    });
+  }
+  if (study.postCount > 0) {
+    reasons.push({
+      text: `${study.postCount} group ${study.postCount === 1 ? 'post' : 'posts'}`,
+      icon: { ios: 'bubble.left.and.bubble.right', android: 'forum' },
+    });
+  }
+  return reasons;
+}
 
 /** "Bookmarked", "2 journal entries": why the study is kept, in plain words. */
 export function keptBecause(study: LibraryStudy): string[] {
@@ -141,6 +165,7 @@ function StudyRow({
   const { colors, spacing, radii, typography } = useTheme();
   const date = formatStudyDate(study.date);
   const reasons = keptBecause(study);
+  const chips = keptReasons(study);
   const locked = !study.accessible;
   return (
     <Pressable
@@ -175,8 +200,22 @@ function StudyRow({
             accessibilityIgnoresInvertColors
           />
         ) : (
-          <View style={[styles.fill, styles.centered]}>
-            <View style={[styles.coverMark, { backgroundColor: colors.accent }]} />
+          // No cover: the brand panel with a book, as on Home's cards.
+          <View
+            style={[
+              styles.fill,
+              styles.centered,
+              {
+                backgroundColor: colors.brandPanel,
+                backgroundImage: `linear-gradient(160deg, ${colors.brandPanel} 0%, ${colors.scrim} 100%)`,
+              },
+            ]}
+          >
+            <SymbolView
+              name={{ ios: 'book.fill', android: 'menu_book' }}
+              size={20}
+              tintColor={colors.onScrim}
+            />
           </View>
         )}
       </View>
@@ -188,8 +227,28 @@ function StudyRow({
           {study.title}
         </Text>
         <Text style={[typography.caption, { color: colors.textMuted }]}>{date}</Text>
-        {reasons.length > 0 ? (
-          <Text style={[typography.caption, { color: colors.text }]}>{reasons.join(', ')}</Text>
+        {chips.length > 0 ? (
+          <View style={[styles.chips, { gap: spacing.xs, marginTop: spacing.xxs }]}>
+            {chips.map((chip) => (
+              <View
+                key={chip.text}
+                style={[
+                  styles.chip,
+                  {
+                    gap: spacing.xxs,
+                    paddingHorizontal: spacing.sm,
+                    paddingVertical: spacing.xxs,
+                    borderRadius: radii.pill,
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <SymbolView name={chip.icon} size={12} tintColor={colors.icon} />
+                <Text style={[typography.caption, { color: colors.text }]}>{chip.text}</Text>
+              </View>
+            ))}
+          </View>
         ) : null}
       </View>
       {locked ? (
@@ -233,12 +292,17 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   // A small portrait of the study's cover (covers are 3:4).
   cover: {
-    width: 48,
+    width: 56,
     aspectRatio: 3 / 4,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
   },
-  coverMark: { width: 16, height: 3, borderRadius: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   lock: { width: 28, alignItems: 'center' },
   separator: { height: StyleSheet.hairlineWidth },
   emptyRule: { width: 40, height: 3, borderRadius: 2 },

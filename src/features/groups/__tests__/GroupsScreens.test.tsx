@@ -1,4 +1,5 @@
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { Dimensions, StyleSheet } from 'react-native';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -131,6 +132,26 @@ describe('the Groups tab', () => {
     expect(call?.columns).toContain('group:groups!inner(');
   });
 
+  // Redesign (2026-12-03): picture-led tiles in a grid, two across on a phone, three when wide.
+  it('lays the groups out as tiles side by side, sized to the screen', async () => {
+    memberships = [
+      { role: 'member', joined_at: '2026-11-21T08:00:00+00:00', group: OPEN },
+      { role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE },
+    ];
+    const tab = within(await openGroups());
+    const first = await tab.findByTestId('groups-mine-0');
+    const second = tab.getByTestId('groups-mine-1');
+    // Both tiles share one row of the grid.
+    const row = first.parent?.parent;
+    expect(row).toBe(second.parent?.parent);
+    expect(StyleSheet.flatten(row?.props.style)).toMatchObject({ gap: 12 });
+    const { width } = Dimensions.get('window');
+    const columns = width >= 720 ? 3 : 2;
+    expect(StyleSheet.flatten(first.parent?.props.style).width).toBe(
+      Math.floor((width - 24 * 2 - 12 * (columns - 1)) / columns),
+    );
+  });
+
   it('doesn’t say “Joined” in My groups, where every group is joined', async () => {
     memberships = [{ role: 'member', joined_at: '2026-11-20T08:00:00+00:00', group: OPEN }];
     const tab = within(await openGroups());
@@ -217,6 +238,21 @@ describe('the Groups tab', () => {
     expect(await tab.findByText('No groups match “Ephesians”')).toBeOnTheScreen();
     await fireEvent.press(tab.getByRole('button', { name: 'Start a group' }));
     expect(await screen.findByTestId('create-group-screen')).toBeOnTheScreen();
+  });
+
+  it('clears the search with one tap, showing every group again', async () => {
+    const tab = within(await openDiscover());
+    await tab.findByTestId('groups-discover-0');
+    // Nothing to clear until something is typed.
+    expect(tab.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    const all = fake.selectResults.groups;
+    fake.selectResults.groups = { data: [], error: null };
+    await fireEvent.changeText(tab.getByLabelText('Search groups'), 'Ephesians');
+    expect(await tab.findByText('No groups match “Ephesians”')).toBeOnTheScreen();
+    fake.selectResults.groups = all;
+    await fireEvent.press(tab.getByRole('button', { name: 'Clear search' }));
+    expect(tab.getByLabelText('Search groups')).toHaveDisplayValue('');
+    expect(await tab.findByTestId('groups-discover-0')).toBeOnTheScreen();
   });
 
   it('Discover invites the first group when there are none', async () => {

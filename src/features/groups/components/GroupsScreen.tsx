@@ -8,12 +8,13 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
-import { TextField } from '@/components/form/TextField';
 import { Notice } from '@/components/Notice';
 import { Segments, type Segment } from '@/components/Segments';
 import {
@@ -23,7 +24,7 @@ import {
   type GroupRole,
   type MyGroup,
 } from '@/features/groups/api/groups';
-import { GroupRow } from '@/features/groups/components/GroupRow';
+import { GroupTile, GroupTileSkeleton } from '@/features/groups/components/GroupTile';
 import { ICONS } from '@/features/groups/components/InfoList';
 import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
 import { isOfflineError } from '@/lib/errors';
@@ -44,6 +45,7 @@ export const SEARCH_DELAY_MS = 300;
  * group, largest first, with a search on name and description; a lock marks groups that ask for
  * a password. "New group" starts one. Loading, empty, error and offline states; pull to refresh.
  * The QR button beside it (task 6.1d) opens the scanner for a group's invite code.
+ * Redesign (2026-12-03): both lists are grids of picture-led tiles, two across on a phone.
  */
 export function GroupsScreen() {
   const { colors, spacing, typography } = useTheme();
@@ -212,17 +214,7 @@ function DiscoverList({
   return (
     <View style={styles.fill}>
       <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md }}>
-        <TextField
-          testID="groups-search"
-          label="Search groups"
-          placeholder="Name or description"
-          value={search}
-          onChangeText={setSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          inputMode="search"
-        />
+        <SearchBar value={search} onChange={setSearch} />
       </View>
       {discover.data ? (
         <GroupList<Group>
@@ -296,6 +288,83 @@ function DiscoverList({
   );
 }
 
+/**
+ * Discover's search (redesign, 2026-12-03): one slim rounded field with a magnifier and, once
+ * something is typed, a clear button. Its edge turns the primary colour while typing.
+ */
+function SearchBar({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View
+      style={[
+        styles.search,
+        {
+          minHeight: minTouchTarget,
+          borderRadius: minTouchTarget / 2,
+          paddingLeft: spacing.lg,
+          gap: spacing.sm,
+          backgroundColor: colors.surface,
+          borderColor: focused ? colors.primary : colors.outline,
+        },
+      ]}
+    >
+      <SymbolView
+        name={{ ios: 'magnifyingglass', android: 'search' }}
+        size={20}
+        tintColor={colors.textMuted}
+      />
+      <TextInput
+        testID="groups-search"
+        accessibilityLabel="Search groups"
+        placeholder="Search groups by name or description"
+        placeholderTextColor={colors.textMuted}
+        value={value}
+        onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        inputMode="search"
+        maxFontSizeMultiplier={1.6}
+        style={[typography.body, styles.searchInput, { color: colors.text }]}
+      />
+      {value !== '' ? (
+        <Pressable
+          testID="groups-search-clear"
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          onPress={() => onChange('')}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.searchClear,
+            { width: minTouchTarget, height: minTouchTarget, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <SymbolView
+            name={{ ios: 'xmark.circle.fill', android: 'cancel' }}
+            size={20}
+            tintColor={colors.textMuted}
+          />
+        </Pressable>
+      ) : (
+        <View style={{ width: spacing.sm }} />
+      )}
+    </View>
+  );
+}
+
+/** Tiles across: two on a phone, three on a wide screen (tablet, landscape). */
+function useGrid() {
+  const { spacing } = useTheme();
+  const { width } = useWindowDimensions();
+  const gap = spacing.md;
+  const columns = width >= 720 ? 3 : 2;
+  const tileWidth = Math.floor((width - spacing.xl * 2 - gap * (columns - 1)) / columns);
+  return { columns, tileWidth, gap };
+}
+
 function GroupList<T extends Group>({
   testID,
   rowPrefix,
@@ -324,31 +393,36 @@ function GroupList<T extends Group>({
   empty: ReactElement;
 }) {
   const { colors, spacing } = useTheme();
+  const { columns, tileWidth, gap } = useGrid();
   return (
     <FlatList
       testID={testID}
+      // A new column count needs a new list (FlatList can't change it in place).
+      key={`grid-${columns}`}
+      numColumns={columns}
+      columnWrapperStyle={{ gap }}
       data={groups}
       keyExtractor={(group) => group.id}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.grow,
-        { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+        { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xxl },
       ]}
       ListHeaderComponent={
         notice ? <Notice style={{ marginVertical: spacing.sm }} text={notice} /> : undefined
       }
       renderItem={({ item, index }) => (
-        <GroupRow
+        <GroupTile
           group={item}
           testID={`${rowPrefix}-${index}`}
           role={roleOf(item)}
           markJoined={markJoined}
+          index={index}
+          width={tileWidth}
           onPress={() => onOpen(item.id)}
         />
       )}
-      ItemSeparatorComponent={() => (
-        <View style={[styles.separator, { backgroundColor: colors.border }]} />
-      )}
+      ItemSeparatorComponent={() => <View style={{ height: gap }} />}
       ListEmptyComponent={empty}
       onEndReachedThreshold={0.5}
       onEndReached={onEndReached}
@@ -380,10 +454,22 @@ function LoadState({
   retryTestID: string;
 }) {
   const { colors, spacing, typography } = useTheme();
+  const { tileWidth, gap, columns } = useGrid();
   if (pending) {
+    // The grid's shape while it loads: two rows of quiet tiles.
     return (
-      <View accessible accessibilityLabel={loadingLabel} style={[styles.fill, styles.centered]}>
-        <ActivityIndicator color={colors.primary} />
+      <View
+        accessible
+        accessibilityLabel={loadingLabel}
+        style={[
+          styles.fill,
+          styles.skeleton,
+          { gap, paddingHorizontal: spacing.xl, paddingTop: spacing.md },
+        ]}
+      >
+        {Array.from({ length: columns * 2 }, (_, i) => (
+          <GroupTileSkeleton key={i} width={tileWidth} />
+        ))}
       </View>
     );
   }
@@ -429,7 +515,10 @@ const styles = StyleSheet.create({
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
   scan: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 56 },
+  search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
+  searchInput: { flex: 1, paddingVertical: 0 },
+  searchClear: { alignItems: 'center', justifyContent: 'center' },
+  skeleton: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   emptyRule: { width: 40, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

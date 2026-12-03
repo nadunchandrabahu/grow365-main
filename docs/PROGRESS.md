@@ -18,6 +18,23 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-03 · Home day ruler, and the reader bar's buttons swapped (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "move the bookmark button to the right and write a journal button to the left … on the home screen above the carousel … a slider that shows which day of the year this bible study belongs to … before you do this push to git so we can try different looks". Pushed first: `5334865` (1.2.0 test build) and `283c52e` (reader opening screen), `2bd7e27..283c52e`. The Ralph loop for the reader was cancelled, since this request replaces it.
+Changed:
+- Reader bar: Write in journal on the left, Bookmark on the right.
+- `src/features/home/components/DayRuler.tsx` (new), placed above the cards in `StudyCarousel.tsx`: "Day 337 of 365" for the card in the middle, from the study's own date, over a ruler of days that slides under a fixed orange marker as the cards are swiped (UI thread, follows the finger). Days of the year already reached are in the primary colour, later ones faint; a month's first day is a tall tick named under it (a new year by its number), Sundays a little taller. The number rolls like a counter (earlier days come from above), cross-fading only with Reduce Motion. Tap left or right of the marker, or drag the ruler, to move a day; screen readers get an adjustable "Day of the year" slider with the full date.
+- `src/lib/dates.ts`: `yearDay` (leap years, century rule) and `calendarMark` (weekday, day, short month, year).
+Proof:
+- `npm run verify:fast` → 64 suites, 1111 passed (new: `yearDay` 11 and `calendarMark` 1 in `dates.test.ts`; 6 ruler tests in `HomeScreen.test.tsx`: today's value, following a swipe, adjust actions with the ends, taps, drags, the year change).
+- Maestro (emulator, local stack, Metro 8082): `.maestro/home.yaml` → passed (the two slow-drag steps now start on the cards' lower half, since the ruler sits where they began; a new step drags the ruler right → Yesterday). `npm run e2e -- --include-tags reader,smoke` → 4/4 passed (Auth session, Health, Launch, Reader; `artifacts/logs/e2e-day-ruler.log`).
+- Screenshots checked: `home-today-light`/`-dark` (Day 337 of 365, Dec named, reached days in blue/sky, orange marker), `home-ruler-yesterday-light` (Day 336 after dragging the ruler), `reader-page-light` (Write in journal left, Bookmark right).
+Device check (human):
+1. Swipe the cards slowly: the ruler slides with your finger and the day number rolls to the next one, nothing jumping.   [ ] Android  [ ] iPhone
+2. Tap left of the orange marker → yesterday's card; drag the ruler left → the next day.   [ ] Android  [ ] iPhone
+3. Reader: Write in journal is on the left, Bookmark on the right.   [ ] Android  [ ] iPhone
+Not verified / risks: the motion feel; a drag on the ruler moves one day when the finger lifts (it doesn't track the finger: that needs the gesture handler's root view, an app-wide change); TalkBack's adjust gesture on a real phone.
+Not committed yet: the human wants to try different looks first.
+
 ### 2026-12-03 · Reader opening screen and reading bar (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
 Human: "improve on the user interface especially the look of the interface when a user presses on the bible study and there is a loading screen … use the app logo there, change the bookmark and journal buttons, position, look, feel, animations" (Ralph loop, up to 5 rounds).
 Changed (`src/features/reader/components/StudyReaderScreen.tsx`):

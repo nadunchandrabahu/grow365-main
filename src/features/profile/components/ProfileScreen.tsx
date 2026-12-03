@@ -1,9 +1,11 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InfoCard, InfoRow, SectionHeading, type RowIcon } from '@/components/InfoList';
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { hasPassword } from '@/features/auth/lib/accountMethods';
@@ -26,7 +28,7 @@ import { useTheme } from '@/theme';
 /**
  * Profile (SPEC §2). The header (task 5.1) shows the photo, name, email, both streaks, when the
  * account started and its timezone, with its own loading, error and offline states; pull down to
- * refresh it. Below it, groups of rows separated by space alone: the account (Edit profile, Change
+ * refresh it. Below it, titled cards of rows with icons (redesign, 2026-12-03): the account (Edit profile, Change
  * password, Moderation for moderators), Appearance (task 5.2), information pages (opened in the
  * browser), Sign out, developer tools outside production, and Delete account kept apart as the
  * one destructive action. The app version closes the page. Appearance (5.2) and Notifications
@@ -66,65 +68,80 @@ export function ProfileScreen() {
       >
         <ProfileHeader />
 
-        <View style={{ gap: spacing.sm }}>
-          <ProfileRow
-            testID="profile-edit"
-            label="Edit profile"
-            kind="screen"
-            onPress={() => router.push('/profile/edit')}
-          />
-          {/* Accounts made with Google, Apple or Facebook have no password (task 6.1). */}
-          {hasPassword(session) ? (
+        <Section title="Account">
+          <InfoCard>
             <ProfileRow
-              testID="profile-change-password"
-              label="Change password"
+              testID="profile-edit"
+              icon={PROFILE_ICONS.edit}
+              label="Edit profile"
               kind="screen"
-              onPress={() => router.push('/profile/change-password')}
+              onPress={() => router.push('/profile/edit')}
             />
-          ) : null}
-          <ModerationRow onPress={() => router.push('/moderation')} />
-        </View>
+            {/* Accounts made with Google, Apple or Facebook have no password (task 6.1). */}
+            {hasPassword(session) ? (
+              <ProfileRow
+                testID="profile-change-password"
+                icon={PROFILE_ICONS.password}
+                label="Change password"
+                kind="screen"
+                onPress={() => router.push('/profile/change-password')}
+              />
+            ) : null}
+            <ModerationRow onPress={() => router.push('/moderation')} />
+          </InfoCard>
+        </Section>
+
+        <Section title="Settings">
+          <InfoCard>
+            <ProfileRow
+              testID="profile-appearance"
+              icon={PROFILE_ICONS.appearance}
+              label="Appearance"
+              value={THEME_LABELS[preference]}
+              kind="screen"
+              onPress={() => router.push('/profile/appearance')}
+            />
+            <NotificationsRow onPress={() => router.push('/profile/notifications')} />
+          </InfoCard>
+        </Section>
+
+        <Section title="About">
+          <InfoCard>
+            <ProfileRow
+              testID="profile-privacy"
+              icon={PROFILE_ICONS.privacy}
+              label="Privacy Policy"
+              kind="web"
+              onPress={() => openPage(LEGAL_URLS.privacy)}
+            />
+            <ProfileRow
+              testID="profile-terms"
+              icon={PROFILE_ICONS.terms}
+              label="Terms of Use"
+              kind="web"
+              onPress={() => openPage(LEGAL_URLS.terms)}
+            />
+            <ProfileRow
+              testID="profile-help"
+              icon={PROFILE_ICONS.help}
+              label="Help and contact"
+              kind="web"
+              onPress={() => openPage(LEGAL_URLS.support)}
+            />
+          </InfoCard>
+        </Section>
 
         <View style={{ gap: spacing.sm }}>
-          <ProfileRow
-            testID="profile-appearance"
-            label="Appearance"
-            value={THEME_LABELS[preference]}
-            kind="screen"
-            onPress={() => router.push('/profile/appearance')}
-          />
-          <NotificationsRow onPress={() => router.push('/profile/notifications')} />
-        </View>
-
-        <View style={{ gap: spacing.sm }}>
-          <ProfileRow
-            testID="profile-privacy"
-            label="Privacy Policy"
-            kind="web"
-            onPress={() => openPage(LEGAL_URLS.privacy)}
-          />
-          <ProfileRow
-            testID="profile-terms"
-            label="Terms of Use"
-            kind="web"
-            onPress={() => openPage(LEGAL_URLS.terms)}
-          />
-          <ProfileRow
-            testID="profile-help"
-            label="Help and contact"
-            kind="web"
-            onPress={() => openPage(LEGAL_URLS.support)}
-          />
-        </View>
-
-        <View style={{ gap: spacing.sm }}>
-          <ProfileRow
-            testID="profile-sign-out"
-            label="Sign out"
-            kind="action"
-            busy={signOut.isPending}
-            onPress={() => signOut.mutate()}
-          />
+          <InfoCard>
+            <ProfileRow
+              testID="profile-sign-out"
+              icon={PROFILE_ICONS.signOut}
+              label="Sign out"
+              kind="action"
+              busy={signOut.isPending}
+              onPress={() => signOut.mutate()}
+            />
+          </InfoCard>
           {signOut.isError ? (
             <Text
               testID="profile-sign-out-error"
@@ -139,31 +156,31 @@ export function ProfileScreen() {
         {appEnv !== 'prod' ? (
           // Developer tools (not in production builds): which server this build talks to, and
           // the reader spike until 2.5 replaces it.
-          <View style={{ gap: spacing.sm }}>
-            <Text
-              accessibilityRole="header"
-              style={[typography.heading, { color: colors.heading }]}
-            >
-              Developer
-            </Text>
+          <Section title="Developer">
             <ServerStatus client={client} appEnv={appEnv} />
-            <ProfileRow
-              testID="profile-spike-reader-link"
-              label="Open the reader spike"
-              kind="screen"
-              onPress={() => router.push('/spike-reader')}
-            />
-          </View>
+            <InfoCard>
+              <ProfileRow
+                testID="profile-spike-reader-link"
+                icon={PROFILE_ICONS.spike}
+                label="Open the reader spike"
+                kind="screen"
+                onPress={() => router.push('/spike-reader')}
+              />
+            </InfoCard>
+          </Section>
         ) : null}
 
         {/* Kept apart from everything else: the one destructive action (task 1.5). */}
-        <ProfileRow
-          testID="profile-delete-account"
-          label="Delete account"
-          kind="screen"
-          danger
-          onPress={() => router.push('/profile/delete-account')}
-        />
+        <InfoCard>
+          <ProfileRow
+            testID="profile-delete-account"
+            icon={PROFILE_ICONS.deleteAccount}
+            label="Delete account"
+            kind="screen"
+            danger
+            onPress={() => router.push('/profile/delete-account')}
+          />
+        </InfoCard>
 
         {version ? (
           <Text
@@ -189,6 +206,7 @@ function NotificationsRow({ onPress }: { onPress: () => void }) {
   return (
     <ProfileRow
       testID="profile-notifications"
+      icon={PROFILE_ICONS.notifications}
       label="Notifications"
       value={value}
       kind="screen"
@@ -209,19 +227,48 @@ function ModerationRow({ onPress }: { onPress: () => void }) {
   return (
     <ProfileRow
       testID="profile-moderation"
-      label={count === undefined ? 'Moderation' : `Moderation: ${openReportsLabel(count)}`}
+      icon={PROFILE_ICONS.moderation}
+      label="Moderation"
+      value={count === undefined ? undefined : openReportsLabel(count)}
       kind="screen"
       onPress={onPress}
     />
   );
 }
 
+/** Each row's icon: an SF Symbol on iOS, a Material Symbol on Android. */
+const PROFILE_ICONS = {
+  edit: { ios: 'person.crop.circle', android: 'account_circle' },
+  password: { ios: 'key', android: 'key' },
+  moderation: { ios: 'shield', android: 'shield' },
+  appearance: { ios: 'paintpalette', android: 'palette' },
+  notifications: { ios: 'bell', android: 'notifications' },
+  privacy: { ios: 'hand.raised', android: 'privacy_tip' },
+  terms: { ios: 'doc.text', android: 'description' },
+  help: { ios: 'questionmark.circle', android: 'help' },
+  signOut: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
+  deleteAccount: { ios: 'person.crop.circle.badge.xmark', android: 'person_remove' },
+  spike: { ios: 'hammer', android: 'build' },
+} as const satisfies Record<string, RowIcon>;
+
+/** A titled group of rows (redesign, 2026-12-03): Account, Settings, About. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const { spacing } = useTheme();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <SectionHeading title={title} />
+      {children}
+    </View>
+  );
+}
+
 type RowProps = {
   testID: string;
+  icon: RowIcon;
   label: string;
-  /** The current setting, shown before the mark and read as "Label: value". */
+  /** The current setting, shown on the right and read as "Label: value". */
   value?: string;
-  /** `screen` opens an app screen (›), `web` opens a page in the browser (↗), `action` acts here. */
+  /** `screen` opens an app screen (chevron), `web` opens a page in the browser (outward arrow), `action` acts here. */
   kind: 'screen' | 'web' | 'action';
   onPress: () => void;
   danger?: boolean;
@@ -229,11 +276,12 @@ type RowProps = {
 };
 
 /**
- * One tappable row. A plain Pressable rather than <Link asChild>, which drops Pressable's style
- * function (task 1.4). The trailing mark is decorative; the hint tells screen readers the same.
+ * One row in a Profile card (redesign, 2026-12-03: settings-style cards with icons, as in Group
+ * info). Screen readers hear "Label: value", a link for screens and pages, a button for actions.
  */
 function ProfileRow({
   testID,
+  icon,
   label,
   value,
   kind,
@@ -241,67 +289,26 @@ function ProfileRow({
   danger = false,
   busy = false,
 }: RowProps) {
-  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
-  const mark = kind === 'screen' ? '›' : kind === 'web' ? '↗' : null;
   return (
-    <Pressable
+    <InfoRow
       testID={testID}
+      icon={icon}
+      label={label}
+      value={value}
+      onPress={onPress}
+      tone={danger ? 'danger' : 'default'}
+      chevron={kind === 'screen'}
+      external={kind === 'web'}
+      busy={busy}
       accessibilityRole={kind === 'action' ? 'button' : 'link'}
       accessibilityLabel={value ? `${label}: ${value}` : label}
       accessibilityHint={kind === 'web' ? 'Opens in your browser' : undefined}
-      accessibilityState={kind === 'action' ? { disabled: busy, busy } : undefined}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          minHeight: minTouchTarget,
-          paddingHorizontal: spacing.lg,
-          paddingVertical: spacing.md,
-          borderRadius: radii.md,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
-          opacity: pressed || busy ? 0.7 : 1,
-        },
-      ]}
-    >
-      <Text
-        style={[
-          typography.label,
-          styles.rowLabel,
-          { color: danger ? colors.textDanger : colors.text },
-        ]}
-      >
-        {label}
-      </Text>
-      {value ? (
-        <Text style={[typography.body, { color: colors.textMuted, marginRight: spacing.sm }]}>
-          {value}
-        </Text>
-      ) : null}
-      {mark !== null ? (
-        <Text
-          importantForAccessibility="no"
-          accessibilityElementsHidden
-          style={[typography.label, { color: colors.icon }]}
-        >
-          {mark}
-        </Text>
-      ) : null}
-    </Pressable>
+    />
   );
 }
 
 const styles = StyleSheet.create({
   fill: {
-    flex: 1,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  rowLabel: {
     flex: 1,
   },
   version: {

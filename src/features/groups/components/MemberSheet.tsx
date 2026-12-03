@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/form/Button';
+import { ICONS, InfoCard, InfoRow, type RowIcon } from '@/components/InfoList';
 import { FormMessage } from '@/components/form/FormMessage';
 import {
   useGroupMembers,
@@ -156,12 +157,13 @@ export function MemberSheet() {
           ) : null}
         </View>
       </View>
-      <View style={{ gap: spacing.sm }}>
+      {/* Actions as rows with icons (redesign, 2026-12-03), the removal kept apart in red. */}
+      <View style={{ gap: spacing.md }}>
         {!self ? (
-          <>
-            <Button
+          <InfoCard>
+            <InfoRow
               testID="member-report"
-              variant="secondary"
+              icon={ICONS.report}
               label="Report"
               accessibilityLabel={`Report ${person.name}`}
               onPress={() =>
@@ -171,47 +173,54 @@ export function MemberSheet() {
                 })
               }
             />
-            <Button
+            <InfoRow
               testID="member-block"
-              variant="secondary"
+              icon={MEMBER_ICONS.block}
               label={blocked ? 'Unblock' : 'Block'}
               accessibilityLabel={`${blocked ? 'Unblock' : 'Block'} ${person.name}`}
+              chevron={false}
               busy={block.isPending}
               onPress={confirmBlock}
             />
-          </>
+          </InfoCard>
         ) : null}
         {iOwn && !self ? (
-          <>
-            <Button
+          <InfoCard>
+            <InfoRow
               testID="member-admin"
-              variant="secondary"
+              icon={MEMBER_ICONS.admin}
               label={admin ? 'Remove as admin' : 'Make admin'}
               accessibilityLabel={
                 admin ? `Remove ${person.name} as admin` : `Make ${person.name} an admin`
               }
+              chevron={false}
               busy={setAdmin.isPending}
               onPress={confirmAdmin}
             />
-            <Button
+            <InfoRow
               testID="member-make-owner"
-              variant="secondary"
+              icon={MEMBER_ICONS.owner}
               label="Make owner"
               accessibilityLabel={`Make ${person.name} the owner`}
+              chevron={false}
               busy={transfer.isPending}
               onPress={confirmTransfer}
             />
-          </>
+          </InfoCard>
         ) : null}
         {canRemove ? (
-          <Button
-            testID="member-remove"
-            variant="danger"
-            label="Remove from group"
-            accessibilityLabel={`Remove ${person.name} from the group`}
-            busy={removeMember.isPending}
-            onPress={confirmRemove}
-          />
+          <InfoCard>
+            <InfoRow
+              testID="member-remove"
+              icon={MEMBER_ICONS.remove}
+              tone="danger"
+              label="Remove from group"
+              accessibilityLabel={`Remove ${person.name} from the group`}
+              chevron={false}
+              busy={removeMember.isPending}
+              onPress={confirmRemove}
+            />
+          </InfoCard>
         ) : null}
         <FormMessage
           testID="member-error"
@@ -222,6 +231,13 @@ export function MemberSheet() {
     </View>
   );
 }
+
+const MEMBER_ICONS = {
+  block: { ios: 'nosign', android: 'block' },
+  admin: { ios: 'person.badge.shield.checkmark', android: 'admin_panel_settings' },
+  owner: { ios: 'crown', android: 'workspace_premium' },
+  remove: { ios: 'person.crop.circle.badge.minus', android: 'person_remove' },
+} as const satisfies Record<string, RowIcon>;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
