@@ -29,6 +29,7 @@ Changed:
 Proof:
 - `npm run verify:fast` → 64 suites, 1192 tests passed (new: tap script against a fake page, the tap message, auto-hide at 5 s and not while opening, tap toggles, taps from another page ignored, touching the bars restarts the 5 s, never with a screen reader, the hint twice only, Back).
 - e2e Reader/Journal/Library: NOT RUN YET (the emulator was busy with the groups run; pushed at the human's request to try on the phone).
+- **Pixel report (human, 2026-12-04): taps didn't bring the bars back; only the timer worked.** Found on the emulator through the WebView's DevTools: the page's script did post `{"type":"tap"}`, but Android names a message's sender by its origin alone (`https://new.express.adobe.com`), and the screen only accepted the study's full URL, so every message was dropped (the first-content signal too, so the page was only revealed at `onLoadEnd`). Fix: `isMessageFromStudy` in `navigation.ts` accepts the full study URL or the study's own https origin with nothing after it; other sites, other paths, http, user info, blank and data pages are refused (unit tests). Checked on the emulator: a tap brings the bars back, the next sends them away.
 Device check (human, Pixel):
 1. Open a study and wait: about 5 s after the page shows, the title bar slides up and the buttons slide down, the status bar goes, and the page fills the screen. The first two times a note says how to bring them back.
 2. Tap the page: both slide back; tap again: they go. Smooth, nothing jumps or reflows.

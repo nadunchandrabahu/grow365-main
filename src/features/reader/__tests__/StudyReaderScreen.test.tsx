@@ -414,6 +414,16 @@ describe('StudyReaderScreen full-screen reading', () => {
     expect(barsHidden()).toEqual([true, true]);
   });
 
+  it('takes taps from Android, which names the page by its origin alone', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}', 'https://new.express.adobe.com');
+    expect(screen.queryByLabelText('Opening the study')).not.toBeOnTheScreen();
+    await pageSays('{"type":"tap"}', 'https://new.express.adobe.com');
+    expect(barsHidden()).toEqual([true, true]);
+    await pageSays('{"type":"tap"}', 'https://new.express.adobe.com');
+    expect(barsHidden()).toEqual([false, false]);
+  });
+
   it('a tap on the page hides the bars, and the next brings them back', async () => {
     await openReader();
     await pageSays('{"type":"content"}');

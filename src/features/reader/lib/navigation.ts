@@ -84,3 +84,24 @@ export function decideNavigation(studyUrl: string, request: NavigationRequest): 
 
   return { action: 'block', reason: 'unsupported-scheme' };
 }
+
+/**
+ * Whether a message the WebView passes on came from the study page (.claude/rules/reader.md).
+ * iOS reports the page's full URL; Android reports only the sender's origin
+ * (`https://new.express.adobe.com`, seen on the Pixel and the emulator 2026-12-04), so an origin
+ * with nothing after it counts when it is the study's own https origin. Any other site, an error
+ * page or a non-https sender never counts.
+ */
+export function isMessageFromStudy(studyUrl: string, senderUrl: string): boolean {
+  if (decideNavigation(studyUrl, { url: senderUrl }).action === 'load') return true;
+  const sender = parse(senderUrl);
+  const study = parse(studyUrl);
+  if (!sender || !study) return false;
+  const originOnly =
+    trimSlash(sender.pathname) === '/' &&
+    sender.search === '' &&
+    sender.hash === '' &&
+    sender.username === '' &&
+    sender.password === '';
+  return originOnly && sender.protocol === 'https:' && sender.origin === study.origin;
+}

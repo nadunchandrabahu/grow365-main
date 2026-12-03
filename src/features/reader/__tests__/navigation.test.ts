@@ -1,4 +1,4 @@
-import { decideNavigation } from '@/features/reader/lib/navigation';
+import { decideNavigation, isMessageFromStudy } from '@/features/reader/lib/navigation';
 
 // The sample study (PLAN 0.7). Links below were taken from its published HTML on 2026-11-22.
 const STUDY = 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh';
@@ -116,5 +116,36 @@ describe('decideNavigation: frames inside the page (iOS reports these)', () => {
       action: 'block',
       reason: 'insecure-frame',
     });
+  });
+});
+
+// 2026-12-04: on Android the WebView names a message's sender by its origin alone, so taps (and
+// the first-content signal) were dropped there.
+describe('isMessageFromStudy', () => {
+  it('accepts the study page, as iOS reports it', () => {
+    expect(isMessageFromStudy(STUDY, STUDY)).toBe(true);
+    expect(isMessageFromStudy(STUDY, `${STUDY}#part-2`)).toBe(true);
+  });
+
+  it('accepts the study’s origin alone, as Android reports it', () => {
+    expect(isMessageFromStudy(STUDY, 'https://new.express.adobe.com')).toBe(true);
+    expect(isMessageFromStudy(STUDY, 'https://new.express.adobe.com/')).toBe(true);
+  });
+
+  it('refuses other sites, other pages, plain http and blank or error pages', () => {
+    for (const sender of [
+      'https://evil.example',
+      'https://evil.example/webpage/elcHmRtsp0EJh',
+      'https://new.express.adobe.com/webpage/other',
+      'https://new.express.adobe.com/?next=elsewhere',
+      'http://new.express.adobe.com',
+      'https://user@new.express.adobe.com',
+      'https://express.adobe.com',
+      'about:blank',
+      'data:text/html,hi',
+      '',
+    ]) {
+      expect({ sender, ok: isMessageFromStudy(STUDY, sender) }).toEqual({ sender, ok: false });
+    }
   });
 });

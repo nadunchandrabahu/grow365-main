@@ -49,7 +49,7 @@ import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/a
 import { useFullScreenHint, useImmersive } from '@/features/reader/hooks/useImmersive';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
 import { parseReaderMessage } from '@/features/reader/lib/messages';
-import { decideNavigation } from '@/features/reader/lib/navigation';
+import { decideNavigation, isMessageFromStudy } from '@/features/reader/lib/navigation';
 import { streakKeys } from '@/features/streak/api/streak';
 import { READER_SCRIPTS } from '@/features/reader/lib/pageScripts';
 import {
@@ -691,9 +691,9 @@ function StudyPage({
             }
           }}
           onMessage={({ nativeEvent }) => {
-            // Only the study page may speak; an error page or another site is ignored.
-            if (decideNavigation(study.studyUrl, { url: nativeEvent.url }).action !== 'load')
-              return;
+            // Only the study page may speak; an error page or another site is ignored. (Android
+            // names the sender by its origin alone; isMessageFromStudy allows for that.)
+            if (!isMessageFromStudy(study.studyUrl, nativeEvent.url)) return;
             const message = parseReaderMessage(nativeEvent.data);
             if (message?.type === 'content') dispatch({ type: 'content' });
             if (message?.type === 'tap') onTap();
