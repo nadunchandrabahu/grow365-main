@@ -18,6 +18,21 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-04 · Test build 1.4.0 (versionCode 3): APK and iOS simulator build for Appetize · DONE
+Human: "make the next version and the apk file and the file i can upload to appetize.io". Recipe and log: `docs/TEST_BUILDS.md`.
+Changed: `app.config.ts` version 1.4.0, versionCode 3; `docs/TEST_BUILDS.md` log rows and next version (1.6.0, versionCode 4).
+Proof:
+- Cloud dev already has every migration in this build (`20261203190822_profile_themes_olive_retro.sql` was pushed on 2026-12-04, 25 of 25).
+- `npm run verify:fast` → 64 suites, 1199 tests passed (the Stop hook's own run timed out at 280 s while Gradle was building; the rerun passed).
+- APK: `APP_VARIANT=preview` prebuild, `gradlew assembleRelease` with `.env.cloud` → BUILD SUCCESSFUL. `aapt`: `net.grow365.app.preview`, versionName 1.4.0, versionCode 3, label "Grow365 Preview". `apksigner verify` exit 0, SHA-1 5E:8F:16:06:…:F6:25 (the expected key). The JS bundle contains the cloud dev URL, and no `10.0.2.2` or `:54321`.
+- Installed on the Pixel 10 Pro emulator (API 36.1): installed, launched, no crash; Welcome screen: `artifacts/screens/preview-1.4.0-launch.png`.
+- iOS: `eas build --profile ios-simulator --platform ios` → build `c647d17f` FINISHED. Info.plist: `net.grow365.app.preview`, 1.4.0, platform iphonesimulator, "Grow365 Preview". The bundle has the cloud dev URL and no local addresses. File: `artifacts/ios/grow365-preview-ios-simulator-1.4.0.tar.gz`.
+- `android/` regenerated for development afterwards (`net.grow365.app.dev`).
+Notes:
+- The `Medium_Phone_API_37.0` emulator can't start: its system image (android-37.0) isn't installed. `Pixel_10_Pro` works. The emulator needs `ANDROID_SDK_ROOT` set when started from a shell.
+- Testers still on 1.2.0 can't load a profile that picked Olive or Retro on 1.4.0, so anyone who shares an account across versions should update.
+Human: upload the `.tar.gz` on Appetize as a new version of the existing app, so the link stays the same.
+
 ### 2026-12-04 · Full-screen reading in the reader (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK (taps confirmed on the Pixel)
 Human: "if the user taps on the reader, then the title, and the bottom bar with the two buttons need to slide up and slide down … kind of like a fullscreen mode … when the user taps again … slide them out also if the user hasn't tapped anything for 5 seconds".
 Changed:

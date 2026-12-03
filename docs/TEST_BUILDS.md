@@ -26,7 +26,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
 
-**Next version: 1.4.0 (versionCode 3).** Update this line after each build.
+**Next version: 1.6.0 (versionCode 4).** Update this line after each build.
 
 ## How to build one
 
@@ -72,3 +72,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 1.0.0 (iOS sim) | 1 | 2026-12-02 | Same code as the 1.0.0 APK, plus the iOS pods fix. EAS build `687991c9`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator.tar.gz` |
 | 1.2.0 | 2 | 2026-12-03 | Adds group admins (6.1b), group pictures (6.1c), the Groups redesign, and invites with a QR code, scanner and links (6.1d). Needed by anyone in a group with an admin: 1.0.0 errors there. | `artifacts/apk/Grow365-Preview-1.2.0.apk` |
 | 1.2.0 (iOS sim) | 1 | 2026-12-03 | Same code as the 1.2.0 APK. EAS build `c60ad552`. Appetize has no camera, so the scanner shows its no-camera screen there. | `artifacts/ios/grow365-preview-ios-simulator-1.2.0.tar.gz` |
+| 1.4.0 | 3 | 2026-12-04 | Adds the reader's opening screen with the logo, the reading bar (Write in journal on the left, Bookmark on the right) and full-screen reading (the header and bar slide away on a tap or after 5 s); groups as tiles in a grid; a UI pass over Profile, the member sheet and My Studies; Olive and Retro themes; Discover lists only groups the person isn't in. Up to commit `0ea46e6`. | `artifacts/apk/Grow365-Preview-1.4.0.apk` |
+| 1.4.0 (iOS sim) | 1 | 2026-12-04 | Same code as the 1.4.0 APK. EAS build `c647d17f`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator-1.4.0.tar.gz` |
