@@ -200,8 +200,9 @@ function ReadingBar({
         },
       ]}
     >
-      <BookmarkButton study={study} dark={dark} />
+      {/* Write in journal first, Bookmark on the right (human's choice, 2026-12-03). */}
       <JournalButton studyId={study.id} dark={dark} />
+      <BookmarkButton study={study} dark={dark} />
     </Animated.View>
   );
 }
