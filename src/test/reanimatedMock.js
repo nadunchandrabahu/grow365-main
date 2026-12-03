@@ -38,6 +38,7 @@ module.exports = {
   ...Animated,
   FadeIn: layoutAnimation(),
   FadeOut: layoutAnimation(),
+  FadeInDown: layoutAnimation(),
   LinearTransition: layoutAnimation(),
   ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
   // CSS-transition helpers (task 2.4): values are irrelevant in tests.
@@ -65,6 +66,13 @@ module.exports = {
   withSpring: (toValue) => toValue,
   withDelay: (_delay, animation) => animation,
   withSequence: (...animations) => animations[animations.length - 1],
+  // Looping indicators (the reader's opening line, 2026-12-03): one pass, then still.
+  withRepeat: (animation) => animation,
+  cancelAnimation: () => undefined,
+  // Custom entering animations: a chainable no-op, like FadeIn.
+  Keyframe: function Keyframe() {
+    return layoutAnimation();
+  },
   // Scroll-driven styles (home carousel, 2026-12-01): the scroll handler is a plain function, so
   // tests can fire `scroll`; interpolate is the real piecewise-linear maths, clamped.
   Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },

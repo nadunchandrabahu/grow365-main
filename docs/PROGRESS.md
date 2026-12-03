@@ -18,6 +18,24 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-03 · Reader opening screen and reading bar (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "improve on the user interface especially the look of the interface when a user presses on the bible study and there is a loading screen … use the app logo there, change the bookmark and journal buttons, position, look, feel, animations" (Ralph loop, up to 5 rounds).
+Changed (`src/features/reader/components/StudyReaderScreen.tsx`):
+- Opening screen (replaces the cream card and spinner): the cover photo fills the screen under a navy fade (≥ 0.78 navy behind the text, cream ≥ 7:1 as on Home); without a cover, the brand blue. In the middle: the app logo (settles in, 420 ms), the title and scripture, and a short orange line travelling along a faint track (the loading indicator; still with Reduce Motion), "Opening the study…". The header takes the same colour with a cream Back and no title while opening, and the status bar turns light. One opening screen from the tap until the page paints (it no longer restarts when the server answers); it fades out in 260 ms.
+- Reading bar (replaces the header's bookmark icon and "Journal" link, so the header title has the full width): two pills at the foot, within thumb reach. **Bookmark** / **Bookmarked** (tonal pill; set = orange wash with the text orange, the icon settles in 220 ms) and **Write in journal** (primary pill). Usable while the page loads, in the opening screen's dark colours (cream journal pill), turning to the theme's as the page appears. Rises in once the study opens; press feedback (scale 0.97, 200 ms) on the UI thread. Labels, testIDs (`reader-bookmark`, `reader-bookmark-on/off`, `reader-journal`) and behaviour (asks before removing the last hold on an older study) unchanged.
+- `src/test/reanimatedMock.js`: `FadeInDown`, `Keyframe`, `withRepeat`, `cancelAnimation`.
+- `.maestro/reader.yaml`: screenshots the opening screen; waits for the reading bar.
+Proof:
+- `npm run verify:fast` → 64 suites, 1094 passed.
+- Maestro (emulator, local stack, Metro 8082), `npm run e2e -- --include-tags reader,library,journal,streak,smoke`: Launch, Auth session, Health, Journal, Bookmarks and My Studies, Reader, Streak → 7 passed, 0 failed (Reader and Streak in a second run after my 10-minute command limit cut the first).
+- Screenshots (checked light and dark): `reader-opening-light` (no cover: brand blue, header matches), `reader-opening-cover-light` (a temporary local test cover, removed afterwards: photo under the fade, logo, title, line, dark bar with cream journal pill), `reader-page-light`/`-dark` (bar under the page, full-width title), `reader-bookmarked-light`/`-dark` (orange wash, "Bookmarked").
+Device check (human):
+1. Open today's study on the Pixel: the opening screen shows the cover dimmed, the logo and title, the orange line moving; the page fades in and the bar turns light, with nothing jumping.   [ ] Android  [ ] iPhone
+2. Tap Bookmark → "Bookmarked" in orange, the icon settles; tap again → back. Write in journal opens a new entry.   [ ] Android  [ ] iPhone
+3. With Reduce Motion (Remove animations) on: no logo or line movement; the fades still happen.   [ ] Android  [ ] iPhone
+Not verified / risks: the motion feel (only end states are in screenshots); a page that loads in under a second may show the opening screen only briefly, by design.
+Committed and pushed before the device check at the human's request ("before you do this push to git so we can try different looks"), as a checkpoint; the device check above is still open.
+
 ### 2026-12-02 · Task 6.1d Invites with a QR code and app-only links · DONE (Android; Pixel check passed)
 Human: "push to github with the current progress, then start 6.1d only" (pushed `04da42b..679ca53`; `expo-camera` confirmed in the same message, the other choices settled with 6.1b's plan).
 Changed:

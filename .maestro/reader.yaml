@@ -23,8 +23,16 @@ env:
     visible:
       id: study-reader-screen
     timeout: 15000
+# The opening screen (logo, title, travelling line) while the page loads. A fast load can beat the
+# screenshot; the page itself is checked below either way.
+- takeScreenshot: screens/reader-opening-light
 - assertVisible:
     id: study-reader-webview
+# The reading bar: Bookmark and Write in journal at the foot, usable while the page loads.
+- extendedWaitUntil:
+    visible:
+      id: reader-journal
+    timeout: 15000
 
 # The cover gives way to the page on its first content (spike 0.7: about 3 s; allow for a slow network).
 - extendedWaitUntil:
