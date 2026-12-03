@@ -1,4 +1,4 @@
-# Task 5.2 (R12): Profile, then Appearance. Screenshots of Home, Journal and Groups in every theme,
+# Task 5.2 (R12): Profile, then Appearance. Olive and Retro added 2026-12-04. Screenshots of Home, Journal and Groups in every theme,
 # for checking contrast and brand colours by eye (the contrast maths is unit-tested in src/theme).
 # Each pick is saved to the signed-in account (sign-in.yaml keeps whoever is signed in), so the
 # flow ends on System for other flows.
@@ -68,6 +68,68 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: screens/theme-cream-groups
 - tapOn: Profile
+
+# Olive (2026-12-04).
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: olive
+- assertVisible: 'Appearance: Olive'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-olive-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-olive-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-olive-groups
+- tapOn: Profile
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- takeScreenshot: screens/appearance-olive
+- back
+
+# Retro (2026-12-04).
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: retro
+- assertVisible: 'Appearance: Retro'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-retro-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-retro-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-retro-groups
+- tapOn: Profile
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- takeScreenshot: screens/appearance-retro
+- back
 
 # Dark.
 - runFlow:

@@ -31,6 +31,31 @@ export const palette = {
   dangerLight: '#A12B2B', // 6.4:1 on cream
   dangerDark: '#FF8A80', // 6.4:1 on navy800
 
+  // Olive theme (2026-12-04): sage paper, deep olive ink and buttons, the brand orange as its
+  // accent. "I am like a green olive tree in the house of God" (Psalm 52:8).
+  olive50: '#FAFBF4', // olive surface (cards)
+  olive100: '#EEF0E2', // olive background
+  olive300: '#D3D7C0', // olive dividers only
+  olive500: '#6E745C', // olive control edges (4.2:1 on olive100)
+  olive600: '#4F5640', // olive secondary text (6.6:1 on olive100)
+  olive700: '#4A5E1C', // olive buttons, links, icons and picture panels; white on it 7.2:1
+  olive800: '#344419', // olive headings (9.2:1 on olive100)
+  olive950: '#1F2415', // olive body text (13.8:1 on olive100)
+  oliveScrim: '#1C2310', // the fade over covers in Olive; cream on it 14.3:1
+
+  // Retro theme (2026-12-04): a 1970s den. Espresso brown, parchment text, mustard headings,
+  // teal buttons and the brand orange.
+  espresso950: '#1A110B', // the fade over covers in Retro
+  espresso900: '#241911', // retro background
+  espresso800: '#33241A', // retro surface (cards)
+  espresso600: '#5A4330', // retro dividers only
+  parchment: '#F3E4C6', // retro text and icons (11.9:1 on espresso800)
+  parchmentMuted: '#D2BC97', // retro secondary text (8.1:1 on espresso800)
+  retroOutline: '#A48C6E', // retro control edges (4.7:1 on espresso800)
+  mustard: '#F2C14E', // retro headings (8.9:1 on espresso800)
+  teal300: '#7FD1BE', // retro buttons and links (8.4:1 on espresso800); espresso on it 9.6:1
+  rust: '#9A3F14', // retro picture panels; parchment on it 5.4:1
+
   // Sign-in buttons (task 6.1): the providers' own brand colours, from their button guidelines.
   googleInk: '#1F1F1F', // Google's label on its light button
   googleOutline: '#747775', // Google's light button edge

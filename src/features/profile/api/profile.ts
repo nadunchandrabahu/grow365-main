@@ -25,7 +25,9 @@ const profileRow = z.object({
   display_name: z.string(),
   avatar_path: z.string().nullable(),
   timezone: z.string(),
-  theme: z.enum(THEME_PREFERENCES),
+  // A theme this version doesn't know (one added by a newer app, 2026-12-04) reads as System,
+  // so the profile still loads instead of failing.
+  theme: z.enum(THEME_PREFERENCES).catch('system'),
   created_at: z.string(),
   // Null only for a Google, Apple or Facebook sign-up that hasn't accepted the Terms (task 6.1).
   // Optional so an older backend without the column still loads (treated as accepted).

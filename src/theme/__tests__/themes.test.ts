@@ -78,7 +78,7 @@ describe.each(THEME_NAMES)('%s theme', (name) => {
 
 describe('brand rules (SPEC §8)', () => {
   it('never uses brand orange as text or a meaningful icon on a light background', () => {
-    for (const name of ['light', 'cream'] as const) {
+    for (const name of THEME_NAMES.filter((n) => themes[n].scheme === 'light')) {
       const { colors } = themes[name];
       for (const token of [
         'text',
@@ -105,6 +105,36 @@ describe('brand rules (SPEC §8)', () => {
     expect(themes.dark.colors.background).toBe(palette.navy900);
   });
 
+  it('gives Olive sage pages with olive buttons, and Retro espresso pages with teal ones', () => {
+    expect(themes.olive.colors.background).toBe(palette.olive100);
+    expect(themes.olive.colors.primary).toBe(palette.olive700);
+    expect(themes.retro.colors.background).toBe(palette.espresso900);
+    expect(themes.retro.colors.primary).toBe(palette.teal300);
+    expect(themes.retro.colors.heading).toBe(palette.mustard);
+  });
+
+  it('marks each theme light or dark, matching its status bar', () => {
+    expect(THEME_NAMES.map((n) => [n, themes[n].scheme])).toEqual([
+      ['light', 'light'],
+      ['cream', 'light'],
+      ['dark', 'dark'],
+      ['olive', 'light'],
+      ['retro', 'dark'],
+    ]);
+    for (const name of THEME_NAMES) {
+      const { scheme, statusBarStyle } = themes[name];
+      // Dark pages want light status-bar content, and the other way round.
+      expect(statusBarStyle).toBe(scheme === 'dark' ? 'light' : 'dark');
+    }
+  });
+
+  it('draws Apple’s button black on light themes and white on dark ones (Apple’s rule)', () => {
+    for (const name of THEME_NAMES) {
+      const { scheme, colors } = themes[name];
+      expect(colors.appleButton).toBe(scheme === 'dark' ? palette.white : palette.appleBlack);
+    }
+  });
+
   it('only uses colours from the palette', () => {
     const allowed = new Set<string>(Object.values(palette));
     for (const name of THEME_NAMES) {
@@ -120,8 +150,8 @@ describe('brand rules (SPEC §8)', () => {
 });
 
 describe('resolveThemeName (R12)', () => {
-  it('offers System, Light, Cream and Dark', () => {
-    expect(THEME_PREFERENCES).toEqual(['system', 'light', 'cream', 'dark']);
+  it('offers System, Light, Cream, Dark, Olive and Retro', () => {
+    expect(THEME_PREFERENCES).toEqual(['system', 'light', 'cream', 'dark', 'olive', 'retro']);
   });
 
   it.each([
@@ -132,6 +162,8 @@ describe('resolveThemeName (R12)', () => {
     ['light', 'dark', 'light'],
     ['cream', 'dark', 'cream'],
     ['dark', 'light', 'dark'],
+    ['olive', 'dark', 'olive'],
+    ['retro', 'light', 'retro'],
   ] as const)('preference %s with phone set to %s → %s', (preference, scheme, expected) => {
     expect(resolveThemeName(preference, scheme)).toBe(expected);
   });

@@ -32,7 +32,7 @@ Tabs (signed in):
      - Built in 5.3: Group info's Notifications section has a Mute notifications switch (the caller's own `group_members.muted`). Muting changes nothing in the group; it only stops pushes (5.4).
 4. **Profile**: avatar, name, email, member since, current and longest streak. Rows: Edit profile, Change password, Appearance, Notifications, Privacy Policy, Terms, Help and contact, Delete account, Sign out, app version.
    - Built in 5.1: the header shows the photo (or the initial) in an orange ring, the name, the email, the two streaks, "Member since <month year>" and the account's timezone (R1); pull to refresh; its own error and offline states with Try again. Edit profile saves the photo as soon as it's chosen (Change photo, Remove photo with a confirmation) and the name with Save name. Home's profile button shows the photo too, and Home greets with the saved name. The moderator's Moderation row (4.4) sits with the account rows.
-   - Built in 5.2: Appearance is its own screen (a row on Profile showing the current theme), with the four options as a radio list, each drawn as a small preview in that theme's own colours.
+   - Built in 5.2: Appearance is its own screen (a row on Profile showing the current theme), with the options as a radio list (six since 2026-12-04), each drawn as a small preview in that theme's own colours.
    - Built in 5.3: Notifications is its own screen (its Profile row shows "Reminder 7:00 am" or "Reminder off"). It has two groups:
      - Daily reminder: a switch, then the time (Android: the system clock dialog; iOS: the system compact time button).
      - Groups: New messages and New questions switches, with a note that one group is muted from its Group info.
@@ -110,7 +110,7 @@ Note for the ministry: the Adobe Express pages are public web pages. The app nev
 - Cover image: if the row has an uploaded file, the function returns a signed Storage upload URL, Apps Script uploads the Drive file to it, then calls the function again to finalise. Without a file, the function reads the page's `og:image` (it may appear as `property=` or `name=`) and stores a copy. Covers live in the public `study-covers` bucket as `<study_date>.<ext>`.
 - Errors are written back to the row's `Error` column in plain language. To move a study to another date, mark the old row Unpublished and submit a new one.
 
-**R12. Themes.** Options: System (follows the phone's light/dark setting), Light, Cream, Dark. All share the brand accents. The study pages keep their own Adobe Express styling. Built in 5.2: a choice applies at once, is kept on the phone (AsyncStorage, read before the splash screen hides so the app never flashes the wrong theme) and saved to `profiles.theme`. After sign-in, the account's theme replaces the phone's, unless the phone holds a choice that never reached the server (made offline), which is sent instead. Signed-out screens use the phone's choice.
+**R12. Themes.** Options: System (follows the phone's light/dark setting), Light, Cream, Dark, Olive, Retro (the last two added 2026-12-04 at the human's request: Olive is a light sage theme with olive buttons, Retro a warm dark espresso theme with mustard headings and teal buttons). All share the brand orange accent. An app that meets a theme it doesn't know in `profiles.theme` reads it as System. The study pages keep their own Adobe Express styling. Built in 5.2: a choice applies at once, is kept on the phone (AsyncStorage, read before the splash screen hides so the app never flashes the wrong theme) and saved to `profiles.theme`. After sign-in, the account's theme replaces the phone's, unless the phone holds a choice that never reached the server (made offline), which is sent instead. Signed-out screens use the phone's choice.
 
 ## 4. Data model
 All tables are in `public` with RLS enabled unless noted. Timestamps are `timestamptz default now()`. `uid` means `uuid references auth.users(id) on delete cascade`.
@@ -276,7 +276,7 @@ Colours and their roles (contrast checked):
 | `navy900` (derived) | `#0A1A2F` | Dark theme background. Cream on it: 15.4:1. |
 | `sky300` (derived) | `#8CC4FF` | Dark theme buttons and links (brand blue on navy is only 1.7:1). Navy text on it: 9.5:1. Added in task 0.5. |
 
-The full token set, the four themes and their semantic roles live in `src/theme/`. `src/theme/__tests__/themes.test.ts` checks every text/background pair in every theme against WCAG AA (4.5:1 text; 3:1 icons and control edges).
+The full token set, the five themes (Light, Cream, Dark, Olive, Retro) and their semantic roles live in `src/theme/`. Olive and Retro use their own colours for buttons, links and headings instead of brand blue; the orange rules still hold in both. `src/theme/__tests__/themes.test.ts` checks every text/background pair in every theme against WCAG AA (4.5:1 text; 3:1 icons and control edges).
 
 Typography: Lexend (Regular 400 for body, Medium 500 and SemiBold 600 for headings), from `@expo-google-fonts/lexend`.
 

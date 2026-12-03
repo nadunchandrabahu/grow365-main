@@ -164,7 +164,10 @@ describe('home', () => {
     await act(async () =>
       fireEvent(measure, 'textLayout', { nativeEvent: { lines: [1, 2, 3, 4, 5] } }),
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'More about today’s study' }));
+    const more = screen.getByRole('button', { name: 'More about today’s study' });
+    // A pill that says Read more (redesign, 2026-12-04).
+    expect(within(more).getByText('Read more')).toBeOnTheScreen();
+    await fireEvent.press(more);
     expect(screen).toHavePathname('/study/about/00000000-0000-4000-8000-000000000002');
     const sheet = await screen.findByTestId('study-about-sheet');
     expect(within(sheet).getByRole('header', { name: 'Walking in the Light' })).toBeOnTheScreen();

@@ -76,7 +76,7 @@ describe('Appearance (task 5.2)', () => {
     expect(screen).toHavePathname('/profile/appearance');
   });
 
-  it('offers System, Light, Cream and Dark as one radio group, with what each looks like', async () => {
+  it('offers System, Light, Cream, Dark, Olive and Retro as one radio group, with what each looks like', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile/appearance' });
 
     expect((await screen.findByLabelText('Theme')).props.accessibilityRole).toBe('radiogroup');
@@ -86,6 +86,8 @@ describe('Appearance (task 5.2)', () => {
       'Light theme',
       'Cream theme',
       'Dark theme',
+      'Olive theme',
+      'Retro theme',
     ]);
     expect(options[0].props.accessibilityHint).toBe('Matches your phone’s light or dark setting.');
     expect(screen.getByRole('radio', { name: 'System theme' })).toBeChecked();
@@ -105,6 +107,29 @@ describe('Appearance (task 5.2)', () => {
     await waitFor(() => expect(themeUpdates()).toEqual(['dark']));
     await waitFor(() => expect(stored(unsyncedThemeKey(USER_ID))).toBeNull());
     expect(screen.queryByTestId('appearance-not-synced')).toBeNull();
+  });
+
+  it.each([
+    ['Olive', 'olive'],
+    ['Retro', 'retro'],
+  ] as const)('applies and saves the %s theme (2026-12-04)', async (label, name) => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/appearance' });
+
+    await fireEvent.press(await screen.findByRole('radio', { name: `${label} theme` }));
+
+    expect(screen.getByRole('radio', { name: `${label} theme` })).toBeChecked();
+    expect(backgroundOf('appearance-screen')).toBe(themes[name].colors.background);
+    await waitFor(() => expect(stored('grow365-theme')).toBe(name));
+    await waitFor(() => expect(themeUpdates()).toEqual([name]));
+  });
+
+  it('reads a theme this version doesn’t know as System, and still loads the profile', async () => {
+    fake.profileRow.theme = 'neon' as never;
+
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+
+    expect(await screen.findByRole('header', { name: 'Alice' })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Appearance: System' })).toBeOnTheScreen();
   });
 
   it('keeps an offline choice on this phone and marks it for the account later', async () => {

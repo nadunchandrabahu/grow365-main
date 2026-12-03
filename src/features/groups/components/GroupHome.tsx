@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { Notice } from '@/components/Notice';
+import { PillButton } from '@/components/PillButton';
 import {
   mergeFeed,
   readTodayLabel,
@@ -222,11 +223,14 @@ export function GroupHome({
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Button
+            // A soft pill with an info mark (redesign, 2026-12-04), like Read more on Home.
+            <PillButton
               testID="group-info"
-              variant="link"
+              accessibilityRole="link"
               label="Group info"
               accessibilityLabel={`Group info for ${group.name}: members and settings`}
+              icon={{ ios: 'info.circle', android: 'info' }}
+              iconPlacement="leading"
               onPress={openInfo}
             />
           ),

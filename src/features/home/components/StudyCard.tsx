@@ -8,6 +8,7 @@ import Animated, {
   type AnimatedStyle,
 } from 'react-native-reanimated';
 
+import { PillButton } from '@/components/PillButton';
 import type { HomePage, HomeStudy } from '@/features/home/api/homeStudies';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
 import { useTheme, withAlpha } from '@/theme';
@@ -47,7 +48,7 @@ type Props = {
 /**
  * One day's card on Home (SPEC §2): the cover photo with the day, title and scripture over a dark
  * fade at its foot, and under it the date and the start of the summary. Tapping the card opens the
- * reader; More (shown only when the summary is cut short) opens the whole summary in a sheet.
+ * reader; Read more (shown only when the summary is cut short) opens the whole summary in a sheet.
  * A day without a study keeps its card with a calm note.
  */
 export function StudyCard({ page, coverMotion }: Props) {
@@ -195,22 +196,21 @@ function StudyCardBody({
         )}
       </Pressable>
       {study.summary && summaryCut ? (
+        // Its own button beside the card's, so a screen reader reaches both. Redesign
+        // (2026-12-04): a soft pill at the card's foot, on the right where the reading ends.
         <View
-          style={[styles.moreRow, { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs }]}
+          style={[
+            styles.moreRow,
+            { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
+          ]}
         >
-          <Pressable
+          <PillButton
             testID={`home-more-${page.relativeDay}`}
-            accessibilityRole="button"
+            label="Read more"
             accessibilityLabel={`More about ${day.toLowerCase()}’s study`}
-            hitSlop={spacing.sm}
+            icon={{ ios: 'chevron.right', android: 'chevron_right' }}
             onPress={() => router.push({ pathname: '/study/about/[id]', params: { id: study.id } })}
-            style={({ pressed }) => [
-              styles.more,
-              { paddingVertical: spacing.sm, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Text style={[typography.label, { color: colors.link }]}>More</Text>
-          </Pressable>
+          />
         </View>
       ) : null}
     </>
@@ -347,6 +347,5 @@ const styles = StyleSheet.create({
   placeholder: { alignItems: 'center' },
   accentBar: { width: 40, height: 4, borderRadius: 2 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
-  moreRow: { alignItems: 'flex-start' },
-  more: { minHeight: 32, justifyContent: 'center' },
+  moreRow: { alignItems: 'flex-end' },
 });

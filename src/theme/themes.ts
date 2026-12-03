@@ -3,11 +3,11 @@ import type { ColorSchemeName } from 'react-native';
 import { palette } from './tokens';
 
 /** What the person picks in Settings (R12); stored later as `profiles.theme`. */
-export const THEME_PREFERENCES = ['system', 'light', 'cream', 'dark'] as const;
+export const THEME_PREFERENCES = ['system', 'light', 'cream', 'dark', 'olive', 'retro'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 /** The themes that actually exist; `system` resolves to light or dark. */
-export const THEME_NAMES = ['light', 'cream', 'dark'] as const;
+export const THEME_NAMES = ['light', 'cream', 'dark', 'olive', 'retro'] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 /**
@@ -69,6 +69,8 @@ export type ThemeColors = {
 
 export type Theme = {
   name: ThemeName;
+  /** Light pages or dark ones, for things that come in two versions (Apple's button). */
+  scheme: 'light' | 'dark';
   colors: ThemeColors;
   /** Status bar content colour that reads on `background`. */
   statusBarStyle: 'light' | 'dark';
@@ -105,19 +107,115 @@ const lightText = {
   qrBackground: palette.white,
 } as const;
 
+/** The provider buttons and the QR code on light pages (their own colours, in every light theme). */
+const lightFixed = {
+  googleButton: lightText.googleButton,
+  onGoogleButton: lightText.onGoogleButton,
+  googleButtonOutline: lightText.googleButtonOutline,
+  facebookButton: lightText.facebookButton,
+  onFacebookButton: lightText.onFacebookButton,
+  appleButton: lightText.appleButton,
+  onAppleButton: lightText.onAppleButton,
+  qrCode: lightText.qrCode,
+  qrBackground: lightText.qrBackground,
+} as const;
+
+/** The same on dark pages. */
+const darkFixed = {
+  googleButton: palette.googleDark,
+  onGoogleButton: palette.googleInkDark,
+  googleButtonOutline: palette.googleOutlineDark,
+  facebookButton: palette.facebookBlue,
+  onFacebookButton: palette.white,
+  appleButton: palette.white,
+  onAppleButton: palette.appleBlack,
+  qrCode: palette.brandBlue,
+  qrBackground: palette.white,
+} as const;
+
 export const themes: Record<ThemeName, Theme> = {
   light: {
     name: 'light',
+    scheme: 'light',
     statusBarStyle: 'dark',
     colors: { background: palette.white, surface: palette.cream, ...lightText },
   },
   cream: {
     name: 'cream',
+    scheme: 'light',
     statusBarStyle: 'dark',
     colors: { background: palette.cream, surface: palette.white, ...lightText },
   },
+  /**
+   * Olive (2026-12-04, the human's request): sage paper with white-ish cards, deep olive ink,
+   * olive buttons and links, the brand orange for highlights. Covers fade to a deep olive.
+   */
+  olive: {
+    name: 'olive',
+    scheme: 'light',
+    statusBarStyle: 'dark',
+    colors: {
+      background: palette.olive100,
+      surface: palette.olive50,
+      text: palette.olive950,
+      textMuted: palette.olive600,
+      heading: palette.olive800,
+      link: palette.olive700,
+      textAccent: palette.orangeText,
+      textDanger: palette.dangerLight,
+      primary: palette.olive700,
+      onPrimary: palette.white,
+      accent: palette.brandOrange,
+      onAccent: palette.ink,
+      danger: palette.dangerLight,
+      onDanger: palette.white,
+      icon: palette.olive700,
+      iconAccent: palette.orangeText,
+      outline: palette.olive500,
+      border: palette.olive300,
+      scrim: palette.oliveScrim,
+      onScrim: palette.cream,
+      brandPanel: palette.olive700,
+      ...lightFixed,
+    },
+  },
+  /**
+   * Retro (2026-12-04, the human's request): a warm dark theme like a 1970s record sleeve.
+   * Espresso pages, parchment text, mustard headings, teal buttons, the brand orange, and rust
+   * panels where a picture is missing.
+   */
+  retro: {
+    name: 'retro',
+    scheme: 'dark',
+    statusBarStyle: 'light',
+    colors: {
+      background: palette.espresso900,
+      surface: palette.espresso800,
+      text: palette.parchment,
+      textMuted: palette.parchmentMuted,
+      heading: palette.mustard,
+      link: palette.teal300,
+      textAccent: palette.brandOrange,
+      textDanger: palette.dangerDark,
+      primary: palette.teal300,
+      onPrimary: palette.espresso900,
+      accent: palette.brandOrange,
+      onAccent: palette.espresso900,
+      danger: palette.dangerDark,
+      onDanger: palette.espresso900,
+      icon: palette.parchment,
+      iconAccent: palette.brandOrange,
+      outline: palette.retroOutline,
+      border: palette.espresso600,
+      scrim: palette.espresso950,
+      onScrim: palette.parchment,
+      brandPanel: palette.rust,
+      ...darkFixed,
+    },
+  },
   dark: {
     name: 'dark',
+    scheme: 'dark',
     statusBarStyle: 'light',
     colors: {
       background: palette.navy900,
@@ -141,15 +239,7 @@ export const themes: Record<ThemeName, Theme> = {
       scrim: palette.navy900,
       onScrim: palette.cream,
       brandPanel: palette.brandBlue,
-      googleButton: palette.googleDark,
-      onGoogleButton: palette.googleInkDark,
-      googleButtonOutline: palette.googleOutlineDark,
-      facebookButton: palette.facebookBlue,
-      onFacebookButton: palette.white,
-      appleButton: palette.white,
-      onAppleButton: palette.appleBlack,
-      qrCode: palette.brandBlue,
-      qrBackground: palette.white,
+      ...darkFixed,
     },
   },
 };

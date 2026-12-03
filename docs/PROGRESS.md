@@ -18,7 +18,57 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-12-03 · Home day ruler, and the reader bar's buttons swapped (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+### 2026-12-04 · Read more and Group info as pills; Olive and Retro themes (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "the look of the "more" button on the home page bible study cards. and the look of the "group info" button on a group page. make them look more modern, stylish … let's also have two new themes: Olive and Retro, - make them cool!"
+Changed:
+- `src/components/PillButton.tsx` (new): a small secondary action as a soft pill, a light wash of the theme's primary with the label and an icon in its link colour, a hairline edge. Press: scale 0.95 and a deeper wash, 140 ms on the UI thread (wash only with Reduce Motion). 34 pt tall, hit slop to 48.
+- Home cards: More is now a "Read more ›" pill at the card's foot on the right (was a plain blue "More" on the left). Same testID and label.
+- Group page header: Group info is a pill with an info mark (was plain blue text). Same testID, role and label.
+- Themes: **Olive** (light: sage pages `#EEF0E2`, near-white cards, deep olive ink and headings, olive buttons and links `#4A5E1C`, the brand orange for highlights, covers fade to deep olive, olive picture panels) and **Retro** (dark: espresso pages `#241911`, parchment text, mustard headings `#F2C14E`, teal buttons and links `#7FD1BE`, the brand orange, rust picture panels). New palette entries in `tokens.ts` with their ratios; every pair passes the contrast rules in `themes.test.ts`.
+- `Theme.scheme` (light or dark): Apple's button follows it instead of the theme's name, so Retro gets the white Apple button like Dark.
+- Appearance lists six options; Olive and Retro have previews and descriptions.
+- `profile.ts`: a theme this version doesn't know reads as System, so an older app still loads a profile saved with Olive or Retro by a newer one. (Older installs such as test APK 1.2.0 don't have this; their profile would fail to load if the account picked Olive or Retro on a newer build.)
+- Migration `20261203190822_profile_themes_olive_retro.sql`: `profiles.theme` accepts `olive` and `retro`; anything else is still refused. pgTAP: Olive and Retro accepted.
+- SPEC R12 and §8 updated.
+- Cloud dev (standing OK): `db push --remote --dry-run` listed only `20261203190822_profile_themes_olive_retro.sql`, then pushed with `--yes`; `migration list --remote` matches (25 of 25). This migration must never be edited now.
+Proof:
+- `npm run verify:fast` → typecheck and lint clean; 64 suites, 1171 tests passed (new: Olive and Retro applied and saved, an unknown account theme reads as System, the scheme/status bar/Apple button rules, contrast for every pair in both new themes, Read more label).
+- `npm run test:db` → 27 files, 1058 tests passed (Olive and Retro accepted; 'neon' still refused).
+- e2e (`--include-tags theme,home,admins,smoke -e METRO_URL=http://10.0.2.2:8082`) → 6/6 passed (Auth session, Groups admins, Health, Home, Launch, Themes); Home again after the wash fix → passed. A first try without `METRO_URL` loaded the human's cloud Metro and failed at sign-in on every flow (nothing written); a `db reset` of the local stack was done along the way, not needed.
+- Screenshots checked: `theme-olive-{home,journal,groups}`, `appearance-olive`, `theme-retro-{home,journal,groups}`, `appearance-retro` (readable, olive/teal buttons, orange chip, rust and olive panels), `home-today-light`/`-dark` (Read more pill bottom-right), and an ad hoc shot of a group header in light (Group info pill; the emulator's dark toggle didn't change Alice's theme there).
+- Found by measuring screenshot pixels: a colour transition on the pill settled at about half the wash after a re-render. The pressed wash is now a separate layer that only fades; re-measured at exactly 10% before and after.
+Device check (human, Pixel, Metro restarted or app reloaded):
+1. Home: a card whose summary is cut shows "Read more ›" as a soft pill bottom-right; pressing it settles and opens the summary sheet.
+2. A group: the header shows "ⓘ Group info" as a pill; it opens Group info.
+3. Profile → Appearance: pick Olive, look round Home, Journal, Groups and a group; then Retro the same. Text easy to read, nothing in the old blue where it looks wrong. Pick your usual theme again after.
+Not verified / risks: iPhone not checked (blocked on the Apple account); on iOS 26 a header button may get the system's glass capsule around the pill, which could look doubled. Feel of the press needs the phone.
+Next: the human's device check, then commit.
+
+---
+
+### 2026-12-03 · Groups as tiles, and a UI pass over the other screens (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
+Human: "let's improve the look of the "my groups" page and "discover" groups pages … bigger tiles, 2 columns … fluid animations", then "just go through all the screens, improve the ui, where you think it is appropriate".
+Changed:
+- `groups/components/GroupTile.tsx` (new; replaces `GroupRow` in both lists): a card with the group's picture on top (4:3) or its first letter on a brand-blue panel (the angle of light varies per group), a lock disc on the picture for password groups, then the name, two lines of description, the member count with an icon and the person's place in the group. Two across on a phone, three from 720 pt. Press: a small settle (scale 0.97, 160 ms, UI thread); the first six tiles rise in one after another (260 ms, 40 ms apart; fade only with Reduce Motion). Skeleton tiles while loading. Labels and testIDs unchanged.
+- Discover's search: one slim rounded field with a magnifier, a Clear search button once something is typed, and a primary-coloured edge while typing (was a labelled form field).
+- `src/components/InfoList.tsx`: the settings-style cards moved here from groups (groups re-exports them); rows can show an outward arrow for browser pages and take a hint.
+- Profile: rows grouped into titled cards with icons, Account (Edit profile, Change password, Moderation with the open count on the right), Settings (Appearance, Notifications), About (Privacy, Terms, Help, outward arrow + "Opens in your browser"), then Sign out and, apart, Delete account in red. Was a stack of separate grey pills.
+- Member sheet (a person in a group): the actions as icon rows in cards, Report and Block, then Make admin and Make owner, then Remove from group in red on its own (was five same-weight buttons).
+- My Studies: the no-cover thumbnail is the brand panel with a book (was a small orange dash), and why a study is kept shows as chips with icons (Bookmarked, journal entries, group posts).
+- Kept as they are after review: Home, the reader, Journal entries and editor, sign-in and sign-up, Appearance, Delete account, compose, report, moderation queue and invite (already clear and consistent).
+Proof:
+- `npm run verify:fast` → 64 suites, 1097 passed (new: tile grid sizing, Clear search, Profile sections and browser hints; My Studies' reasons checked per chip).
+- Groups flows on the tiles (emulator, local stack, Metro 8082), `npm run e2e -- --include-tags groups,smoke`: Auth session, Group push offer, Groups admins, create, discussion, invites, join and picture → 8 passed, 0 failed, then Claude Code stopped the run for low PC memory before the rest of smoke (`artifacts/logs/e2e-groups-tiles.log`).
+- Screenshots checked: `groups-discover-light`/`-dark` (tiles, lock disc, two across), `groups-mine-joined-light`.; after the UI pass, `profile-links-light`/`-dark` (Account / Settings / About cards with icons, outward arrows), `profile-moderation-light` (Moderation with "4 open reports" on the right), `member-sheet-admin-light` (icon rows, Remove from group in red), `library-light` (brand panel with a book, Bookmarked chip), `theme-dark-groups`.
+- UI pass flows, `npm run e2e -- --include-tags profile,library,admins,moderation,notifications,theme,smoke` → **12/12 passed** (Auth session, Delete account, Group push offer, Groups admins, Health, Launch, Bookmarks and My Studies, Moderation, Notifications, Profile links, Profile, Themes; `artifacts/logs/e2e-ui-pass.log`).
+Device check (human):
+1. Groups tab: tiles two across; they rise in when the tab opens, settle when pressed; a group with a picture shows it on its tile.   [ ] Android  [ ] iPhone
+2. Discover: type in the search, then tap the × to clear it.   [ ] Android  [ ] iPhone
+3. Profile: the Account / Settings / About cards; Privacy opens the browser.   [ ] Android  [ ] iPhone
+4. In a group you own, tap a member: the actions as rows, Remove from group in red.   [ ] Android  [ ] iPhone
+Not verified / risks: motion feel; Group tiles with long names at the largest text size (two lines then cut).
+
+### 2026-12-03 · Home day ruler, and the reader bar's buttons swapped (human's request, outside the PLAN tasks) · RULER ROLLED BACK; SWAP AWAITING DEVICE CHECK
 Human: "move the bookmark button to the right and write a journal button to the left … on the home screen above the carousel … a slider that shows which day of the year this bible study belongs to … before you do this push to git so we can try different looks". Pushed first: `5334865` (1.2.0 test build) and `283c52e` (reader opening screen), `2bd7e27..283c52e`. The Ralph loop for the reader was cancelled, since this request replaces it.
 Changed:
 - Reader bar: Write in journal on the left, Bookmark on the right.
@@ -33,7 +83,7 @@ Device check (human):
 2. Tap left of the orange marker → yesterday's card; drag the ruler left → the next day.   [ ] Android  [ ] iPhone
 3. Reader: Write in journal is on the left, Bookmark on the right.   [ ] Android  [ ] iPhone
 Not verified / risks: the motion feel; a drag on the ruler moves one day when the finger lifts (it doesn't track the finger: that needs the gesture handler's root view, an app-wide change); TalkBack's adjust gesture on a real phone.
-Not committed yet: the human wants to try different looks first.
+Rolled back the same day (human: "we need to roll back on that change"): the day ruler is off `main` and kept on the local branch `experiment/home-day-ruler` (`a0ecfb1`, not pushed) in case it comes back; the reader bar's swap (Write in journal left, Bookmark right) stays on `main`.
 
 ### 2026-12-03 · Reader opening screen and reading bar (human's request, outside the PLAN tasks) · AWAITING DEVICE CHECK
 Human: "improve on the user interface especially the look of the interface when a user presses on the bible study and there is a loading screen … use the app logo there, change the bookmark and journal buttons, position, look, feel, animations" (Ralph loop, up to 5 rounds).

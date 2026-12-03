@@ -1,4 +1,4 @@
-# From Profile: Appearance, pick THEME (system, light, cream or dark), back to Profile (task 5.2).
+# From Profile: Appearance, pick THEME (system, light, cream, dark, olive or retro), back to Profile (task 5.2).
 # The choice is saved to the signed-in account, so flows that change it must end on `system`.
 appId: ${APP_ID}
 env:

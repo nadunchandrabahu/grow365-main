@@ -35,7 +35,7 @@ const LOGO_SIZE = 20;
  * route guards take over once Supabase reports the session.
  */
 export function SocialSignInButtons({ testID }: { testID: string }) {
-  const { colors, spacing, radii, typography, minTouchTarget, name } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget, scheme } = useTheme();
   const signIn = useSocialSignIn();
   const [apple, setApple] = useState<'native' | 'browser' | null>(null);
   const google = isGoogleAvailable(requireEnv(), Platform.OS);
@@ -111,7 +111,7 @@ export function SocialSignInButtons({ testID }: { testID: string }) {
             'apple',
             colors.appleButton,
             colors.onAppleButton,
-            name === 'dark' ? APPLE_LOGO_BLACK : APPLE_LOGO_WHITE,
+            scheme === 'dark' ? APPLE_LOGO_BLACK : APPLE_LOGO_WHITE,
           )
         : null}
       {apple === 'native' ? (
@@ -120,7 +120,7 @@ export function SocialSignInButtons({ testID }: { testID: string }) {
           accessibilityLabel={LABELS.apple}
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
           buttonStyle={
-            name === 'dark'
+            scheme === 'dark'
               ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
               : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
           }

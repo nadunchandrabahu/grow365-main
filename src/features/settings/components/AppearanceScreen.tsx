@@ -9,6 +9,8 @@ export const THEME_LABELS: Record<ThemePreference, string> = {
   light: 'Light',
   cream: 'Cream',
   dark: 'Dark',
+  olive: 'Olive',
+  retro: 'Retro',
 };
 
 const DESCRIPTIONS: Record<ThemePreference, string> = {
@@ -16,6 +18,8 @@ const DESCRIPTIONS: Record<ThemePreference, string> = {
   light: 'White pages with blue headings.',
   cream: 'Warm cream pages with blue headings.',
   dark: 'Deep navy pages for low light.',
+  olive: 'Soft sage pages with deep olive headings.',
+  retro: 'Warm brown pages with mustard and teal, for low light.',
 };
 
 /**

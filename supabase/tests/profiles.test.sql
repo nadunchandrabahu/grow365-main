@@ -2,7 +2,7 @@
 -- select own; insert by trigger only; update own (name, avatar, theme, timezone); delete never
 -- from the app (account deletion, task 1.5).
 begin;
-select plan(50);
+select plan(52);
 
 -- Shape --------------------------------------------------------------------------------------
 select has_table('public', 'profiles', 'profiles exists');
@@ -99,6 +99,11 @@ select throws_ok(
   'P0001', 'INVALID_DISPLAY_NAME', 'control characters are refused');
 select throws_ok($$ update public.profiles set theme = 'neon' where id = (select auth.uid()) $$,
   '23514', null, 'an unknown theme is refused');
+-- Olive and Retro (2026-12-04).
+select lives_ok($$ update public.profiles set theme = 'olive' where id = (select auth.uid()) $$,
+  'alice can choose the Olive theme');
+select lives_ok($$ update public.profiles set theme = 'retro' where id = (select auth.uid()) $$,
+  'alice can choose the Retro theme');
 select lives_ok(
   format($$ update public.profiles set avatar_path = '%s/avatar.jpg' where id = (select auth.uid()) $$,
     tests.get_supabase_uid('alice')),
