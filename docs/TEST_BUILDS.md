@@ -26,7 +26,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
 
-**Next version: 1.2.0 (versionCode 2).** Update this line after each build.
+**Next version: 1.4.0 (versionCode 3).** Update this line after each build.
 
 ## How to build one
 
@@ -59,7 +59,7 @@ What testers get:
 Until the Apple Developer account exists, iPhone users can't install the app; TestFlight is the route after that. Until then they use it in the browser through Appetize, which runs an iOS simulator build:
 
 1. `npx eas build --profile ios-simulator --platform ios` (ask the human first; it needs no Apple credentials).
-2. Download the `.tar.gz` to `artifacts/ios/grow365-preview-ios-simulator.tar.gz`. Check Info.plist and the bundle, as for the APK.
+2. Download the `.tar.gz` to `artifacts/ios/grow365-preview-ios-simulator-<version>.tar.gz` (1.0.0's file has no version in its name). Check Info.plist and the bundle, as for the APK.
 3. The human uploads it on Appetize as a new version of the existing app, so the shared link stays the same.
 
 It uses the same version as the APK built from the same code. In the log, the Version column then reads "(iOS sim)".
@@ -70,3 +70,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 |---|---|---|---|---|
 | 1.0.0 | 1 | 2026-12-02 | Everything up to task 6.1a (group tabs and "I prayed"). | `artifacts/apk/Grow365-Preview-1.0.0.apk` |
 | 1.0.0 (iOS sim) | 1 | 2026-12-02 | Same code as the 1.0.0 APK, plus the iOS pods fix. EAS build `687991c9`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator.tar.gz` |
+| 1.2.0 | 2 | 2026-12-03 | Adds group admins (6.1b), group pictures (6.1c), the Groups redesign, and invites with a QR code, scanner and links (6.1d). Needed by anyone in a group with an admin: 1.0.0 errors there. | `artifacts/apk/Grow365-Preview-1.2.0.apk` |
+| 1.2.0 (iOS sim) | 1 | 2026-12-03 | Same code as the 1.2.0 APK. EAS build `c60ad552`. Appetize has no camera, so the scanner shows its no-camera screen there. | `artifacts/ios/grow365-preview-ios-simulator-1.2.0.tar.gz` |
