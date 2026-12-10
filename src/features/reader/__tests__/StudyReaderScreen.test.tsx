@@ -1,12 +1,13 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, Alert, Linking } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
+import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // Task 2.5. Env, the Supabase client and the WebView (stand-in in jest.setup.js) are the
@@ -286,7 +287,6 @@ describe('StudyReaderScreen bookmark', () => {
   it('shows a bookmarked study as bookmarked, and removes it straight away while it’s on Home', async () => {
     fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
     fake.rpcResults.home_studies = { data: [HOME_TODAY], error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await openReader();
     const button = await screen.findByRole('button', { name: 'Remove bookmark' });
     await waitFor(() =>
@@ -294,7 +294,7 @@ describe('StudyReaderScreen bookmark', () => {
     );
     fake.rpcResults.my_library = { data: [], error: null };
     await fireEvent.press(button);
-    expect(alert).not.toHaveBeenCalled();
+    expect(noDialog()).toBe(true);
     expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
     expect(await screen.findByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
   });
@@ -303,18 +303,15 @@ describe('StudyReaderScreen bookmark', () => {
     fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
     fake.rpcResults.home_studies = { data: [], error: null }; // 29 Nov is no longer on Home
     jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
-    const alert = jest.spyOn(Alert, 'alert');
     await openReader();
     await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
-    expect(alert).toHaveBeenCalledWith(
-      'Remove bookmark?',
-      expect.stringContaining('won’t open again'),
-      expect.any(Array),
-    );
+    const dialog = await expectDialog('Remove bookmark?', /won’t open again/);
     expect(fake.deletes).not.toHaveBeenCalled();
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
-    expect(buttons.map((b) => b.text)).toEqual(['Keep', 'Remove']);
-    await act(async () => buttons.find((b) => b.text === 'Remove')?.onPress?.());
+    expect(dialog.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Remove',
+      'Keep',
+    ]);
+    await answerDialog('Remove');
     expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
   });
 
@@ -322,10 +319,9 @@ describe('StudyReaderScreen bookmark', () => {
     fake.rpcResults.my_library = { data: [{ ...LIBRARY_ROW, journal_count: 2 }], error: null };
     fake.rpcResults.home_studies = { data: [], error: null };
     jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
-    const alert = jest.spyOn(Alert, 'alert');
     await openReader();
     await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
-    expect(alert).not.toHaveBeenCalled();
+    expect(noDialog()).toBe(true);
     expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
   });
 
@@ -334,7 +330,6 @@ describe('StudyReaderScreen bookmark', () => {
       data: null,
       error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
     };
-    const alert = jest.spyOn(Alert, 'alert');
     await openReader();
     const button = await screen.findByRole('button', { name: 'Bookmark this study' });
     // Offline: the refetch afterwards fails too, so only the rollback can undo the change.
@@ -343,12 +338,11 @@ describe('StudyReaderScreen bookmark', () => {
       error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
     };
     await fireEvent.press(button);
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(
-        'Bookmark not changed',
-        'You’re offline. Connect to the internet to change the bookmark.',
-      ),
+    await expectDialog(
+      'Bookmark not changed',
+      'You’re offline. Connect to the internet to change the bookmark.',
     );
+    await answerDialog('OK');
     await waitFor(() =>
       expect(fake.rpc.mock.calls.filter(([n]) => n === 'my_library').length).toBe(2),
     );

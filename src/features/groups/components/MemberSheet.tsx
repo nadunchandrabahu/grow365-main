@@ -1,9 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { ICONS, InfoCard, InfoRow, type RowIcon } from '@/components/InfoList';
 import { FormMessage } from '@/components/form/FormMessage';
+import { SheetActions, SheetFrame } from '@/components/Sheet';
 import {
   useGroupMembers,
   useMyBlocks,
@@ -40,27 +42,22 @@ export function MemberSheet() {
   const removeMember = useRemoveMember();
   const transfer = useTransferOwnership();
   const setAdmin = useSetGroupAdmin();
+  const { confirm, dialog } = useConfirm();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/groups'));
-  const frame = { backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg };
-
   if (members.isPending && groupId !== null) {
-    return (
-      <View testID="member-sheet" style={[frame, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading" color={colors.primary} />
-      </View>
-    );
+    return <SheetFrame testID="member-sheet" loading />;
   }
   const person = members.data?.find((m) => m.id === personId);
   if (!person || groupId === null) {
     return (
-      <View testID="member-sheet" style={frame}>
+      <SheetFrame testID="member-sheet">
         <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
           {members.isError ? 'We couldn’t load this person.' : 'They’re no longer in this group.'}
         </Text>
-        <View style={styles.start}>
-          <Button testID="member-close" variant="secondary" label="Close" onPress={close} />
-        </View>
-      </View>
+        <SheetActions>
+          <Button testID="member-close" variant="secondary" label="Close" block onPress={close} />
+        </SheetActions>
+      </SheetFrame>
     );
   }
 
@@ -76,64 +73,50 @@ export function MemberSheet() {
   const confirmBlock = () =>
     blocked
       ? block.mutate({ personId: person.id, blocked: false })
-      : Alert.alert(
-          `Block ${person.name}?`,
-          'You won’t see anything they write, in any group. They aren’t told. You can unblock them here.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Block',
-              style: 'destructive',
-              onPress: () => block.mutate({ personId: person.id, blocked: true }),
-            },
-          ],
-        );
+      : confirm({
+          title: `Block ${person.name}?`,
+          message:
+            'You won’t see anything they write, in any group. They aren’t told. You can unblock them here.',
+          confirmLabel: 'Block',
+          destructive: true,
+          icon: MEMBER_ICONS.block,
+          onConfirm: () => block.mutate({ personId: person.id, blocked: true }),
+        });
   const confirmRemove = () =>
-    Alert.alert(
-      `Remove ${person.name}?`,
-      'They’ll leave the group. Their posts stay. They can join again unless the group asks for a password they don’t know.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () =>
-            removeMember.mutate({ groupId, personId: person.id }, { onSuccess: close }),
-        },
-      ],
-    );
+    confirm({
+      title: `Remove ${person.name}?`,
+      message:
+        'They’ll leave the group. Their posts stay. They can join again unless the group asks for a password they don’t know.',
+      confirmLabel: 'Remove',
+      destructive: true,
+      icon: MEMBER_ICONS.remove,
+      onConfirm: () => removeMember.mutate({ groupId, personId: person.id }, { onSuccess: close }),
+    });
   const confirmTransfer = () =>
-    Alert.alert(
-      `Make ${person.name} the owner?`,
-      'They’ll be able to change the group, manage admins and members, and delete it. You’ll stay as an admin.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Make owner',
-          onPress: () => transfer.mutate({ groupId, personId: person.id }, { onSuccess: close }),
-        },
-      ],
-    );
+    confirm({
+      title: `Make ${person.name} the owner?`,
+      message:
+        'They’ll be able to change the group, manage admins and members, and delete it. You’ll stay as an admin.',
+      confirmLabel: 'Make owner',
+      icon: MEMBER_ICONS.owner,
+      onConfirm: () => transfer.mutate({ groupId, personId: person.id }, { onSuccess: close }),
+    });
   const admin = person.role === 'admin';
   const confirmAdmin = () =>
-    Alert.alert(
-      admin ? `Remove ${person.name} as admin?` : `Make ${person.name} an admin?`,
-      admin
+    confirm({
+      title: admin ? `Remove ${person.name} as admin?` : `Make ${person.name} an admin?`,
+      message: admin
         ? 'They’ll stay in the group as a member.'
         : 'Admins can edit the group’s name, description and password, remove members and delete posts.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: admin ? 'Remove as admin' : 'Make admin',
-          onPress: () => setAdmin.mutate({ groupId, personId: person.id, admin: !admin }),
-        },
-      ],
-    );
+      confirmLabel: admin ? 'Remove as admin' : 'Make admin',
+      icon: MEMBER_ICONS.admin,
+      onConfirm: () => setAdmin.mutate({ groupId, personId: person.id, admin: !admin }),
+    });
 
   return (
-    <View testID="member-sheet" style={frame}>
+    <SheetFrame testID="member-sheet">
       <View style={[styles.who, { gap: spacing.md }]}>
-        <MemberAvatar name={person.name} url={person.avatarUrl} size={56} />
+        <MemberAvatar name={person.name} url={person.avatarUrl} size={64} />
         <View style={[styles.fill, { gap: spacing.xxs }]}>
           <View style={[styles.who, { gap: spacing.sm }]}>
             <Text
@@ -226,9 +209,10 @@ export function MemberSheet() {
           testID="member-error"
           message={failure ? groupActionErrorMessage(failure) : null}
         />
-        <Button testID="member-close" variant="link" label="Close" onPress={close} />
+        <Button testID="member-close" variant="secondary" label="Close" block onPress={close} />
       </View>
-    </View>
+      {dialog}
+    </SheetFrame>
   );
 }
 
@@ -241,8 +225,6 @@ const MEMBER_ICONS = {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  centered: { alignItems: 'center', justifyContent: 'center' },
-  start: { alignSelf: 'flex-start' },
   who: { flexDirection: 'row', alignItems: 'center' },
   shrink: { flexShrink: 1 },
 });

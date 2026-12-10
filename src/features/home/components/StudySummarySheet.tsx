@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Button } from '@/components/form/Button';
+import { SheetActions, SheetFrame, SheetHeader } from '@/components/Sheet';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
 import { useTheme } from '@/theme';
@@ -17,67 +18,69 @@ export function StudySummarySheet() {
   const params = useLocalSearchParams<{ id: string }>();
   const studyId = typeof params.id === 'string' && UUID.test(params.id) ? params.id : null;
   const router = useRouter();
-  const { colors, spacing, typography } = useTheme();
+  const { colors, typography } = useTheme();
   const home = useHomePages();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
-  const frame = { backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg };
-
   if (home.isPending) {
-    return (
-      <View testID="study-about-sheet" style={[frame, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading" color={colors.primary} />
-      </View>
-    );
+    return <SheetFrame testID="study-about-sheet" loading />;
   }
   const page = home.data?.find((p) => p.study !== null && p.study.id === studyId);
   const study = page?.study;
   if (!page || !study) {
     return (
-      <View testID="study-about-sheet" style={frame}>
+      <SheetFrame testID="study-about-sheet">
         <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
           This study isn’t on Home any more.
         </Text>
-        <View style={styles.start}>
-          <Button testID="study-about-close" variant="secondary" label="Close" onPress={close} />
-        </View>
-      </View>
+        <SheetActions>
+          <Button
+            testID="study-about-close"
+            variant="secondary"
+            label="Close"
+            block
+            onPress={close}
+          />
+        </SheetActions>
+      </SheetFrame>
     );
   }
 
   return (
-    <View testID="study-about-sheet" style={frame}>
-      <View style={{ gap: spacing.xs }}>
-        <Text style={[typography.label, { color: colors.textAccent }]}>
-          {`${relativeDayLabel(page.relativeDay)}, ${formatStudyDate(page.date)}`}
-        </Text>
-        <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
-          {study.title}
-        </Text>
-        {study.scriptureRef ? (
-          <Text style={[typography.body, { color: colors.textMuted }]}>{study.scriptureRef}</Text>
-        ) : null}
-      </View>
+    <SheetFrame testID="study-about-sheet">
+      <SheetHeader
+        eyebrow={`${relativeDayLabel(page.relativeDay)}, ${formatStudyDate(page.date)}`}
+        title={study.title}
+        description={study.scriptureRef ?? undefined}
+      />
       {study.summary ? (
         <ScrollView style={styles.summary} contentContainerStyle={styles.summaryContent}>
           <Text style={[typography.body, { color: colors.text }]}>{study.summary}</Text>
         </ScrollView>
       ) : null}
-      <View style={{ gap: spacing.sm }}>
+      <SheetActions>
         <Button
           testID="study-about-open"
           label="Open study"
+          block
+          icon={OPEN_ICON}
           accessibilityLabel={`Open study: ${study.title}`}
           onPress={() => router.replace({ pathname: '/study/[id]', params: { id: study.id } })}
         />
-        <Button testID="study-about-close" variant="link" label="Close" onPress={close} />
-      </View>
-    </View>
+        <Button
+          testID="study-about-close"
+          variant="secondary"
+          label="Close"
+          block
+          onPress={close}
+        />
+      </SheetActions>
+    </SheetFrame>
   );
 }
 
+const OPEN_ICON = { ios: 'book', android: 'menu_book' } as const;
+
 const styles = StyleSheet.create({
-  centered: { alignItems: 'center', justifyContent: 'center' },
-  start: { alignSelf: 'flex-start' },
   summary: { flexGrow: 0 },
   summaryContent: { flexGrow: 0 },
 });

@@ -198,7 +198,8 @@ env:
 - extendedWaitUntil:
     visible: Delete Reminder Readers?
     timeout: 5000
-- tapOn: Delete
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible:
       id: groups-screen

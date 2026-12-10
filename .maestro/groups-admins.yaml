@@ -87,7 +87,7 @@ env:
     visible: Make Carol an admin?
     timeout: 5000
 - tapOn:
-    id: android:id/button1
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible: Remove as admin
     timeout: 10000
@@ -148,7 +148,7 @@ env:
     visible: Delete Bob’s post?
     timeout: 5000
 - tapOn:
-    id: android:id/button1
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible: This message was deleted by an admin.
     timeout: 15000
@@ -232,7 +232,7 @@ env:
     visible: Remove Carol as admin?
     timeout: 5000
 - tapOn:
-    id: android:id/button1
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible: Make admin
     timeout: 10000

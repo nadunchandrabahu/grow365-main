@@ -128,7 +128,8 @@ onFlowComplete:
     visible: 'Remove bookmark\?'
     timeout: 10000
 - takeScreenshot: screens/reader-remove-bookmark-light
-- tapOn: Remove
+- tapOn:
+    id: confirm-dialog-confirm
 - runFlow: subflows/show-reader-bars.yaml
 - extendedWaitUntil:
     visible:

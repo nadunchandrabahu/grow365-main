@@ -143,7 +143,8 @@ env:
     timeout: 15000
 - tapOn:
     id: journal-delete
-- tapOn: Delete
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     notVisible: Written from the reader.
     timeout: 15000

@@ -1,7 +1,11 @@
+import { SymbolView } from 'expo-symbols';
 import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
+
+const EYE = { ios: 'eye', android: 'visibility' } as const;
+const EYE_SLASH = { ios: 'eye.slash', android: 'visibility_off' } as const;
 
 export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string;
@@ -29,11 +33,20 @@ export function TextField({
   editable = true,
   minHeight,
   ref,
+  onFocus,
+  onBlur,
   ...inputProps
 }: TextFieldProps) {
-  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget, scheme } = useTheme();
   const [revealed, setRevealed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const describedBy = error ?? hint;
+  const edge = error ? colors.textDanger : focused ? colors.primary : colors.outline;
+  // The focus ring sits outside the field (a spread shadow), so focusing never shifts the layout.
+  const ring =
+    focused && editable
+      ? `0px 0px 0px 3px ${withAlpha(error ? colors.textDanger : colors.primary, scheme === 'dark' ? 0.3 : 0.16)}`
+      : undefined;
 
   return (
     <View style={{ gap: spacing.xs }}>
@@ -42,11 +55,12 @@ export function TextField({
         style={[
           styles.row,
           {
-            minHeight: minTouchTarget,
-            borderRadius: radii.md,
-            borderColor: error ? colors.textDanger : colors.outline,
+            minHeight: minTouchTarget + spacing.xs,
+            borderRadius: radii.lg - spacing.xxs,
+            borderColor: edge,
             backgroundColor: colors.surface,
             opacity: editable ? 1 : 0.7,
+            boxShadow: ring,
           },
         ]}
       >
@@ -61,7 +75,17 @@ export function TextField({
           autoCapitalize={password ? 'none' : inputProps.autoCapitalize}
           autoCorrect={password ? false : inputProps.autoCorrect}
           placeholderTextColor={colors.textMuted}
+          selectionColor={colors.primary}
+          cursorColor={colors.primary}
           {...inputProps}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           style={[
             styles.input,
             typography.body,
@@ -89,9 +113,11 @@ export function TextField({
               },
             ]}
           >
-            <Text style={[typography.label, { color: colors.link }]}>
-              {revealed ? 'Hide' : 'Show'}
-            </Text>
+            <SymbolView
+              name={revealed ? EYE_SLASH : EYE}
+              size={20}
+              tintColor={focused ? colors.icon : colors.textMuted}
+            />
           </Pressable>
         ) : null}
       </View>

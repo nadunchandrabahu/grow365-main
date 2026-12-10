@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
   LinearTransition,
@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { SwitchRow } from '@/components/form/SwitchRow';
@@ -264,6 +265,7 @@ function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
   const router = useRouter();
   const setImage = useSetGroupImage();
   const removeImage = useRemoveGroupImage();
+  const { confirm, dialog } = useConfirm();
   const [preparing, setPreparing] = useState(false);
   const [status, setStatus] = useState<PictureStatus>({ kind: 'idle' });
   const working = preparing || setImage.isPending || removeImage.isPending;
@@ -298,29 +300,26 @@ function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
   };
 
   const confirmRemovePicture = () =>
-    Alert.alert(
-      'Remove the group’s picture?',
-      'Everyone will see the group’s first letter instead.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            setStatus({ kind: 'idle' });
-            void removeImage.mutateAsync(group.id).then(
-              () => setStatus({ kind: 'saved', message: 'Picture removed.' }),
-              (error: unknown) =>
-                setStatus({ kind: 'failed', message: groupImageErrorMessage(error, 'remove') }),
-            );
-          },
-        },
-      ],
-    );
+    confirm({
+      title: 'Remove the group’s picture?',
+      message: 'Everyone will see the group’s first letter instead.',
+      confirmLabel: 'Remove',
+      destructive: true,
+      icon: ICONS.removePicture,
+      onConfirm: () => {
+        setStatus({ kind: 'idle' });
+        void removeImage.mutateAsync(group.id).then(
+          () => setStatus({ kind: 'saved', message: 'Picture removed.' }),
+          (error: unknown) =>
+            setStatus({ kind: 'failed', message: groupImageErrorMessage(error, 'remove') }),
+        );
+      },
+    });
 
   const passwordValue = group.hasPassword ? 'On' : 'Off';
   return (
     <View style={{ gap: spacing.sm }}>
+      {dialog}
       <SectionHeading title="Group settings" />
       <InfoCard>
         {manager ? (
@@ -526,52 +525,46 @@ function LeaveSection({
   const router = useRouter();
   const leave = useLeaveGroup();
   const remove = useDeleteGroup();
+  const { confirm, dialog } = useConfirm();
   const owner = role === 'owner';
   const last = memberCount <= 1;
   const mustTransfer = owner && !last;
 
   const confirmLeave = () =>
-    Alert.alert(
-      `Leave ${group.name}?`,
-      last
+    confirm({
+      title: `Leave ${group.name}?`,
+      message: last
         ? 'You’re the only member, so leaving deletes the group and its conversation.'
         : 'You’ll stop seeing its conversation. Your posts stay.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: last ? 'Leave and delete' : 'Leave',
-          style: 'destructive',
-          // Navigate from the promise, not mutate's onSuccess: the refetch after leaving can
-          // unmount this section first, and mutate's callbacks don't run once it has (seen on
-          // the emulator, 2026-11-30). A failure shows from leave.error.
-          onPress: () =>
-            void leave
-              .mutateAsync({
-                groupId: group.id,
-                // Leaving last deletes the group: its picture goes first (6.1c).
-                clearImage: owner && last && group.imagePath !== null,
-              })
-              .then(onGone, () => undefined),
-        },
-      ],
-    );
+      confirmLabel: last ? 'Leave and delete' : 'Leave',
+      destructive: true,
+      icon: ICONS.leave,
+      // Navigate from the promise, not mutate's onSuccess: the refetch after leaving can
+      // unmount this section first, and mutate's callbacks don't run once it has (seen on
+      // the emulator, 2026-11-30). A failure shows from leave.error.
+      onConfirm: () =>
+        void leave
+          .mutateAsync({
+            groupId: group.id,
+            // Leaving last deletes the group: its picture goes first (6.1c).
+            clearImage: owner && last && group.imagePath !== null,
+          })
+          .then(onGone, () => undefined),
+    });
 
   const confirmDelete = () =>
-    Alert.alert(
-      `Delete ${group.name}?`,
-      'The group and its whole conversation will be removed for everyone. This can’t be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () =>
-            void remove
-              .mutateAsync({ groupId: group.id, hasImage: group.imagePath !== null })
-              .then(onGone, () => undefined),
-        },
-      ],
-    );
+    confirm({
+      title: `Delete ${group.name}?`,
+      message:
+        'The group and its whole conversation will be removed for everyone. This can’t be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: ICONS.deleteGroup,
+      onConfirm: () =>
+        void remove
+          .mutateAsync({ groupId: group.id, hasImage: group.imagePath !== null })
+          .then(onGone, () => undefined),
+    });
 
   const error = leave.isError
     ? groupActionErrorMessage(leave.error)
@@ -580,6 +573,7 @@ function LeaveSection({
       : null;
   return (
     <View style={{ gap: spacing.sm }}>
+      {dialog}
       <InfoCard>
         <InfoRow
           testID="group-leave"

@@ -18,6 +18,34 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-10 · UI refresh (overnight): sheets, confirm dialog, buttons and fields, Welcome, offer cards · DONE (Android; iPhone pending the Apple account)
+Human: "make the app feel modern, especially look at the menus and dialogs … (e.g. when you have to enter the password when joining a group) … introduce appropriate opaque elements … don't over do it … another place … the login/welcome screen." No new dependencies (no expo-blur); tokens and `withAlpha` only.
+Changed:
+- `src/components/Sheet.tsx` (new): `SheetFrame` (rounded top, Android grabber, loading in the same host view), `SheetHeader` (icon badge or avatar, title, eyebrow, description), `SheetActions`, `IconBadge`. `(app)/_layout.tsx`: `sheetCornerRadius` 28 on every formSheet.
+- Six sheets moved onto it: join password, group password, report (and its sent state), post actions (author avatar, quoted post, icon rows, Delete in its own danger card), member, study summary.
+- `src/components/ConfirmDialog.tsx` (new) + `useConfirm()`: the app's own dialog (navy scrim at 55%, card settling in over 220 ms, a fade only with Reduce Motion, icon badge, stacked full-width buttons, red for destructive, Back or scrim tap cancels). Replaces all 16 `Alert.alert` calls (group info, journal, moderation, edit profile, reader bookmark, member and post sheets, group password).
+- `Button`: press scale 0.97 (120 ms, none with Reduce Motion), pressed shade layer, soft-wash secondary, light-theme shadow on filled buttons, `block` and `icon` props. `TextField`: focus border and ring, eye icons for Show and Hide (labels unchanged).
+- `WelcomeScreen`: brand-blue hero (radial halo and warm glow over a linear gradient), logo in a translucent ring, a rounded panel rising over the hero with the sign-in choices; one entrance sequence (none with Reduce Motion).
+- `src/components/OfferCard.tsx` (new): Home's reminder offer and the group push offer (icon badge, faint primary wash). `Notice`: info icon and tint. `StudyLinkPicker`: book badge, turning chevron, options in a card with the chosen row tinted.
+- Tests: `ConfirmDialog.test.tsx` (9), `OfferCardNotice.test.tsx` (2); dialog helpers in `src/test/confirmDialog.ts`; group discussion, journal, moderation, edit profile and reader tests now answer the in-app dialog. Maestro: `android:id/button1` and text taps replaced with `confirm-dialog-confirm` in 12 flows; new screenshots `confirm-dialog-light/dark` and `group-post-actions-dark`.
+Proof:
+- `npm run verify:fast` → 67 suites, 1221 passed (typecheck and lint clean).
+- `npm run e2e` (run 3) → **12 passed, 0 failed, 14 not run**: Auth session, Change password, Delete account, Group push offer, Groups admins, Groups create, Groups discussion, Groups invites, Groups join, Groups picture, Health, Home passed. Then Claude Code stopped the emulator, Metro and the run because the PC ran low on memory; Journal was cut off mid-flow ("device offline") and the remaining 13 failed in milliseconds with no device. Not run: Journal, Launch, Bookmarks and My Studies, Moderation, Notifications, Password reset, Profile links, Profile, Reader, Sign up, Social sign-in and Terms, Reader spike, Streak, Themes.
+- 2026-12-11 `npm run e2e` (run 4, after `npx supabase db reset` and `docker start supabase_edge_runtime_grow365`; Pixel_10_Pro emulator, local Metro) → **23 passed, 3 failed** of 26. The 3 failures were the PC running out of memory, not the app: Auth session (the app fell back to the launcher mid sign-in, first flow on a cold emulator), Journal (the tap on `reader-journal` took 6.3 s, past the bars' 5 s auto-hide) and Social sign-in and Terms (its helper could not start the Supabase CLI: Windows exit 0xC0000142, out of resources). Claude Code's memory guard also stopped the shell wrappers mid-run; the runner itself carried on. Re-run on their own: `npm run e2e -- --include-tags journal,social` → 2/2 passed; `npm run e2e:smoke` → 3/3 passed (Auth session, Health, Launch). Every flow has now passed on this code.
+- 2026-12-11 `npm run verify:fast` → 67 suites, 1221 passed (typecheck and lint clean).
+- Screenshots checked (2026-12-11): auth-welcome-light/dark, journal-editor-from-reader-light/dark, moderation-queue-light/dark.
+- Earlier runs, not counted: run 1 hit a stale local seed (studies ended 6 December, so no "today") and a stopped edge runtime (Delete account); fixed with `npx supabase db reset` (local) and `docker start supabase_edge_runtime_grow365`. Run 2 failed every flow in milliseconds because run 1's `maestro test` java was still holding the device; stopped it, smoke passed (3/3).
+- Screenshots checked: confirm-dialog-dark (red Block, Cancel, badge, scrim over the post sheet), group-post-actions-light, join-wrong-dark (lock badge, error, full-width buttons), group-push-offer-light/dark (offer card), group-compose-light (picker with today's study). Earlier, on the emulator by hand: welcome-light/dark, join sheet, sign-in fields.
+Device check (human):
+1. Groups → a group with a password → Join: rounded sheet with grabber and lock badge; a wrong password shows the error. [ ] iPhone [x] Android
+2. In a group, the ••• on someone's post → Block: the dialog appears over the sheet, Cancel and Back close it, Block works. [ ] iPhone [x] Android
+3. Sign out → Welcome: blue hero, logo ring, panel; motion is smooth; with Reduce Motion on it appears without movement. [ ] iPhone [x] Android
+4. Buttons press down slightly; text fields show a blue ring when focused. [ ] iPhone [x] Android
+Device result (2026-12-11): the human ran checks 1–4 on the Pixel (dev build, cloud dev Metro): all good. iPhone not checked (no Apple account yet).
+Not verified / risks: the 14 flows above (Journal, Reader and Moderation use the new dialog; Sign up and Themes cover Welcome). iOS not run: the dialog is an RN Modal shown from a formSheet (iOS presents it from the sheet), the native grabber plus our corner radius, and gradients. On Android the native header above a sheet greys in dark theme; that is the platform's sheet dim and was there before.
+Follow-up: the reader flows' tap-after-show (`subflows/show-reader-bars.yaml`) can miss the 5 s auto-hide when the emulator is slow; it passed on re-run, but a longer hide delay in e2e builds would steady it.
+Next: iPhone checks 1–4 once the Apple account and a device are available; otherwise back to the paused 6.1e stages.
+
 ### 2026-12-10 · D7 gap fix: Android Apple sign-ins store Apple's refresh token for revoking at deletion · DONE (Android; Pixel check passed)
 Human: "yes go ahead" (plan: app hands the token to apple-token, server checks it with Apple, delete-account revokes it), added the `APPLE_SERVICES_ID` secret on cloud dev, and OK'd deploying `apple-token`.
 Changed:

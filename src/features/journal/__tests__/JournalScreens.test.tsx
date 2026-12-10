@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert } from 'react-native';
 
 import * as draftLib from '@/features/journal/lib/drafts';
 import { draftStorageKey } from '@/features/journal/lib/drafts';
@@ -8,6 +7,7 @@ import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
+import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // Task 3.2: the Journal tab and the entry editor. Env, the Supabase client, the clock and the
@@ -359,21 +359,17 @@ describe('Journal editor', () => {
   });
 
   it('deletes an entry after confirming', async () => {
-    const alert = jest.spyOn(Alert, 'alert');
     await openJournal();
     await fireEvent.press(await screen.findByTestId('journal-entry-1'));
     await screen.findByTestId('journal-editor-screen');
     await fireEvent.press(screen.getByRole('link', { name: 'Delete entry' }));
-    expect(alert).toHaveBeenCalledWith(
-      'Delete this entry?',
-      'It will be removed for good. This can’t be undone.',
-      expect.any(Array),
-    );
-    const buttons = alert.mock.calls[0]?.[2] ?? [];
+    await expectDialog('Delete this entry?', 'It will be removed for good. This can’t be undone.');
     // Cancel does nothing.
-    buttons.find((b) => b.text === 'Cancel')?.onPress?.();
+    await answerDialog('Cancel');
+    expect(noDialog()).toBe(true);
     expect(fake.deletes).not.toHaveBeenCalled();
-    await act(async () => buttons.find((b) => b.text === 'Delete')?.onPress?.());
+    await fireEvent.press(screen.getByRole('link', { name: 'Delete entry' }));
+    await answerDialog('Delete');
     await waitFor(() => expect(fake.deletes).toHaveBeenCalledWith('journal_entries', 'id', ID(1)));
     expect(await screen.findByTestId('journal-screen')).toBeOnTheScreen();
   });

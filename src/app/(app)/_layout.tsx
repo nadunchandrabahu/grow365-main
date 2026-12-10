@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import type { NativeStackNavigationOptions } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { SHEET_CORNER_RADIUS } from '@/components/Sheet';
 import { ThemedStack } from '@/components/ThemedStack';
 import { useHeaderOptions } from '@/components/useHeaderOptions';
 import { useAuth } from '@/features/auth/components/AuthProvider';
@@ -51,6 +52,7 @@ export default function AppLayout() {
     presentation: 'formSheet',
     sheetAllowedDetents: 'fitToContents',
     sheetGrabberVisible: true,
+    sheetCornerRadius: SHEET_CORNER_RADIUS,
     headerShown: false,
   };
   return (

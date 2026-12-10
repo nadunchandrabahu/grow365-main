@@ -1,8 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
+import { ICONS, InfoCard, InfoRow, type RowIcon } from '@/components/InfoList';
+import { SheetActions, SheetFrame, SheetHeader } from '@/components/Sheet';
 import {
   useDeletePost,
   useGroupMembers,
@@ -11,6 +14,7 @@ import {
 } from '@/features/groups/api/discussion';
 import { managesGroup, useMyGroups, useUserId } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
+import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { FORMER_MEMBER, REMOVED_POST } from '@/features/groups/components/PostItem';
 import { groupActionErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
@@ -32,19 +36,15 @@ export function PostActionsSheet() {
   const mine = useMyGroups();
   const remove = useDeletePost();
   const block = useSetBlocked();
+  const { confirm, dialog } = useConfirm();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/groups'));
 
-  const frame = { backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg };
   if (post.data === undefined && post.isPending && postId !== null) {
-    return (
-      <View testID="post-actions" style={[frame, styles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading the post" color={colors.primary} />
-      </View>
-    );
+    return <SheetFrame testID="post-actions" loading loadingLabel="Loading the post" />;
   }
   if (!post.data || groupId === null || post.data.removedAt !== null) {
     return (
-      <View testID="post-actions" style={frame}>
+      <SheetFrame testID="post-actions">
         <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
           {post.isError
             ? 'We couldn’t load this post.'
@@ -52,102 +52,128 @@ export function PostActionsSheet() {
               ? REMOVED_POST
               : 'This post has been removed.'}
         </Text>
-        <View style={styles.start}>
-          <Button testID="post-actions-close" variant="secondary" label="Close" onPress={close} />
-        </View>
-      </View>
+        <SheetActions>
+          <Button
+            testID="post-actions-close"
+            variant="secondary"
+            label="Close"
+            block
+            onPress={close}
+          />
+        </SheetActions>
+      </SheetFrame>
     );
   }
 
   const current = post.data;
   const own = current.authorId === me;
   const manager = managesGroup(mine.data?.find((g) => g.id === groupId)?.role);
-  const authorName = members.data?.find((m) => m.id === current.authorId)?.name ?? FORMER_MEMBER;
+  const author = members.data?.find((m) => m.id === current.authorId);
+  const authorName = author?.name ?? FORMER_MEMBER;
   const failure = remove.error ?? block.error;
 
   const confirmDelete = () =>
-    Alert.alert(
-      own ? 'Delete your post?' : `Delete ${authorName}’s post?`,
-      own
+    confirm({
+      title: own ? 'Delete your post?' : `Delete ${authorName}’s post?`,
+      message: own
         ? 'It will be removed for everyone in the group, with its replies. This can’t be undone.'
         : `Everyone will see “${REMOVED_POST}” in its place. Its replies stay. This can’t be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => remove.mutate({ postId: current.id, own }, { onSuccess: close }),
-        },
-      ],
-    );
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: ICONS.removePicture,
+      onConfirm: () => remove.mutate({ postId: current.id, own }, { onSuccess: close }),
+    });
   const confirmBlock = () =>
-    Alert.alert(
-      `Block ${authorName}?`,
-      'You won’t see anything they write, in any group. They aren’t told. You can unblock them from their profile.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Block',
-          style: 'destructive',
-          onPress: () =>
-            block.mutate({ personId: current.authorId, blocked: true }, { onSuccess: close }),
-        },
-      ],
-    );
+    confirm({
+      title: `Block ${authorName}?`,
+      message:
+        'You won’t see anything they write, in any group. They aren’t told. You can unblock them from their profile.',
+      confirmLabel: 'Block',
+      destructive: true,
+      icon: POST_ICONS.block,
+      onConfirm: () =>
+        block.mutate({ personId: current.authorId, blocked: true }, { onSuccess: close }),
+    });
 
   return (
-    <View testID="post-actions" style={frame}>
-      <View style={{ gap: spacing.xs }}>
-        <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-          {own ? 'Your post' : `${authorName}’s post`}
-        </Text>
-        <Text numberOfLines={2} style={[typography.body, { color: colors.textMuted }]}>
+    <SheetFrame testID="post-actions">
+      <SheetHeader
+        title={own ? 'Your post' : `${authorName}’s post`}
+        accessory={<MemberAvatar name={authorName} url={author?.avatarUrl ?? null} size={44} />}
+      />
+      {/* The post itself, quoted, so it's clear which one these actions are for. */}
+      <View
+        style={[
+          styles.quote,
+          {
+            borderLeftColor: colors.accent,
+            paddingLeft: spacing.md,
+            marginTop: -spacing.xs,
+          },
+        ]}
+      >
+        <Text numberOfLines={3} style={[typography.body, { color: colors.textMuted }]}>
           {current.body}
         </Text>
       </View>
-      <View style={{ gap: spacing.sm }}>
+      <View style={{ gap: spacing.md }}>
         {!own ? (
-          <Button
-            testID="post-report"
-            variant="secondary"
-            label="Report post"
-            onPress={() =>
-              router.replace({
-                pathname: '/report',
-                params: { type: 'post', id: current.id, name: `${authorName}’s post` },
-              })
-            }
-          />
-        ) : null}
-        {!own ? (
-          <Button
-            testID="post-block"
-            variant="secondary"
-            label={`Block ${authorName}`}
-            busy={block.isPending}
-            onPress={confirmBlock}
-          />
+          <InfoCard>
+            <InfoRow
+              testID="post-report"
+              icon={ICONS.report}
+              label="Report post"
+              onPress={() =>
+                router.replace({
+                  pathname: '/report',
+                  params: { type: 'post', id: current.id, name: `${authorName}’s post` },
+                })
+              }
+            />
+            <InfoRow
+              testID="post-block"
+              icon={POST_ICONS.block}
+              label={`Block ${authorName}`}
+              chevron={false}
+              busy={block.isPending}
+              onPress={confirmBlock}
+            />
+          </InfoCard>
         ) : null}
         {own || manager ? (
-          <Button
-            testID="post-delete"
-            variant="danger"
-            label="Delete post"
-            busy={remove.isPending}
-            onPress={confirmDelete}
-          />
+          <InfoCard>
+            <InfoRow
+              testID="post-delete"
+              icon={ICONS.removePicture}
+              tone="danger"
+              label="Delete post"
+              chevron={false}
+              busy={remove.isPending}
+              onPress={confirmDelete}
+            />
+          </InfoCard>
         ) : null}
         <FormMessage
           testID="post-actions-error"
           message={failure ? groupActionErrorMessage(failure) : null}
         />
-        <Button testID="post-actions-close" variant="link" label="Close" onPress={close} />
+        <Button
+          testID="post-actions-close"
+          variant="secondary"
+          label="Close"
+          block
+          onPress={close}
+        />
       </View>
-    </View>
+      {dialog}
+    </SheetFrame>
   );
 }
 
+const POST_ICONS = {
+  block: { ios: 'nosign', android: 'block' },
+} as const satisfies Record<string, RowIcon>;
+
 const styles = StyleSheet.create({
-  centered: { alignItems: 'center', justifyContent: 'center' },
-  start: { alignSelf: 'flex-start' },
+  quote: { borderLeftWidth: 3 },
 });

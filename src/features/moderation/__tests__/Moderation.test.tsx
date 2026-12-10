@@ -1,5 +1,4 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
 
 import { openReportsLabel, toOpenReports } from '@/features/moderation/api/moderation';
 import * as dates from '@/lib/dates';
@@ -7,6 +6,7 @@ import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { moderationErrorMessage } from '@/lib/errors';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
+import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // Task 4.4: the moderation queue (R6). Env and the Supabase client are the boundaries; the
@@ -109,11 +109,6 @@ afterEach(() => {
 const resolveCalls = () =>
   fake.rpc.mock.calls.filter(([n]) => n === 'resolve_report').map(([, args]) => args);
 
-async function answerAlert(alert: jest.SpyInstance, text: string) {
-  const buttons: AlertButton[] = alert.mock.calls.at(-1)?.[2] ?? [];
-  await act(async () => buttons.find((b) => b.text === text)?.onPress?.());
-}
-
 async function openQueue() {
   await renderRouter(APP_ROUTES, { initialUrl: '/moderation' });
   return screen.findByTestId('moderation-list');
@@ -162,13 +157,14 @@ describe('the moderation queue', () => {
   });
 
   it('hides a reported post after confirming, and the report leaves the queue', async () => {
-    const alert = jest.spyOn(Alert, 'alert');
     await openQueue();
     await fireEvent.press(screen.getByRole('button', { name: 'Hide post' }));
-    expect(alert).toHaveBeenCalledWith('Hide this post?', expect.any(String), expect.any(Array));
-    await answerAlert(alert, 'Cancel');
+    await expectDialog('Hide this post?');
+    await answerDialog('Cancel');
+    expect(noDialog()).toBe(true);
     expect(resolveCalls()).toEqual([]);
-    await answerAlert(alert, 'Hide');
+    await fireEvent.press(screen.getByRole('button', { name: 'Hide post' }));
+    await answerDialog('Hide');
     await waitFor(() =>
       expect(resolveCalls()).toEqual([{ p_report_id: ID(1), p_action: 'hide_post' }]),
     );
@@ -275,7 +271,6 @@ describe('reported group pictures (6.1c)', () => {
   });
 
   it('shows the group’s picture with the report, and removes it after confirming', async () => {
-    const alert = jest.spyOn(Alert, 'alert');
     await openQueue();
     const card = within(screen.getByTestId('moderation-report-0'));
     const picture = await screen.findByTestId('moderation-report-0-picture-image', {
@@ -288,14 +283,14 @@ describe('reported group pictures (6.1c)', () => {
     await fireEvent.press(
       card.getByRole('button', { name: 'Remove the picture of Morning Psalms' }),
     );
-    expect(alert).toHaveBeenCalledWith(
-      'Remove this group’s picture?',
-      expect.any(String),
-      expect.any(Array),
-    );
-    await answerAlert(alert, 'Cancel');
+    await expectDialog('Remove this group’s picture?');
+    await answerDialog('Cancel');
+    expect(noDialog()).toBe(true);
     expect(resolveCalls()).toEqual([]);
-    await answerAlert(alert, 'Remove');
+    await fireEvent.press(
+      card.getByRole('button', { name: 'Remove the picture of Morning Psalms' }),
+    );
+    await answerDialog('Remove');
 
     await waitFor(() =>
       expect(resolveCalls()).toEqual([{ p_report_id: ID(3), p_action: 'remove_group_image' }]),

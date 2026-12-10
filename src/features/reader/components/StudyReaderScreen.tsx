@@ -12,15 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Alert,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   cubicBezier,
@@ -40,6 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
@@ -515,6 +508,7 @@ function BookmarkButton({
   const library = useMyLibrary();
   const home = useHomePages();
   const setBookmark = useSetBookmark();
+  const { confirm, dialog } = useConfirm();
   const loaded = library.data !== undefined;
   const item = library.data?.find((s) => s.id === study.id);
   const bookmarked = item?.bookmarked ?? false;
@@ -523,7 +517,14 @@ function BookmarkButton({
     setBookmark.mutate(
       { study, bookmarked: next },
       {
-        onError: (error) => Alert.alert('Bookmark not changed', bookmarkErrorMessage(error)),
+        onError: (error) =>
+          confirm({
+            title: 'Bookmark not changed',
+            message: bookmarkErrorMessage(error),
+            confirmLabel: 'OK',
+            cancelLabel: null,
+            icon: BOOKMARK_ICON,
+          }),
         onSettled: onActivity,
       },
     );
@@ -532,22 +533,21 @@ function BookmarkButton({
     if (!bookmarked) return save(true);
     const inWindow = home.data?.some((page) => page.date === study.date) ?? false;
     if (inWindow || (item && keptWithoutBookmark(item))) return save(false);
-    Alert.alert(
-      'Remove bookmark?',
-      'This study is no longer on Home. Without the bookmark it leaves My Studies and won’t open again.',
-      [
-        // The 5 s ran on while the dialog was open; the choice starts them again.
-        { text: 'Keep', style: 'cancel', onPress: onActivity },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            onActivity();
-            save(false);
-          },
-        },
-      ],
-    );
+    confirm({
+      title: 'Remove bookmark?',
+      message:
+        'This study is no longer on Home. Without the bookmark it leaves My Studies and won’t open again.',
+      confirmLabel: 'Remove',
+      cancelLabel: 'Keep',
+      destructive: true,
+      icon: BOOKMARK_ICON,
+      // The 5 s ran on while the dialog was open; the choice starts them again.
+      onCancel: onActivity,
+      onConfirm: () => {
+        onActivity();
+        save(false);
+      },
+    });
   };
 
   // Set: a warm orange wash, with the darker text orange that passes on light themes. Over the
@@ -565,42 +565,47 @@ function BookmarkButton({
       ? withAlpha(colors.accent, 0.18)
       : colors.surface;
   return (
-    <BarButton
-      testID="reader-bookmark"
-      label={bookmarked ? 'Remove bookmark' : 'Bookmark this study'}
-      hint={bookmarked ? undefined : 'Keeps it in My Studies, in your Journal'}
-      selected={bookmarked}
-      hidden={!loaded}
-      onPress={onPress}
-      background={wash}
-      grow={1}
-    >
-      <Animated.View
-        key={bookmarked ? 'on' : 'off'}
-        entering={reduceMotion || !loaded ? undefined : ICON_CATCH}
+    <>
+      {dialog}
+      <BarButton
+        testID="reader-bookmark"
+        label={bookmarked ? 'Remove bookmark' : 'Bookmark this study'}
+        hint={bookmarked ? undefined : 'Keeps it in My Studies, in your Journal'}
+        selected={bookmarked}
+        hidden={!loaded}
+        onPress={onPress}
+        background={wash}
+        grow={1}
       >
-        <SymbolView
-          testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
-          name={
-            bookmarked
-              ? { ios: 'bookmark.fill', android: 'bookmark_added' }
-              : { ios: 'bookmark', android: 'bookmark_add' }
-          }
-          size={22}
-          tintColor={tint}
-          fallback={null}
-        />
-      </Animated.View>
-      <Text
-        style={[typography.label, { color: tint }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.4}
-      >
-        {bookmarked ? 'Bookmarked' : 'Bookmark'}
-      </Text>
-    </BarButton>
+        <Animated.View
+          key={bookmarked ? 'on' : 'off'}
+          entering={reduceMotion || !loaded ? undefined : ICON_CATCH}
+        >
+          <SymbolView
+            testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
+            name={
+              bookmarked
+                ? { ios: 'bookmark.fill', android: 'bookmark_added' }
+                : { ios: 'bookmark', android: 'bookmark_add' }
+            }
+            size={22}
+            tintColor={tint}
+            fallback={null}
+          />
+        </Animated.View>
+        <Text
+          style={[typography.label, { color: tint }]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.4}
+        >
+          {bookmarked ? 'Bookmarked' : 'Bookmark'}
+        </Text>
+      </BarButton>
+    </>
   );
 }
+
+const BOOKMARK_ICON = { ios: 'bookmark', android: 'bookmark' } as const;
 
 /** Opens a new journal entry about this study (task 3.2): the bar's main action. */
 function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {

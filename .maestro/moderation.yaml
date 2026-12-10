@@ -96,7 +96,8 @@ env:
 - extendedWaitUntil:
     visible: Hide this post?
     timeout: 5000
-- tapOn: Hide
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     notVisible: Testing the moderation queue from Maestro.
     timeout: 15000

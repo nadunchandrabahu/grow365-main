@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
-
 import { Button } from '@/components/form/Button';
+import { OfferCard } from '@/components/OfferCard';
 import {
   useCloseGroupPushOffer,
   useGroupPushOffer,
@@ -13,11 +11,8 @@ import {
   notificationPermission,
   type NotificationPermission,
 } from '@/features/notifications/lib/reminder';
-import { useTheme } from '@/theme';
 
-// A rare, once-only card: a short fade in and out (none with Reduce Motion).
-const ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
-const EXITING = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
+const PUSH_ICON = { ios: 'bubble.left.and.bubble.right', android: 'forum' } as const;
 
 /**
  * The group's one-time offer of push notifications (R9; task 5.4, decided with the human
@@ -26,7 +21,6 @@ const EXITING = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
  * notification permission, and only shows while the phone hasn't been asked yet.
  */
 export function GroupPushOffer() {
-  const { colors, spacing, radii, typography } = useTheme();
   const offer = useGroupPushOffer();
   const markDue = useMarkGroupPushOfferDue();
   const close = useCloseGroupPushOffer();
@@ -62,50 +56,25 @@ export function GroupPushOffer() {
   };
 
   return (
-    <Animated.View
+    <OfferCard
       testID="group-push-offer"
-      entering={ENTERING}
-      exiting={EXITING}
-      style={[
-        styles.card,
-        {
-          padding: spacing.lg,
-          gap: spacing.md,
-          borderRadius: radii.md,
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-      ]}
+      icon={PUSH_ICON}
+      title="Hear about new posts?"
+      body="Get a notification when someone in your groups posts a message or asks a question. You can change this in Profile, under Notifications."
     >
-      <View style={{ gap: spacing.xs }}>
-        <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-          Hear about new posts?
-        </Text>
-        <Text style={[typography.body, { color: colors.text }]}>
-          Get a notification when someone in your groups posts a message or asks a question. You can
-          change this in Profile, under Notifications.
-        </Text>
-      </View>
-      <View style={[styles.actions, { gap: spacing.md }]}>
-        <Button
-          testID="group-push-offer-accept"
-          label="Turn on notifications"
-          busy={asking}
-          onPress={() => void turnOn()}
-        />
-        <Button
-          testID="group-push-offer-dismiss"
-          label="Not now"
-          variant="secondary"
-          disabled={asking}
-          onPress={close}
-        />
-      </View>
-    </Animated.View>
+      <Button
+        testID="group-push-offer-accept"
+        label="Turn on notifications"
+        busy={asking}
+        onPress={() => void turnOn()}
+      />
+      <Button
+        testID="group-push-offer-dismiss"
+        label="Not now"
+        variant="secondary"
+        disabled={asking}
+        onPress={close}
+      />
+    </OfferCard>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth },
-  actions: { flexDirection: 'row', flexWrap: 'wrap' },
-});

@@ -1,8 +1,9 @@
-import { ActivityIndicator, Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, type ReactNode } from 'react';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { useGroup } from '@/features/groups/api/groups';
@@ -137,6 +138,7 @@ export function ModerationScreen() {
 function ReportCard({ report, testID }: { report: OpenReport; testID: string }) {
   const { colors, spacing, radii, typography } = useTheme();
   const resolve = useResolveReport();
+  const { confirm, dialog } = useConfirm();
   const label = postTimeLabel(new Date(report.createdAt), now(), deviceTimeZone());
   // Mid-sentence: "Reported just now", "Reported today, 9:00 am" (weekday labels stay as they are).
   const when = /^(Just|Today|Yesterday)\b/.test(label)
@@ -147,32 +149,29 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
   const picture = report.kind === 'group' ? (group.data ?? null) : null;
   const act = (action: ResolveAction) => resolve.mutate({ reportId: report.id, action });
   const confirmRemovePicture = () =>
-    Alert.alert(
-      'Remove this group’s picture?',
-      'Everyone will see the group’s first letter instead. The group and its owner can add a new one.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () =>
-            resolve.mutate({
-              reportId: report.id,
-              action: 'remove_group_image',
-              imagePath: picture?.imagePath ?? null,
-            }),
-        },
-      ],
-    );
+    confirm({
+      title: 'Remove this group’s picture?',
+      message:
+        'Everyone will see the group’s first letter instead. The group and its owner can add a new one.',
+      confirmLabel: 'Remove',
+      destructive: true,
+      icon: { ios: 'photo', android: 'hide_image' },
+      onConfirm: () =>
+        resolve.mutate({
+          reportId: report.id,
+          action: 'remove_group_image',
+          imagePath: picture?.imagePath ?? null,
+        }),
+    });
   const confirmHide = () =>
-    Alert.alert(
-      'Hide this post?',
-      'It will disappear for everyone in the group, and other reports about it close too.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Hide', style: 'destructive', onPress: () => act('hide_post') },
-      ],
-    );
+    confirm({
+      title: 'Hide this post?',
+      message: 'It will disappear for everyone in the group, and other reports about it close too.',
+      confirmLabel: 'Hide',
+      destructive: true,
+      icon: { ios: 'eye.slash', android: 'visibility_off' },
+      onConfirm: () => act('hide_post'),
+    });
 
   return (
     <View
@@ -188,6 +187,7 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
         },
       ]}
     >
+      {dialog}
       <View style={[styles.line, { gap: spacing.sm }]}>
         <Text style={[typography.label, { color: colors.heading }]}>{KIND_LABEL[report.kind]}</Text>
         <Text style={[typography.caption, { color: colors.textMuted }]}>Reported {when}</Text>

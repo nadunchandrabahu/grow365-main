@@ -1,11 +1,21 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { cubicBezier, FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { SymbolView } from 'expo-symbols';
+
+import type { RowIcon } from '@/components/InfoList';
 
 import { useHomePages, type HomePage } from '@/features/home/api/homeStudies';
 import type { JournalStudyLink } from '@/features/journal/api/journal';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
+
+const BOOK_ICON: RowIcon = { ios: 'book', android: 'menu_book' };
+const CHEVRON_ICON: RowIcon = { ios: 'chevron.down', android: 'expand_more' };
+// The list opens with a short fade (none with Reduce Motion); the chevron turns with it.
+const LIST_ENTERING = FadeIn.duration(160);
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 export type LinkOption = { id: string; title: string; detail: string };
 
@@ -54,7 +64,9 @@ export function StudyLinkPicker({
   testIDPrefix = 'journal-link',
   noneDetail = 'Keep this entry on its own',
 }: Props) {
-  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget, scheme } = useTheme();
+  const dark = scheme === 'dark';
+  const reduced = useReducedMotion();
   const home = useHomePages();
   const [open, setOpen] = useState(false);
   const options = linkOptions(home.data, current);
@@ -76,19 +88,36 @@ export function StudyLinkPicker({
         style={({ pressed }) => [
           styles.toggle,
           {
-            minHeight: minTouchTarget,
+            minHeight: minTouchTarget + spacing.md,
             paddingHorizontal: spacing.md,
-            gap: spacing.sm,
-            borderRadius: radii.md,
-            borderColor: colors.outline,
-            backgroundColor: colors.surface,
-            opacity: pressed ? 0.7 : 1,
+            paddingVertical: spacing.sm,
+            gap: spacing.md,
+            borderRadius: radii.lg,
+            borderColor:
+              open || selected ? withAlpha(colors.primary, dark ? 0.45 : 0.3) : colors.border,
+            backgroundColor: pressed
+              ? withAlpha(colors.primary, dark ? 0.16 : 0.06)
+              : colors.surface,
           },
         ]}
       >
         <View
-          style={[styles.mark, { backgroundColor: selected ? colors.accent : colors.border }]}
-        />
+          style={[
+            styles.badge,
+            {
+              backgroundColor: selected
+                ? withAlpha(colors.accent, dark ? 0.24 : 0.18)
+                : withAlpha(colors.primary, dark ? 0.18 : 0.08),
+            },
+          ]}
+        >
+          <SymbolView
+            name={BOOK_ICON}
+            size={18}
+            tintColor={selected ? colors.textAccent : colors.icon}
+            style={styles.badgeIcon}
+          />
+        </View>
         <View style={styles.fill}>
           {selected ? (
             <>
@@ -106,10 +135,42 @@ export function StudyLinkPicker({
         <Text style={[typography.caption, { color: colors.link }]}>
           {open ? 'Close' : selected ? 'Change' : 'Choose'}
         </Text>
+        <Animated.View
+          style={[
+            styles.chevron,
+            { transform: [{ rotate: open ? '180deg' : '0deg' }] },
+            reduced
+              ? null
+              : {
+                  transitionProperty: 'transform',
+                  transitionDuration: 200,
+                  transitionTimingFunction: EASE_OUT,
+                },
+          ]}
+        >
+          <SymbolView
+            name={CHEVRON_ICON}
+            size={14}
+            tintColor={colors.link}
+            style={styles.chevron}
+          />
+        </Animated.View>
       </Pressable>
 
       {open ? (
-        <View accessibilityRole="radiogroup" style={{ gap: spacing.xxs }}>
+        <Animated.View
+          entering={reduced ? undefined : LIST_ENTERING}
+          accessibilityRole="radiogroup"
+          style={[
+            styles.list,
+            {
+              borderRadius: radii.lg,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              paddingVertical: spacing.xxs,
+            },
+          ]}
+        >
           {options.map((option) => (
             <Option
               key={option.id}
@@ -128,17 +189,29 @@ export function StudyLinkPicker({
             onPress={() => choose(null)}
           />
           {home.isPending ? (
-            <Text style={[typography.caption, { color: colors.textMuted }]}>
+            <Text
+              style={[
+                typography.caption,
+                styles.status,
+                { color: colors.textMuted, padding: spacing.md },
+              ]}
+            >
               Loading this week’s studies…
             </Text>
           ) : home.isError && !home.data ? (
-            <Text style={[typography.caption, { color: colors.textMuted }]}>
+            <Text
+              style={[
+                typography.caption,
+                styles.status,
+                { color: colors.textMuted, padding: spacing.md },
+              ]}
+            >
               {isOfflineError(home.error)
                 ? 'You’re offline. Connect to link yesterday’s, today’s or tomorrow’s study.'
                 : 'We couldn’t load the studies to link.'}
             </Text>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -157,7 +230,8 @@ function Option({
   checked: boolean;
   onPress: () => void;
 }) {
-  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget, scheme } = useTheme();
+  const dark = scheme === 'dark';
   return (
     <Pressable
       testID={testID}
@@ -167,14 +241,29 @@ function Option({
       onPress={onPress}
       style={({ pressed }) => [
         styles.option,
-        { minHeight: minTouchTarget, gap: spacing.md, opacity: pressed ? 0.6 : 1 },
+        {
+          minHeight: minTouchTarget + spacing.sm,
+          gap: spacing.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          marginHorizontal: spacing.xxs,
+          borderRadius: radii.md,
+          backgroundColor: pressed
+            ? withAlpha(colors.primary, dark ? 0.2 : 0.1)
+            : checked
+              ? withAlpha(colors.primary, dark ? 0.14 : 0.06)
+              : 'transparent',
+        },
       ]}
     >
       <View style={[styles.radio, { borderColor: checked ? colors.primary : colors.outline }]}>
         {checked ? <View style={[styles.radioDot, { backgroundColor: colors.primary }]} /> : null}
       </View>
       <View style={styles.fill}>
-        <Text numberOfLines={1} style={[typography.body, { color: colors.text }]}>
+        <Text
+          numberOfLines={1}
+          style={[checked ? typography.label : typography.body, { color: colors.text }]}
+        >
           {title}
         </Text>
         <Text numberOfLines={1} style={[typography.caption, { color: colors.textMuted }]}>
@@ -188,8 +277,18 @@ function Option({
 const RADIO = 20;
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  toggle: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
-  mark: { width: 3, alignSelf: 'stretch', marginVertical: 10, borderRadius: 2 },
+  toggle: { flexDirection: 'row', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth },
+  badge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeIcon: { width: 18, height: 18 },
+  chevron: { width: 14, height: 14 },
+  list: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  status: { textAlign: 'left' },
   option: { flexDirection: 'row', alignItems: 'center' },
   radio: {
     width: RADIO,

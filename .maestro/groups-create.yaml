@@ -186,7 +186,8 @@ env:
 - extendedWaitUntil:
     visible: Remove the password?
     timeout: 5000
-- tapOn: Remove
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible:
       id: group-info-access
@@ -204,7 +205,8 @@ env:
 - extendedWaitUntil:
     visible: Delete Evening Gospel Club?
     timeout: 5000
-- tapOn: Delete
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible:
       id: groups-screen

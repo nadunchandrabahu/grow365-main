@@ -1,16 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useForm } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
+
+import { View } from 'react-native';
 
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
+import { ICONS, type RowIcon } from '@/components/InfoList';
+import { SheetActions, SheetFrame, SheetHeader } from '@/components/Sheet';
 import { GROUP_LIMITS, useReport, type ReportTarget } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { reportSchema, type ReportValues } from '@/features/groups/schemas';
 import { reportErrorMessage } from '@/lib/errors';
-import { useTheme } from '@/theme';
 
 const TARGETS: Record<ReportTarget, string> = {
   group: 'group',
@@ -33,7 +35,6 @@ export function ReportSheet() {
   const targetId = groupIdParam(params.id);
   const name = typeof params.name === 'string' && params.name !== '' ? params.name : null;
   const router = useRouter();
-  const { colors, spacing, typography } = useTheme();
   const report = useReport();
   const { control, handleSubmit } = useForm<ReportValues>({
     resolver: zodResolver(reportSchema),
@@ -44,24 +45,18 @@ export function ReportSheet() {
 
   if (report.isSuccess) {
     return (
-      <View
-        testID="report-sent"
-        style={{ backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg }}
-      >
-        <Text
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          style={[typography.heading, { color: colors.heading }]}
-        >
-          Report sent
-        </Text>
-        <Text style={[typography.body, { color: colors.text }]}>
-          Thank you. A moderator from the ministry will look at it, usually within a day.
-        </Text>
-        <View style={styles.start}>
-          <Button testID="report-done" label="Done" onPress={close} />
+      <SheetFrame testID="report-sent">
+        <View accessibilityLiveRegion="polite">
+          <SheetHeader
+            icon={SENT_ICON}
+            title="Report sent"
+            description="Thank you. A moderator from the ministry will look at it, usually within a day."
+          />
         </View>
-      </View>
+        <SheetActions>
+          <Button testID="report-done" label="Done" block onPress={close} />
+        </SheetActions>
+      </SheetFrame>
     );
   }
 
@@ -71,18 +66,13 @@ export function ReportSheet() {
   });
 
   return (
-    <View
-      testID="report-sheet"
-      style={{ backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg }}
-    >
-      <View style={{ gap: spacing.xs }}>
-        <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-          {name ? `Report ${name}` : `Report ${what}`}
-        </Text>
-        <Text style={[typography.body, { color: colors.textMuted }]}>
-          Tell the moderators what’s wrong with {what}. Whoever you report isn’t told it was you.
-        </Text>
-      </View>
+    <SheetFrame testID="report-sheet">
+      <SheetHeader
+        icon={ICONS.report}
+        tone="danger"
+        title={name ? `Report ${name}` : `Report ${what}`}
+        description={`Tell the moderators what’s wrong with ${what}. Whoever you report isn’t told it was you.`}
+      />
       <FormTextField
         control={control}
         name="reason"
@@ -90,6 +80,7 @@ export function ReportSheet() {
         testID="report-reason"
         hint={`Up to ${GROUP_LIMITS.reasonMax} characters.`}
         multiline
+        minHeight={96}
         maxLength={GROUP_LIMITS.reasonMax}
         editable={!report.isPending}
       />
@@ -103,21 +94,19 @@ export function ReportSheet() {
               : null
         }
       />
-      <View style={[styles.actions, { gap: spacing.md }]}>
+      <SheetActions>
         <Button
           testID="report-submit"
           label="Send report"
+          block
           busy={report.isPending}
           disabled={!target || !targetId}
           onPress={() => void submit()}
         />
-        <Button testID="report-cancel" variant="secondary" label="Cancel" onPress={close} />
-      </View>
-    </View>
+        <Button testID="report-cancel" variant="secondary" label="Cancel" block onPress={close} />
+      </SheetActions>
+    </SheetFrame>
   );
 }
 
-const styles = StyleSheet.create({
-  start: { alignSelf: 'flex-start' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap' },
-});
+const SENT_ICON = { ios: 'checkmark.circle', android: 'check_circle' } as const satisfies RowIcon;

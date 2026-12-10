@@ -196,7 +196,8 @@ env:
 - extendedWaitUntil:
     visible: Leave Romans Reading Circle?
     timeout: 5000
-- tapOn: Leave
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible:
       id: groups-mine-0

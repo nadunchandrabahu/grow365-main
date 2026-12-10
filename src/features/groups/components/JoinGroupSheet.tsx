@@ -2,17 +2,16 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
-
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
+import { ICONS } from '@/components/InfoList';
+import { SheetActions, SheetFrame, SheetHeader } from '@/components/Sheet';
 import { useGroup, useJoinGroup, type JoinResult } from '@/features/groups/api/groups';
 import { GROUP_PASSWORD_INPUT } from '@/features/groups/components/groupPasswordInput';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { joinPasswordSchema, type JoinPasswordValues } from '@/features/groups/schemas';
 import { joinGroupErrorMessage } from '@/lib/errors';
-import { useTheme } from '@/theme';
 
 export const WRONG_PASSWORD_MESSAGE =
   'That password isn’t right. Check it with the person who started the group.';
@@ -34,7 +33,6 @@ export function JoinGroupSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const groupId = groupIdParam(id) ?? '';
   const router = useRouter();
-  const { colors, spacing, typography } = useTheme();
   const group = useGroup(groupId);
   const join = useJoinGroup();
   const [result, setResult] = useState<JoinResult | null>(null);
@@ -59,18 +57,12 @@ export function JoinGroupSheet() {
   const message = join.isError ? joinGroupErrorMessage(join.error) : joinResultMessage(result);
 
   return (
-    <View
-      testID="join-sheet"
-      style={[{ backgroundColor: colors.background, padding: spacing.xl, gap: spacing.lg }]}
-    >
-      <View style={{ gap: spacing.xs }}>
-        <Text accessibilityRole="header" style={[typography.heading, { color: colors.heading }]}>
-          {group.data ? `Join ${group.data.name}` : 'Join this group'}
-        </Text>
-        <Text style={[typography.body, { color: colors.textMuted }]}>
-          This group asks for a password. Ask the person who started it.
-        </Text>
-      </View>
+    <SheetFrame testID="join-sheet">
+      <SheetHeader
+        icon={ICONS.lock}
+        title={group.data ? `Join ${group.data.name}` : 'Join this group'}
+        description="This group asks for a password. Ask the person who started it."
+      />
       <FormTextField
         control={control}
         name="password"
@@ -83,19 +75,16 @@ export function JoinGroupSheet() {
         autoFocus
       />
       <FormMessage testID="join-error" message={message} />
-      <View style={[styles.actions, { gap: spacing.md }]}>
+      <SheetActions>
         <Button
           testID="join-submit"
           label="Join group"
+          block
           busy={join.isPending}
           onPress={() => void submit()}
         />
-        <Button testID="join-cancel" variant="secondary" label="Cancel" onPress={close} />
-      </View>
-    </View>
+        <Button testID="join-cancel" variant="secondary" label="Cancel" block onPress={close} />
+      </SheetActions>
+    </SheetFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap' },
-});

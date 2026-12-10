@@ -198,6 +198,11 @@ env:
       id: post-actions
     timeout: 10000
 - takeScreenshot: screens/group-post-actions-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-post-actions-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 - tapOn:
     id: post-report
 - extendedWaitUntil:
@@ -228,7 +233,16 @@ env:
 - extendedWaitUntil:
     visible: Block Bob?
     timeout: 5000
-- tapOn: Block
+# The app's own dialog (UI refresh, 2026-12-10), over the post's sheet.
+- waitForAnimationToEnd
+- takeScreenshot: screens/confirm-dialog-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/confirm-dialog-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     notVisible: Welcome Alice, glad you are reading with us
     timeout: 15000
@@ -276,7 +290,8 @@ env:
 - extendedWaitUntil:
     visible: Delete your post?
     timeout: 5000
-- tapOn: Delete
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     notVisible: Grace and peace to you all from Alice
     timeout: 15000

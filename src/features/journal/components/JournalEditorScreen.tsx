@@ -2,7 +2,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import {
   JOURNAL_MAX_LENGTH,
@@ -97,6 +97,7 @@ function Editor({
   const drafts = useDraftStore();
   const save = useSaveJournalEntry();
   const remove = useDeleteJournalEntry();
+  const { confirm, dialog } = useConfirm();
   const slot = draftSlotFor(entryId, studyParam);
 
   // What's saved on the server (a new entry starts empty, linked to the study it came from).
@@ -191,24 +192,24 @@ function Editor({
 
   const onDelete = () => {
     if (entryId === null) return;
-    Alert.alert('Delete this entry?', 'It will be removed for good. This can’t be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setError(null);
-          remove.mutate(entryId, {
-            onSuccess: async () => {
-              finished.current = true;
-              await drafts?.remove(slot);
-              router.back();
-            },
-            onError: (e) => setError(journalErrorMessage(e)),
-          });
-        },
+    confirm({
+      title: 'Delete this entry?',
+      message: 'It will be removed for good. This can’t be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: TRASH_ICON,
+      onConfirm: () => {
+        setError(null);
+        remove.mutate(entryId, {
+          onSuccess: async () => {
+            finished.current = true;
+            await drafts?.remove(slot);
+            router.back();
+          },
+          onError: (e) => setError(journalErrorMessage(e)),
+        });
       },
-    ]);
+    });
   };
 
   const discard = () => {
@@ -223,6 +224,7 @@ function Editor({
       edges={['bottom', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
+      {dialog}
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -432,3 +434,5 @@ const styles = StyleSheet.create({
   restored: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3 },
   save: { alignItems: 'center', justifyContent: 'center' },
 });
+
+const TRASH_ICON = { ios: 'trash', android: 'delete' } as const;

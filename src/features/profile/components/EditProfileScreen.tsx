@@ -2,9 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
@@ -84,6 +85,7 @@ function PhotoSection({ profile }: { profile: MyProfile }) {
   const { colors, spacing, radii, typography } = useTheme();
   const setAvatar = useSetAvatar();
   const removeAvatar = useRemoveAvatar();
+  const { confirm, dialog } = useConfirm();
   const [status, setStatus] = useState<PhotoStatus>({ kind: 'idle' });
   const working = status.kind === 'working';
 
@@ -113,24 +115,25 @@ function PhotoSection({ profile }: { profile: MyProfile }) {
   };
 
   const confirmRemove = () => {
-    Alert.alert('Remove your photo?', 'People in your groups will see your initial instead.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          setStatus({ kind: 'working' });
-          removeAvatar.mutate(undefined, {
-            onSuccess: () => setStatus({ kind: 'saved', message: 'Photo removed.' }),
-            onError: (error) => setStatus({ kind: 'failed', message: avatarErrorMessage(error) }),
-          });
-        },
+    confirm({
+      title: 'Remove your photo?',
+      message: 'People in your groups will see your initial instead.',
+      confirmLabel: 'Remove',
+      destructive: true,
+      icon: { ios: 'person.crop.circle.badge.minus', android: 'no_photography' },
+      onConfirm: () => {
+        setStatus({ kind: 'working' });
+        removeAvatar.mutate(undefined, {
+          onSuccess: () => setStatus({ kind: 'saved', message: 'Photo removed.' }),
+          onError: (error) => setStatus({ kind: 'failed', message: avatarErrorMessage(error) }),
+        });
       },
-    ]);
+    });
   };
 
   return (
     <View style={[styles.photo, { gap: spacing.md }]}>
+      {dialog}
       <View
         testID="edit-profile-avatar"
         accessible

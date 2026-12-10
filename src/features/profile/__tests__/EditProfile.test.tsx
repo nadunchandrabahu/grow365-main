@@ -1,11 +1,11 @@
 import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
+import { answerDialog, expectDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
 
 // Task 5.1: the full Profile header and Edit profile (name and photo). The photo picker and the
@@ -367,20 +367,18 @@ describe('Edit profile: photo (task 5.1, R8)', () => {
 
   it('removes the photo after confirming, and deletes the file', async () => {
     fake.profileRow.avatar_path = OLD_PATH;
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
 
     await fireEvent.press(await screen.findByRole('link', { name: 'Remove photo' }));
-    expect(alert).toHaveBeenCalledWith('Remove your photo?', expect.any(String), expect.any(Array));
+    await expectDialog('Remove your photo?');
     expect(profileUpdates()).toEqual([]);
 
-    const buttons = alert.mock.calls[0][2] as AlertButton[];
-    buttons.find((b) => b.text === 'Remove')?.onPress?.();
+    await answerDialog('Remove');
 
     expect(await screen.findByText('Photo removed.')).toBeOnTheScreen();
     expect(profileUpdates().map((c) => c.patch)).toEqual([{ avatar_path: null }]);
     expect(fake.removes).toHaveBeenCalledWith('avatars', [OLD_PATH]);
-    expect(screen.getByLabelText('No profile photo yet')).toBeOnTheScreen();
-    alert.mockRestore();
+    // The saved profile reaches the screen on React Query's next notification tick.
+    expect(await screen.findByLabelText('No profile photo yet')).toBeOnTheScreen();
   });
 });

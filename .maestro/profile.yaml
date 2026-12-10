@@ -90,7 +90,8 @@ env:
 - tapOn:
     id: edit-profile-remove-photo
 - assertVisible: Remove your photo?
-- tapOn: Remove
+- tapOn:
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     visible: Photo removed.
     timeout: 15000

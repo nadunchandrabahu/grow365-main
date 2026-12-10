@@ -221,7 +221,7 @@ env:
     visible: Remove this group’s picture?
     timeout: 5000
 - tapOn:
-    id: android:id/button1
+    id: confirm-dialog-confirm
 - extendedWaitUntil:
     notVisible: Testing group picture reports from Maestro.
     timeout: 15000

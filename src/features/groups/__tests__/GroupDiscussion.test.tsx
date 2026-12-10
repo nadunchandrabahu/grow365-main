@@ -3,13 +3,13 @@ import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { GROUPS_OFFLINE } from '@/lib/errors';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
+import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
 
 // Task 4.3: a member's group home (today's study, "N of M read today", the live discussion, in
@@ -296,12 +296,6 @@ async function openHome() {
 
 function rpcCalls(name: string) {
   return fake.rpc.mock.calls.filter(([n]) => n === name).map(([, args]) => args);
-}
-
-/** Presses the Alert button with this text (the dialog itself is native). */
-async function answerAlert(alert: jest.SpyInstance, text: string) {
-  const buttons: AlertButton[] = alert.mock.calls.at(-1)?.[2] ?? [];
-  await act(async () => buttons.find((b) => b.text === text)?.onPress?.());
 }
 
 describe('the one-time offer of group pushes (task 5.4, R9)', () => {
@@ -759,15 +753,16 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
   });
 
   it('blocks the author after confirming', async () => {
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, {
       initialUrl: `/groups/post/${ID(31)}?groupId=${GROUP.id}`,
     });
     await fireEvent.press(await screen.findByRole('button', { name: 'Block Bob' }));
-    expect(alert).toHaveBeenCalledWith('Block Bob?', expect.any(String), expect.any(Array));
-    await answerAlert(alert, 'Cancel');
+    await expectDialog('Block Bob?');
+    await answerDialog('Cancel');
+    expect(noDialog()).toBe(true);
     expect(fake.inserts).not.toHaveBeenCalled();
-    await answerAlert(alert, 'Block');
+    await fireEvent.press(screen.getByRole('button', { name: 'Block Bob' }));
+    await answerDialog('Block');
     await waitFor(() =>
       expect(fake.inserts).toHaveBeenCalledWith('user_blocks', {
         blocker_id: ME,
@@ -777,7 +772,6 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
   });
 
   it('lets the author delete their post, without Report or Block', async () => {
-    const alert = jest.spyOn(Alert, 'alert');
     fake.rpcResults.delete_group_post = { data: null, error: null };
     await openHome();
     await fireEvent.press(screen.getByTestId('feed-post-1-reply-0-more'));
@@ -786,9 +780,9 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
     expect(sheet.queryByRole('button', { name: 'Report post' })).toBeNull();
     expect(sheet.queryByRole('button', { name: /^Block/ })).toBeNull();
     await fireEvent.press(sheet.getByRole('button', { name: 'Delete post' }));
-    expect(alert).toHaveBeenCalledWith('Delete your post?', expect.any(String), expect.any(Array));
+    await expectDialog('Delete your post?');
     posts = posts.filter((p) => p.id !== ID(33));
-    await answerAlert(alert, 'Delete');
+    await answerDialog('Delete');
     await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(33) }]));
     expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
     await waitFor(() => expect(screen.queryByText('One line at a time.')).toBeNull());
@@ -849,10 +843,9 @@ describe('a member’s profile sheet', () => {
     );
     fake.rpcResults.remove_group_member = { data: null, error: null };
     fake.rpcResults.transfer_group_ownership = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${BOB}?groupId=${GROUP.id}` });
     await fireEvent.press(await screen.findByRole('button', { name: 'Make Bob the owner' }));
-    await answerAlert(alert, 'Make owner');
+    await answerDialog('Make owner');
     await waitFor(() =>
       expect(rpcCalls('transfer_group_ownership')).toEqual([
         { p_group_id: GROUP.id, p_new_owner: BOB },
@@ -863,13 +856,12 @@ describe('a member’s profile sheet', () => {
   it('removes a member after confirming', async () => {
     myRole = 'owner';
     fake.rpcResults.remove_group_member = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
     await fireEvent.press(
       await screen.findByRole('button', { name: 'Remove Carol from the group' }),
     );
-    expect(alert).toHaveBeenCalledWith('Remove Carol?', expect.any(String), expect.any(Array));
-    await answerAlert(alert, 'Remove');
+    await expectDialog('Remove Carol?');
+    await answerDialog('Remove');
     await waitFor(() =>
       expect(rpcCalls('remove_group_member')).toEqual([{ p_group_id: GROUP.id, p_user_id: CAROL }]),
     );
@@ -901,18 +893,16 @@ describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
   it('lets an admin delete someone else’s post, leaving a placeholder', async () => {
     myRole = 'admin';
     fake.rpcResults.delete_group_post = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await openHome();
     await fireEvent.press(screen.getByTestId('feed-post-1-more'));
     const sheet = within(await screen.findByTestId('post-actions'));
     await fireEvent.press(await sheet.findByRole('button', { name: 'Delete post' }));
-    expect(alert).toHaveBeenCalledWith(
+    await expectDialog(
       'Delete Carol’s post?',
       `Everyone will see “${REMOVED}” in its place. Its replies stay. This can’t be undone.`,
-      expect.any(Array),
     );
     removeCarolsPost();
-    await answerAlert(alert, 'Delete');
+    await answerDialog('Delete');
     await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(32) }]));
     expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
     expect(await screen.findByText(REMOVED)).toBeOnTheScreen();
@@ -974,18 +964,15 @@ describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
       { user_id: CAROL, display_name: 'Carol', role: 'member' },
     ];
     fake.rpcResults.set_group_admin = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
     await fireEvent.press(await screen.findByRole('button', { name: 'Make Carol an admin' }));
-    expect(alert).toHaveBeenCalledWith(
-      'Make Carol an admin?',
-      expect.stringMatching(/edit the group’s name, description and password/),
-      expect.any(Array),
-    );
-    await answerAlert(alert, 'Cancel');
+    await expectDialog('Make Carol an admin?', /edit the group’s name, description and password/);
+    await answerDialog('Cancel');
+    expect(noDialog()).toBe(true);
     expect(rpcCalls('set_group_admin')).toEqual([]);
     members = members.map((m) => (m.user_id === CAROL ? { ...m, role: 'admin' } : m));
-    await answerAlert(alert, 'Make admin');
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Carol an admin' }));
+    await answerDialog('Make admin');
     await waitFor(() =>
       expect(rpcCalls('set_group_admin')).toEqual([
         { p_group_id: GROUP.id, p_user_id: CAROL, p_admin: true },
@@ -996,12 +983,8 @@ describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
     ).toHaveTextContent('Admin');
     expect(screen.getByRole('header', { name: 'Carol, admin' })).toBeOnTheScreen();
     await fireEvent.press(await screen.findByRole('button', { name: 'Remove Carol as admin' }));
-    expect(alert).toHaveBeenLastCalledWith(
-      'Remove Carol as admin?',
-      'They’ll stay in the group as a member.',
-      expect.any(Array),
-    );
-    await answerAlert(alert, 'Remove as admin');
+    await expectDialog('Remove Carol as admin?', 'They’ll stay in the group as a member.');
+    await answerDialog('Remove as admin');
     await waitFor(() =>
       expect(rpcCalls('set_group_admin')).toContainEqual({
         p_group_id: GROUP.id,
@@ -1210,18 +1193,16 @@ describe('the group’s picture (6.1c)', () => {
     myRole = 'owner';
     groupImage = OLD;
     fake.rpcResults.set_group_image = { data: OLD, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
 
     await fireEvent.press(
       await screen.findByRole('button', { name: 'Remove the group’s picture' }),
     );
-    expect(alert).toHaveBeenCalledWith(
+    await expectDialog(
       'Remove the group’s picture?',
       'Everyone will see the group’s first letter instead.',
-      expect.any(Array),
     );
-    await answerAlert(alert, 'Remove');
+    await answerDialog('Remove');
 
     expect(await screen.findByText('Picture removed.')).toBeOnTheScreen();
     expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: null }]);
@@ -1233,11 +1214,10 @@ describe('the group’s picture (6.1c)', () => {
     groupImage = OLD;
     fake.rpcResults.set_group_image = { data: OLD, error: null };
     fake.rpcResults.delete_group = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Delete group' }));
-    await answerAlert(alert, 'Delete');
+    await answerDialog('Delete');
 
     await waitFor(() => expect(rpcCalls('delete_group')).toEqual([{ p_group_id: GROUP.id }]));
     const order = fake.rpc.mock.calls
@@ -1254,12 +1234,11 @@ describe('the group’s picture (6.1c)', () => {
     members = [{ user_id: ME, display_name: 'Alice', role: 'owner' }];
     fake.rpcResults.set_group_image = { data: OLD, error: null };
     fake.rpcResults.leave_group = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
     await screen.findByRole('button', { name: 'Alice (you). Owner' });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Leave group' }));
-    await answerAlert(alert, 'Leave and delete');
+    await answerDialog('Leave and delete');
 
     await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
     expect(rpcCalls('set_group_image')).toEqual([{ p_group_id: GROUP.id, p_path: null }]);
@@ -1269,11 +1248,10 @@ describe('the group’s picture (6.1c)', () => {
   it('doesn’t touch the picture when a member leaves', async () => {
     groupImage = OLD;
     fake.rpcResults.leave_group = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Leave group' }));
-    await answerAlert(alert, 'Leave');
+    await answerDialog('Leave');
 
     await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
     expect(rpcCalls('set_group_image')).toEqual([]);
@@ -1337,7 +1315,6 @@ describe('Group info', () => {
 
   it('lists the members, and a member can leave or report the group', async () => {
     fake.rpcResults.leave_group = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await openHome();
     await fireEvent.press(screen.getByRole('link', { name: /^Group info for Morning Psalms/ }));
     const info = within(await screen.findByTestId('group-info-screen'));
@@ -1346,12 +1323,11 @@ describe('Group info', () => {
     expect(info.getByRole('link', { name: 'Report Morning Psalms' })).toBeOnTheScreen();
     expect(info.queryByRole('button', { name: 'Delete group' })).toBeNull();
     await fireEvent.press(info.getByRole('button', { name: 'Leave group' }));
-    expect(alert).toHaveBeenCalledWith(
+    await expectDialog(
       'Leave Morning Psalms?',
       'You’ll stop seeing its conversation. Your posts stay.',
-      expect.any(Array),
     );
-    await answerAlert(alert, 'Leave');
+    await answerDialog('Leave');
     await waitFor(() => expect(rpcCalls('leave_group')).toEqual([{ p_group_id: GROUP.id }]));
     expect(await screen.findByTestId('groups-screen')).toBeOnTheScreen();
   });
@@ -1371,24 +1347,21 @@ describe('Group info', () => {
   it('lets the last member leave, which deletes the group', async () => {
     myRole = 'owner';
     members = [{ user_id: ME, display_name: 'Alice', role: 'owner' }];
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
     await screen.findByRole('button', { name: 'Alice (you). Owner' });
     await fireEvent.press(screen.getByRole('button', { name: 'Leave group' }));
-    expect(alert).toHaveBeenCalledWith(
+    await expectDialog(
       'Leave Morning Psalms?',
       'You’re the only member, so leaving deletes the group and its conversation.',
-      expect.any(Array),
     );
   });
 
   it('deletes the group after confirming', async () => {
     myRole = 'owner';
     fake.rpcResults.delete_group = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
     await fireEvent.press(await screen.findByRole('button', { name: 'Delete group' }));
-    await answerAlert(alert, 'Delete');
+    await answerDialog('Delete');
     await waitFor(() => expect(rpcCalls('delete_group')).toEqual([{ p_group_id: GROUP.id }]));
     // Back to the Groups tab, even though the group (and this screen's reason to exist) is gone.
     expect(await screen.findByTestId('groups-screen')).toBeOnTheScreen();
@@ -1396,10 +1369,9 @@ describe('Group info', () => {
 
   it('explains when the server says the owner must hand over first', async () => {
     fake.rpcResults.leave_group = { data: null, error: serverError('OWNER_MUST_TRANSFER') };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
     await fireEvent.press(await screen.findByRole('button', { name: 'Leave group' }));
-    await answerAlert(alert, 'Leave');
+    await answerDialog('Leave');
     expect(
       await screen.findByText(
         'You started this group. Make another member the owner before you leave.',
@@ -1472,10 +1444,9 @@ describe('owner tools', () => {
   it('removes the password after confirming', async () => {
     fake.selectResults.groups = () => ({ data: [{ ...GROUP, has_password: true }], error: null });
     fake.rpcResults.set_group_password = { data: null, error: null };
-    const alert = jest.spyOn(Alert, 'alert');
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/password/${GROUP.id}` });
     await fireEvent.press(await screen.findByRole('link', { name: 'Remove the password' }));
-    await answerAlert(alert, 'Remove');
+    await answerDialog('Remove');
     await waitFor(() =>
       expect(rpcCalls('set_group_password')).toEqual([{ p_group_id: GROUP.id, p_password: null }]),
     );
