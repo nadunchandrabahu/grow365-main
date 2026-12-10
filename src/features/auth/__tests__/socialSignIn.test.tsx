@@ -420,7 +420,11 @@ describe('Continue with Apple (Android: Apple’s page in the browser sheet)', (
     const order = screen
       .getAllByRole('button', { name: /^Continue with / })
       .map((button) => button.props.accessibilityLabel as string);
-    expect(order).toEqual(['Continue with Apple', 'Continue with Google', 'Continue with Facebook']);
+    expect(order).toEqual([
+      'Continue with Apple',
+      'Continue with Google',
+      'Continue with Facebook',
+    ]);
     expect(apple).toBeEnabled();
     // Not Apple's native button, which exists only on iPhones.
     expect(AppleAuthentication.isAvailableAsync).not.toHaveBeenCalled();
@@ -448,12 +452,82 @@ describe('Continue with Apple (Android: Apple’s page in the browser sheet)', (
     expect(await screen.findByRole('header', { name: 'Welcome to Grow365' })).toBeOnTheScreen();
   });
 
+  // 6.1e (D7 gap): Supabase hands over Apple's refresh token after the browser sign-in; the
+  // app passes it to apple-token so delete-account can revoke it like an iPhone one.
+  function exchangeGives(provider: 'apple' | 'facebook', providerRefreshToken?: string) {
+    fake.auth.exchangeCodeForSession.mockImplementationOnce(async () => {
+      const session = {
+        ...fakeSocialSession(provider),
+        provider_refresh_token: providerRefreshToken,
+      };
+      fake.emitAuth('SIGNED_IN', session);
+      return { data: { session, user: session.user }, error: null } as never;
+    });
+  }
+
+  it('hands Apple’s refresh token to apple-token, so deleting the account can revoke it', async () => {
+    exchangeGives('apple', 'apple-refresh-789');
+    jest
+      .mocked(WebBrowser.openAuthSessionAsync)
+      .mockResolvedValueOnce({ type: 'success', url: `${RETURN}?code=apple-code-456` });
+    await open('/welcome');
+    await press('Continue with Apple');
+
+    await waitFor(() =>
+      expect(fake.functions.invoke).toHaveBeenCalledWith('apple-token', {
+        method: 'POST',
+        body: { refreshToken: 'apple-refresh-789' },
+      }),
+    );
+    expect(fake.functions.invoke).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('header', { name: 'Welcome to Grow365' })).toBeOnTheScreen();
+  });
+
+  it('sends nothing when Supabase gave no Apple refresh token', async () => {
+    exchangeGives('apple', undefined);
+    jest
+      .mocked(WebBrowser.openAuthSessionAsync)
+      .mockResolvedValueOnce({ type: 'success', url: `${RETURN}?code=apple-code-456` });
+    await open('/welcome');
+    await press('Continue with Apple');
+    await waitFor(() => expect(fake.auth.exchangeCodeForSession).toHaveBeenCalled());
+    expect(await screen.findByRole('header', { name: 'Welcome to Grow365' })).toBeOnTheScreen();
+    expect(fake.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it('never sends Facebook’s token to apple-token', async () => {
+    exchangeGives('facebook', 'facebook-refresh-000');
+    jest
+      .mocked(WebBrowser.openAuthSessionAsync)
+      .mockResolvedValueOnce({ type: 'success', url: `${RETURN}?code=pkce-code-123` });
+    await open('/welcome');
+    await press('Continue with Facebook');
+    await waitFor(() => expect(fake.auth.exchangeCodeForSession).toHaveBeenCalled());
+    expect(await screen.findByRole('header', { name: 'Welcome to Grow365' })).toBeOnTheScreen();
+    expect(fake.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it('a failed apple-token call doesn’t stop the sign-in', async () => {
+    exchangeGives('apple', 'apple-refresh-789');
+    fake.functions.invoke.mockRejectedValueOnce(new Error('offline'));
+    jest
+      .mocked(WebBrowser.openAuthSessionAsync)
+      .mockResolvedValueOnce({ type: 'success', url: `${RETURN}?code=apple-code-456` });
+    await open('/welcome');
+    await press('Continue with Apple');
+    expect(await screen.findByRole('header', { name: 'Welcome to Grow365' })).toBeOnTheScreen();
+    expect(fake.functions.invoke).toHaveBeenCalledWith('apple-token', expect.anything());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('explains that Apple isn’t available while the backend has it switched off', async () => {
     authSettings({ apple: false, facebook: true });
     await open('/welcome');
     await press('Continue with Apple');
     expect(
-      await screen.findByText('Signing in with Apple isn’t available right now. Sign in another way.'),
+      await screen.findByText(
+        'Signing in with Apple isn’t available right now. Sign in another way.',
+      ),
     ).toBeOnTheScreen();
     expect(WebBrowser.openAuthSessionAsync).not.toHaveBeenCalled();
     // The other buttons still work.

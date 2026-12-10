@@ -28,6 +28,7 @@ export function fakeIdToken(claims: Record<string, unknown>): string {
 export async function fakeApple(
   respond: (call: AppleCall) => Response | Promise<Response>,
   clientIds: string[] = ['net.grow365.app.dev'],
+  servicesId: string | null = 'net.grow365.app.dev.signin',
 ): Promise<{ apple: AppleDeps; calls: AppleCall[] }> {
   const calls: AppleCall[] = [];
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -45,6 +46,7 @@ export async function fakeApple(
         keyId: 'KEY1234567',
         privateKeyPem: await testKeyPem(),
         clientIds,
+        servicesId,
       },
       fetch: fakeFetch,
       now: () => 1_800_000_000,

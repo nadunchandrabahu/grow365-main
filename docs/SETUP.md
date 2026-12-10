@@ -92,7 +92,7 @@ The app itself needs nothing from Facebook (no SDK, no App ID in the app).
    `node scripts/apple-client-secret.js --key "<path>\AuthKey_<Key ID>.p8" --team <Team ID> --key-id <Key ID> --client net.grow365.app.dev.signin | Set-Clipboard`
    The secret is now on the clipboard (it pastes as one long line in three parts separated by dots; if the paste is empty, run the command again); the window shows its expiry date (180 days). **Put a calendar reminder a week before it**: when it expires, Apple sign-in on Android stops working until you make and paste a new one. The iPhone's native sign-in doesn't use it.
 5. Supabase dashboard (dev) → Authentication → Sign In / Providers → **Apple**: enable; **Client IDs** `net.grow365.app.dev.signin,net.grow365.app.dev,net.grow365.app.preview` (Services ID first); **Secret Key (for OAuth)**: paste. Save.
-6. Supabase dashboard (dev) → Edge Functions → **Secrets** (type them in the dashboard yourself): `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (open the `.p8` in Notepad and paste all of it, including the BEGIN and END lines), `APPLE_CLIENT_IDS` = `net.grow365.app.dev,net.grow365.app.preview`. `apple-token` stores the refresh token at first Apple sign-in on an iPhone and `delete-account` revokes it (Apple 5.1.1(v)); with an Apple token stored and these secrets missing, deleting that account fails safe (kept, "try again").
+6. Supabase dashboard (dev) → Edge Functions → **Secrets** (type them in the dashboard yourself): `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (open the `.p8` in Notepad and paste all of it, including the BEGIN and END lines), `APPLE_CLIENT_IDS` = `net.grow365.app.dev,net.grow365.app.preview`, `APPLE_SERVICES_ID` = `net.grow365.app.dev.signin` (added 6.1e, for Android sign-ins). `apple-token` stores the refresh token at each Apple sign-in (iPhone: from Apple's code; Android: the token Supabase hands the app) and `delete-account` revokes it (Apple 5.1.1(v)); with an Apple token stored and these secrets missing, deleting that account fails safe (kept, "try again").
 7. Check on the Pixel: Welcome → Continue with Apple opens Apple's page (no longer "isn't available right now"); sign in, and you land in the app.
 
 ## 5. Environment variables and secrets
@@ -120,7 +120,7 @@ Secrets (never in the repo or the app):
 | `BREVO_API_KEY` (task 4.4: moderator emails) | Supabase function secrets only. Create it in Brevo → SMTP & API → API keys, then paste it in Supabase → Edge Functions → Secrets yourself (never into chat or a file) |
 | `NOTIFY_REPORT_SENDER` (task 4.4) | Supabase function secrets: `Grow365 <an address on the verified Brevo domain>` |
 | `EXPO_ACCESS_TOKEN` (if Expo's enhanced push security is on) | Supabase function secrets |
-| Apple Sign in with Apple key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `APPLE_CLIENT_IDS`; task 6.1) | Supabase function secrets (used by `apple-token` and `delete-account`) |
+| Apple Sign in with Apple key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `APPLE_CLIENT_IDS`, `APPLE_SERVICES_ID`; tasks 6.1, 6.1e) | Supabase function secrets (used by `apple-token` and `delete-account`) |
 | Google Web client secret, Facebook App secret (task 6.1) | Supabase dashboard → Authentication → Providers only |
 | APNs key, FCM credentials | EAS credentials (Phase 5) |
 | RevenueCat webhook auth (Phase 7) | Supabase function secrets |

@@ -30,7 +30,8 @@ import type { AppSupabaseClient } from '@/lib/supabase';
  *   revoked when it is deleted (Apple 5.1.1(v)).
  * - Facebook, and Apple on Android (no native Apple sheet there): the provider's page in a
  *   browser sheet (no SDK in the app), returning to `<scheme>://auth/callback` with a one-time
- *   PKCE code that only this app can exchange.
+ *   PKCE code that only this app can exchange. For Apple, Supabase also hands over Apple's refresh
+ *   token, which goes to apple-token for the same revoke at deletion (task 6.1e).
  * A nonce ties each ID token to this sign-in, so a token can't be replayed.
  * Supabase emits SIGNED_IN on success and the route guards take over; a new account then sees
  * the Terms first (FinishSignUpScreen).
@@ -280,6 +281,16 @@ export async function signInInBrowser(
   if (callback.kind === 'invalid') throw new SocialSignInError('FAILED');
   const exchanged = await client.auth.exchangeCodeForSession(callback.code);
   if (exchanged.error) fromSupabase(exchanged.error);
+
+  // Apple on Android (task 6.1e): Supabase hands over Apple's refresh token. apple-token checks it
+  // with Apple and stores it, so deleting the account can revoke it (Apple 5.1.1(v)), as for an
+  // iPhone sign-in. Best effort: a failure doesn't stop the sign-in. Never logged.
+  const refreshToken = exchanged.data.session?.provider_refresh_token;
+  if (provider === 'apple' && typeof refreshToken === 'string' && refreshToken.length > 0) {
+    await client.functions
+      .invoke('apple-token', { method: 'POST', body: { refreshToken } })
+      .catch(() => undefined);
+  }
 }
 
 // Hook ------------------------------------------------------------------------------------------

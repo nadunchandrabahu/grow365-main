@@ -18,6 +18,38 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-10 · D7 gap fix: Android Apple sign-ins store Apple's refresh token for revoking at deletion · DONE (Android; Pixel check passed)
+Human: "yes go ahead" (plan: app hands the token to apple-token, server checks it with Apple, delete-account revokes it), added the `APPLE_SERVICES_ID` secret on cloud dev, and OK'd deploying `apple-token`.
+Changed:
+- `src/features/auth/api/socialSignIn.ts`: after the browser sign-in, for Apple only, a non-empty `session.provider_refresh_token` goes to `apple-token` as `{ refreshToken }`; best effort, never logged.
+- `supabase/functions/_shared/apple.ts`: `servicesId` from the optional `APPLE_SERVICES_ID` (format-checked); `checkRefreshToken()` uses the token once with Apple (`grant_type=refresh_token`) and returns the ID token's `sub`.
+- `supabase/functions/apple-token/handler.ts`: second body kind `{ refreshToken }`; client ID always the Services ID from the secret (never the request); caller must have an Apple identity and Apple's `sub` must match it; stored with the Services ID. Mixed bodies → `INVALID_INPUT`; no Services ID → `APPLE_NOT_CONFIGURED`. iPhone path unchanged.
+- `delete-account`: no change (revokes with the stored client ID); new test for a Services ID token.
+- Tests: Jest 4 new (token sent for Apple only, nothing without a token, never Facebook's, a failed call doesn't stop sign-in) + `fakeSupabase.emitAuth`; Deno: config, `checkRefreshToken` (success and 5 failure replies), handler (stores; other Apple ID 403; no Apple identity 403 before Apple; no session 401; not configured 503; Apple refusal 502; 8 malformed or mixed bodies 422; iPhone path works without the Services ID), delete-account revoke with the Services ID.
+- Docs: SPEC `apple-token` contract; SETUP Apple step 6 and the secrets table (`APPLE_SERVICES_ID`).
+Proof:
+- Tests first: the new Jest and Deno tests failed before the code (2 Jest failures; Deno type errors for the missing function and field).
+- `npm run verify:fast` → 65 suites, 1210 passed; `npm run test:functions` → `deno check` clean, 165 passed. After the verifier's test-gap notes: `apple-token` Deno 18 passed, social sign-in Jest 42 passed (adds: `{ refreshToken, clientId }`, empty and null tokens, iPhone path without `APPLE_SERVICES_ID`, sign-in finishes after the hand-off).
+- `verifier` subagent: code, security and tests PASS (no way to store a token against another account or Apple ID; client ID not choosable; nothing logged or returned; bounds; sign-in and deletion fail safe; no iPhone regression). FAIL only because this PROGRESS entry wasn't written yet (fixed here). Its other notes: DECISIONS D7's "Known gap" sentence is out of date (needs the human's OK to update); one token row per person, so someone who signs in with Apple on both an iPhone and Android keeps only the latest token (whether revoking one ends the other in the grouped App ID is unproven); Apple may throttle refresh-token checks done more than about once a day (fails safe: nothing stored).
+- Cloud dev (the human's OK): `supabase functions deploy apple-token --yes` → deployed to Grow365-data (the CLI labels the hosted project "production"; it is the dev project `.env.cloud` points at). `APPLE_SERVICES_ID` set by the human.
+Device check (human, Pixel, Grow365 Dev on `npm run start:cloud`):
+1. account.apple.com → Sign-In and Security → Sign in with Apple: Grow365 is listed (from the earlier test sign-ins).
+2. On the Pixel: Continue with Apple → signed in (Terms if asked).
+3. Profile → Delete account → the Welcome screen says the account was deleted.
+4. Refresh account.apple.com: Grow365 is gone from the list.
+- **Pixel (human): "step 4 passes"**: after an Apple sign-in on Android and deleting the account, Grow365 is gone from the Apple ID's Sign in with Apple list. So Apple's refresh grant does return an ID token for the Services ID, `apple-token` stored the token, and `delete-account` revoked it with Apple.
+Not verified: an Apple ID used on both an iPhone and Android (one stored token per person; check in the iPhone session, 6.1e stage D). DECISIONS D7's "Known gap" sentence is now out of date; updating it waits for the human's OK.
+
+### 2026-12-10 · D7 gap probe: does Supabase give the app Apple's tokens on Android? · YES (fix proposed, not started)
+Human: asked what the deletion gap is, then "yes, set up the test".
+Method: a temporary, uncommitted dev-only probe in `signInInBrowser` (`socialSignIn.ts`) after `exchangeCodeForSession`, reporting only yes/no for `session.provider_token` and `session.provider_refresh_token` (never the values); Metro on cloud dev (`npm run start:cloud`).
+Result (human, Pixel, Grow365 Dev, Apple sign-in): **"access token: yes, refresh token: yes"**. Supabase's PKCE exchange returns Apple's refresh token (issued to the Services ID `net.grow365.app.dev.signin`), so accounts made on Android can be revoked at deletion like iPhone ones.
+Cleanup: probe removed (`git checkout` of the file; `git status` clean), Metro stopped (its leftover node process on 8081 too; port free).
+Found on the way:
+- App `console.log`/`console.warn` lines from the Pixel did not reach the Metro terminal (only a supabase-js warning did), so the probe was shown with `Alert` instead.
+- For 6.2: supabase-js on the phone warns "WebCrypto API is not supported. Code challenge method will default to use plain instead of sha256": the browser flows (Apple and Facebook on Android) use PKCE `plain`, not `S256`. Sign-in works; S256 is the recommended method. Follow-up: give supabase-js a `crypto.subtle.digest` (e.g. through expo-crypto) and check the authorize URL says `code_challenge_method=s256`.
+Next: the human decides whether to build the fix (plan given in chat).
+
 ### 2026-12-10 · Task 6.1e stage C: Apple sign-in set up; works on Android · DONE (stage C) · iPhone parts wait for stage B/D
 Human: did SETUP §4b Apple steps 1–6 (App IDs `net.grow365.app` primary with `.dev`/`.preview` grouped, Sign in with Apple key, Services ID `net.grow365.app.dev.signin`, client secret from `scripts/apple-client-secret.js`, Supabase Apple provider, the four `APPLE_*` function secrets).
 Proof:

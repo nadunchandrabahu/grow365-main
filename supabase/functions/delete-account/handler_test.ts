@@ -270,6 +270,28 @@ Deno.test('revokes the caller’s Apple token with Apple before deleting the acc
   ]);
 });
 
+Deno.test(
+  'revokes an Android Apple token with the Services ID it was issued to (6.1e)',
+  async () => {
+    const rec: Recorder = { deleted: [], steps: [] };
+    const { apple, calls } = await fakeApple(() => new Response(null, { status: 200 }));
+    const android: StoredAppleToken = {
+      refreshToken: 'r.alice.android',
+      clientId: 'net.grow365.app.dev.signin',
+    };
+    const handler = createDeleteAccountHandler({ apple, authenticate: appleCaller(rec, android) });
+
+    const response = await handler(post());
+
+    assertEquals(response.status, 200);
+    assertEquals(
+      calls.map((c) => [c.url, c.form.token, c.form.client_id]),
+      [['https://appleid.apple.com/auth/revoke', 'r.alice.android', 'net.grow365.app.dev.signin']],
+    );
+    assertEquals(rec.steps?.at(-1), `user:${ALICE}`);
+  },
+);
+
 Deno.test('an account without an Apple token is deleted without calling Apple', async () => {
   const rec: Recorder = { deleted: [], steps: [] };
   const { apple, calls } = await fakeApple(() => new Response(null, { status: 200 }));

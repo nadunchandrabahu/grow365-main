@@ -173,3 +173,142 @@ Deno.test('a storage failure is SAVE_FAILED', async () => {
   assertEquals(response.status, 500);
   assertEquals(await errorCode(response), 'SAVE_FAILED');
 });
+
+// Android (6.1e, closes the D7 gap): Apple's page in the browser sheet, through Supabase. The app
+// has no authorization code, but Supabase hands it Apple's refresh token, issued to the Services
+// ID. The server checks with Apple that the token belongs to the caller before storing it.
+
+const SERVICES = 'net.grow365.app.dev.signin';
+const REFRESH = 'r0123456789abcdef.0.abcd.efgh';
+
+function appleRefreshSays(sub: string) {
+  return (_call: AppleCall) =>
+    Response.json({ access_token: 'a.access', id_token: fakeIdToken({ sub }) });
+}
+
+Deno.test('stores an Android refresh token once Apple confirms it is the caller’s', async () => {
+  const saved: AppleTokenRow[] = [];
+  const { apple, calls } = await fakeApple(appleRefreshSays(ALICE_APPLE));
+  const handler = createAppleTokenHandler({ authenticate: caller(saved), apple });
+
+  const response = await handler(post({ refreshToken: REFRESH }));
+
+  assertEquals(response.status, 200);
+  assertEquals(await response.json(), { saved: true });
+  assertEquals(
+    calls.map((c) => [c.url, c.form.grant_type, c.form.client_id, c.form.refresh_token]),
+    [['https://appleid.apple.com/auth/token', 'refresh_token', SERVICES, REFRESH]],
+  );
+  assertEquals(saved, [{ userId: ALICE, refreshToken: REFRESH, clientId: SERVICES }]);
+});
+
+Deno.test('refuses a refresh token from a different Apple ID than the caller’s', async () => {
+  const saved: AppleTokenRow[] = [];
+  const { apple } = await fakeApple(appleRefreshSays('009999.mallory'));
+  const handler = createAppleTokenHandler({ authenticate: caller(saved), apple });
+
+  const response = await handler(post({ refreshToken: REFRESH }));
+
+  assertEquals(response.status, 403);
+  assertEquals(await errorCode(response), 'NOT_ALLOWED');
+  assertEquals(saved, []);
+});
+
+Deno.test(
+  'refuses a refresh token from a caller without an Apple identity, before Apple',
+  async () => {
+    const saved: AppleTokenRow[] = [];
+    const { apple, calls } = await fakeApple(appleRefreshSays(ALICE_APPLE));
+    const handler = createAppleTokenHandler({
+      authenticate: caller(saved, { appleUserId: null }),
+      apple,
+    });
+
+    const response = await handler(post({ refreshToken: REFRESH }));
+
+    assertEquals(response.status, 403);
+    assertEquals(await errorCode(response), 'NOT_ALLOWED');
+    assertEquals(calls, []);
+    assertEquals(saved, []);
+  },
+);
+
+Deno.test(
+  'a refresh token without a valid session is NOT_AUTHENTICATED, Apple never called',
+  async () => {
+    const { apple, calls } = await fakeApple(appleRefreshSays(ALICE_APPLE));
+    const handler = createAppleTokenHandler({ authenticate: () => Promise.resolve(null), apple });
+    const response = await handler(post({ refreshToken: REFRESH }));
+    assertEquals(response.status, 401);
+    assertEquals(await errorCode(response), 'NOT_AUTHENTICATED');
+    assertEquals(calls, []);
+  },
+);
+
+Deno.test('without APPLE_SERVICES_ID a refresh token is APPLE_NOT_CONFIGURED', async () => {
+  const saved: AppleTokenRow[] = [];
+  const { apple, calls } = await fakeApple(
+    appleRefreshSays(ALICE_APPLE),
+    ['net.grow365.app.dev'],
+    null,
+  );
+  const handler = createAppleTokenHandler({ authenticate: caller(saved), apple });
+
+  const response = await handler(post({ refreshToken: REFRESH }));
+
+  assertEquals(response.status, 503);
+  assertEquals(await errorCode(response), 'APPLE_NOT_CONFIGURED');
+  assertEquals(calls, []);
+  assertEquals(saved, []);
+});
+
+Deno.test(
+  'Apple refusing the refresh token is APPLE_EXCHANGE_FAILED and nothing is stored',
+  async () => {
+    const saved: AppleTokenRow[] = [];
+    const { apple } = await fakeApple(() =>
+      Response.json({ error: 'invalid_grant' }, { status: 400 }),
+    );
+    const handler = createAppleTokenHandler({ authenticate: caller(saved), apple });
+
+    const response = await handler(post({ refreshToken: REFRESH }));
+
+    assertEquals(response.status, 502);
+    assertEquals(await errorCode(response), 'APPLE_EXCHANGE_FAILED');
+    assertEquals(saved, []);
+  },
+);
+
+Deno.test(
+  'a body with both a code and a refresh token, or a malformed token, is INVALID_INPUT',
+  async () => {
+    const { apple, calls } = await fakeApple(appleRefreshSays(ALICE_APPLE));
+    const handler = createAppleTokenHandler({ authenticate: caller([]), apple });
+    for (const body of [
+      { refreshToken: REFRESH, authorizationCode: CODE, clientId: CLIENT },
+      { refreshToken: REFRESH, clientId: CLIENT },
+      { refreshToken: '' },
+      { refreshToken: null },
+      { refreshToken: 'short' },
+      { refreshToken: 'has spaces in it' },
+      { refreshToken: 12345678 },
+      { refreshToken: 'r'.repeat(2049) },
+    ]) {
+      const response = await handler(post(body));
+      assertEquals(response.status, 422, JSON.stringify(body).slice(0, 60));
+      assertEquals(await errorCode(response), 'INVALID_INPUT');
+    }
+    assertEquals(calls, []);
+  },
+);
+
+Deno.test('the iPhone code path still works on a project without APPLE_SERVICES_ID', async () => {
+  const saved: AppleTokenRow[] = [];
+  const { apple } = await fakeApple(appleSays(ALICE_APPLE), ['net.grow365.app.dev'], null);
+  const handler = createAppleTokenHandler({ authenticate: caller(saved), apple });
+
+  const response = await handler(post({ authorizationCode: CODE, clientId: CLIENT }));
+
+  assertEquals(response.status, 200);
+  assertEquals(saved, [{ userId: ALICE, refreshToken: 'r.refresh', clientId: CLIENT }]);
+});

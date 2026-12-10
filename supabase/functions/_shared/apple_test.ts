@@ -3,6 +3,7 @@ import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.13';
 import {
   type AppleDeps,
   AppleError,
+  checkRefreshToken,
   clientSecret,
   exchangeCode,
   readAppleConfig,
@@ -14,6 +15,7 @@ import {
 
 const NOW = 1_800_000_000;
 const CLIENT = 'net.grow365.app.dev';
+const SERVICES = 'net.grow365.app.dev.signin';
 
 function b64url(bytes: Uint8Array): string {
   let binary = '';
@@ -63,6 +65,7 @@ async function deps(
         keyId: 'KEY1234567',
         privateKeyPem: pem,
         clientIds: [CLIENT],
+        servicesId: SERVICES,
       },
       fetch: fakeFetch,
       now: () => NOW,
@@ -99,6 +102,24 @@ Deno.test('readAppleConfig needs every secret and splits the client IDs', () => 
     readAppleConfig((name) => (name === 'APPLE_CLIENT_IDS' ? ' , ' : all[name])),
     null,
   );
+});
+
+Deno.test('readAppleConfig takes the optional Services ID (Android sign-ins, 6.1e)', () => {
+  const all: Record<string, string> = {
+    APPLE_TEAM_ID: 'TEAM',
+    APPLE_KEY_ID: 'KEY',
+    APPLE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\\nAAA\\n-----END PRIVATE KEY-----',
+    APPLE_CLIENT_IDS: 'net.grow365.app.dev',
+  };
+  // Without it the iPhone path still works; only Android tokens can't be stored.
+  assertEquals(readAppleConfig((name) => all[name])?.servicesId, null);
+  const withId: Record<string, string> = {
+    ...all,
+    APPLE_SERVICES_ID: ' net.grow365.app.dev.signin ',
+  };
+  assertEquals(readAppleConfig((name) => withId[name])?.servicesId, SERVICES);
+  const malformed: Record<string, string> = { ...all, APPLE_SERVICES_ID: 'not a services id' };
+  assertEquals(readAppleConfig((name) => malformed[name])?.servicesId, null);
 });
 
 Deno.test(
@@ -167,6 +188,43 @@ Deno.test(
       const { deps: d } = await deps(reply);
       await assertRejects(
         () => exchangeCode(d, CLIENT, 'c.code'),
+        AppleError,
+        'APPLE_EXCHANGE_FAILED',
+      );
+    }
+  },
+);
+
+Deno.test(
+  'checkRefreshToken asks Apple to use the refresh token and returns its Apple user id',
+  async () => {
+    const { deps: d, calls } = await deps(() =>
+      Response.json({ access_token: 'a.token', id_token: idToken({ sub: '001234.abc' }) }),
+    );
+    assertEquals(await checkRefreshToken(d, SERVICES, 'r.token'), { appleUserId: '001234.abc' });
+    assertEquals(calls.length, 1);
+    assertEquals(calls[0].url, 'https://appleid.apple.com/auth/token');
+    assertEquals(calls[0].form.client_id, SERVICES);
+    assertEquals(calls[0].form.grant_type, 'refresh_token');
+    assertEquals(calls[0].form.refresh_token, 'r.token');
+    assertEquals(calls[0].form.client_secret.split('.').length, 3);
+  },
+);
+
+Deno.test(
+  'checkRefreshToken fails on an Apple error, a network error or a reply without an Apple ID',
+  async () => {
+    const replies: Array<() => Response | Promise<Response>> = [
+      () => Response.json({ error: 'invalid_grant' }, { status: 400 }),
+      () => Promise.reject(new TypeError('network')),
+      () => Response.json({ access_token: 'a.token' }),
+      () => Response.json({ id_token: 'not-a-jwt' }),
+      () => new Response('not json'),
+    ];
+    for (const reply of replies) {
+      const { deps: d } = await deps(reply);
+      await assertRejects(
+        () => checkRefreshToken(d, SERVICES, 'r.token'),
         AppleError,
         'APPLE_EXCHANGE_FAILED',
       );

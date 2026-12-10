@@ -409,6 +409,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       removeChannel,
     } as unknown as AppSupabaseClient,
     auth,
+    /** Sends an auth event to the app, for tests that replace an auth method's success path. */
+    emitAuth: emit,
     rpc,
     rpcResults,
     functions,

@@ -4,6 +4,9 @@
 //   Sign in with Apple key (WebCrypto only, no dependency).
 // - exchangeCode(): trades the authorization code from the app's first Apple sign-in for a
 //   refresh token, and returns the Apple user id (`sub`) of the ID token that came with it.
+// - checkRefreshToken(): for Apple sign-ins on Android (Apple's page through Supabase, task
+//   6.1e), where the app gets Apple's refresh token instead of a code: uses it once with Apple
+//   and returns the Apple user id of the ID token Apple sends back, proving whose token it is.
 // - revokeToken(): revokes that refresh token, which ends the app's access to the Apple ID.
 //   delete-account calls it before deleting the account.
 //
@@ -11,6 +14,8 @@
 //   APPLE_TEAM_ID, APPLE_KEY_ID   from the Apple Developer account
 //   APPLE_PRIVATE_KEY             the .p8 key's PEM text (PKCS #8)
 //   APPLE_CLIENT_IDS              comma-separated bundle IDs allowed to send codes
+//   APPLE_SERVICES_ID             optional: the Services ID of the Android (web) sign-in; without
+//                                 it Android refresh tokens are refused (APPLE_NOT_CONFIGURED)
 // Never log the code, tokens, the key or Apple's response bodies.
 
 const APPLE = 'https://appleid.apple.com';
@@ -20,7 +25,11 @@ export type AppleConfig = {
   keyId: string;
   privateKeyPem: string;
   clientIds: string[];
+  /** The Services ID that Android (web) Apple sign-ins are issued to, or null if not set. */
+  servicesId: string | null;
 };
+
+const SERVICES_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 export type AppleDeps = {
   config: AppleConfig;
@@ -47,7 +56,14 @@ export function readAppleConfig(get: (name: string) => string | undefined): Appl
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
   if (!teamId || !keyId || !privateKeyPem || clientIds.length === 0) return null;
-  return { teamId, keyId, privateKeyPem, clientIds };
+  const servicesId = get('APPLE_SERVICES_ID')?.trim() ?? '';
+  return {
+    teamId,
+    keyId,
+    privateKeyPem,
+    clientIds,
+    servicesId: SERVICES_ID.test(servicesId) && servicesId.length <= 155 ? servicesId : null,
+  };
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -160,6 +176,46 @@ export async function exchangeCode(
     throw new AppleError('APPLE_EXCHANGE_FAILED');
   }
   return { refreshToken: body.refresh_token, appleUserId };
+}
+
+/**
+ * Uses a refresh token once with Apple (/auth/token, grant_type refresh_token) and returns the
+ * Apple user id (`sub`) of the ID token in the reply, so the caller can check whose token it is.
+ */
+export async function checkRefreshToken(
+  deps: AppleDeps,
+  clientId: string,
+  refreshToken: string,
+): Promise<{ appleUserId: string }> {
+  const secret = await clientSecret(deps, clientId);
+  let response: Response;
+  try {
+    response = await deps.fetch(`${APPLE}/auth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: secret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+    });
+  } catch {
+    throw new AppleError('APPLE_EXCHANGE_FAILED');
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AppleError('APPLE_EXCHANGE_FAILED');
+  }
+  let body: { id_token?: unknown };
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    throw new AppleError('APPLE_EXCHANGE_FAILED');
+  }
+  const appleUserId = subjectOf(body.id_token);
+  if (!appleUserId) throw new AppleError('APPLE_EXCHANGE_FAILED');
+  return { appleUserId };
 }
 
 /** Revokes a refresh token (Apple's /auth/revoke). Throws unless Apple answers 200. */

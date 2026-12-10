@@ -1,15 +1,20 @@
-// apple-token (task 6.1). Called by the app right after a Sign in with Apple, with the
-// authorization code Apple gave the app. Trades it for a refresh token and stores it, so
-// delete-account can revoke the app's access when the account is deleted (Apple 5.1.1(v)).
+// apple-token (task 6.1). Called by the app right after a Sign in with Apple, so delete-account
+// can revoke the app's access when the account is deleted (Apple 5.1.1(v)). Two kinds of body:
+// - iPhone: `{ authorizationCode, clientId }`, the code Apple's native sheet gave the app; traded
+//   for a refresh token and stored with that bundle ID.
+// - Android (task 6.1e): `{ refreshToken }`, Apple's refresh token that Supabase handed the app
+//   after Apple's page in the browser sheet. It was issued to the Services ID
+//   (APPLE_SERVICES_ID); checked once with Apple, then stored with that ID.
 //
 // - The account comes only from the verified session (JWT). The caller must have an Apple
 //   identity, and the code's ID token must belong to that same Apple ID, so nobody can store a
 //   token against someone else's account.
-// - The client ID (the app's bundle ID) must be one of APPLE_CLIENT_IDS.
+// - The client ID (the app's bundle ID) must be one of APPLE_CLIENT_IDS; an Android token always
+//   uses APPLE_SERVICES_ID, never a client ID from the request.
 // - Pure module: the caller, Apple and storage are injected (index.ts wires the real ones), so
 //   the Deno tests need no network or keys. Never log the code, tokens or the body.
 
-import { type AppleDeps, AppleError, exchangeCode } from '../_shared/apple.ts';
+import { type AppleDeps, AppleError, checkRefreshToken, exchangeCode } from '../_shared/apple.ts';
 import { errorResponse, jsonResponse } from '../_shared/http.ts';
 
 export type AppleTokenRow = { userId: string; refreshToken: string; clientId: string };
@@ -34,7 +39,12 @@ const CLIENT_ID = /^[A-Za-z0-9.-]{1,155}$/;
 const CODE = /^[A-Za-z0-9._-]{8,2048}$/;
 const MAX_BODY_BYTES = 4096;
 
-type Body = { authorizationCode: string; clientId: string };
+// Apple's refresh tokens are opaque strings of the same characters.
+const REFRESH_TOKEN = CODE;
+
+type Body =
+  | { kind: 'code'; authorizationCode: string; clientId: string }
+  | { kind: 'refreshToken'; refreshToken: string };
 
 function parseBody(raw: string): Body | null {
   let value: unknown;
@@ -44,11 +54,21 @@ function parseBody(raw: string): Body | null {
     return null;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { authorizationCode, clientId } = value as Record<string, unknown>;
+  const { authorizationCode, clientId, refreshToken } = value as Record<string, unknown>;
+  if (refreshToken !== undefined) {
+    if (authorizationCode !== undefined || clientId !== undefined) return null;
+    if (typeof refreshToken !== 'string' || !REFRESH_TOKEN.test(refreshToken)) return null;
+    return { kind: 'refreshToken', refreshToken };
+  }
   if (typeof authorizationCode !== 'string' || !CODE.test(authorizationCode)) return null;
   if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) return null;
-  return { authorizationCode, clientId };
+  return { kind: 'code', authorizationCode, clientId };
 }
+
+const notAllowed = () =>
+  errorResponse(403, 'NOT_ALLOWED', 'This account can’t use that Apple sign-in.');
+const notConfigured = () =>
+  errorResponse(503, 'APPLE_NOT_CONFIGURED', 'Sign in with Apple is not set up here.');
 
 export function createAppleTokenHandler(deps: AppleTokenDeps) {
   return async (request: Request): Promise<Response> => {
@@ -72,41 +92,45 @@ export function createAppleTokenHandler(deps: AppleTokenDeps) {
       return errorResponse(
         422,
         'INVALID_INPUT',
-        'Send the Apple authorization code and client ID.',
+        'Send the Apple authorization code and client ID, or the Apple refresh token.',
       );
     }
 
-    if (deps.apple === null) {
-      return errorResponse(503, 'APPLE_NOT_CONFIGURED', 'Sign in with Apple is not set up here.');
+    if (deps.apple === null) return notConfigured();
+    const apple = deps.apple;
+    const clientId = body.kind === 'code' ? body.clientId : apple.config.servicesId;
+    if (clientId === null) return notConfigured();
+    if (body.kind === 'code' && !apple.config.clientIds.includes(body.clientId)) {
+      return notAllowed();
     }
-    if (!deps.apple.config.clientIds.includes(body.clientId) || caller.appleUserId === null) {
-      return errorResponse(403, 'NOT_ALLOWED', 'This account can’t use that Apple sign-in.');
-    }
+    if (caller.appleUserId === null) return notAllowed();
 
-    let exchanged;
+    let checked: { refreshToken: string; appleUserId: string };
     try {
-      exchanged = await exchangeCode(deps.apple, body.clientId, body.authorizationCode);
+      checked =
+        body.kind === 'code'
+          ? await exchangeCode(apple, clientId, body.authorizationCode)
+          : {
+              refreshToken: body.refreshToken,
+              ...(await checkRefreshToken(apple, clientId, body.refreshToken)),
+            };
     } catch (error) {
       const code = error instanceof AppleError ? error.message : 'APPLE_EXCHANGE_FAILED';
       console.error(`apple-token: ${code}`);
-      if (code === 'APPLE_NOT_CONFIGURED') {
-        return errorResponse(503, code, 'Sign in with Apple is not set up here.');
-      }
+      if (code === 'APPLE_NOT_CONFIGURED') return notConfigured();
       return errorResponse(
         502,
         'APPLE_EXCHANGE_FAILED',
         'Apple didn’t accept the sign-in. Try again.',
       );
     }
-    if (exchanged.appleUserId !== caller.appleUserId) {
-      return errorResponse(403, 'NOT_ALLOWED', 'This account can’t use that Apple sign-in.');
-    }
+    if (checked.appleUserId !== caller.appleUserId) return notAllowed();
 
     try {
       await caller.saveToken({
         userId: caller.userId,
-        refreshToken: exchanged.refreshToken,
-        clientId: body.clientId,
+        refreshToken: checked.refreshToken,
+        clientId,
       });
     } catch {
       console.error('apple-token: SAVE_FAILED');
