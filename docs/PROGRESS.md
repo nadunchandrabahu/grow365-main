@@ -18,6 +18,56 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-10 · Task 6.1e stage C: Apple sign-in set up; works on Android · DONE (stage C) · iPhone parts wait for stage B/D
+Human: did SETUP §4b Apple steps 1–6 (App IDs `net.grow365.app` primary with `.dev`/`.preview` grouped, Sign in with Apple key, Services ID `net.grow365.app.dev.signin`, client secret from `scripts/apple-client-secret.js`, Supabase Apple provider, the four `APPLE_*` function secrets).
+Proof:
+- Cloud dev `GET /auth/v1/settings` → `external.apple: true` (google and facebook still true).
+- Cloud dev `GET /auth/v1/authorize?provider=apple&redirect_to=grow365-dev://auth/callback` → 302 to `appleid.apple.com/auth/authorize` with `client_id=net.grow365.app.dev.signin` and Supabase's `/auth/v1/callback` as `redirect_uri`.
+- **Pixel (human): "it works, signed in with apple on the pixel"**: Continue with Apple → Apple's page in the browser sheet → signed in to the app. No new build was needed (browser flow, no native change).
+Not verified: the other steps of the Pixel list (sign in again without the Terms screen, deleting that account) weren't reported separately; native Sign in with Apple and `apple-token` on an iPhone (stage D); the `APPLE_*` function secrets are only exercised by an iPhone sign-in or deleting an iPhone-made Apple account.
+Follow-up (D7 known gap): accounts made with Apple on Android store no Apple token, so deleting one can't revoke Apple's access. Supabase's PKCE exchange may return `provider_refresh_token` for Apple; if it does, the app can hand it to the server at sign-in (with the Services ID as client ID) and close the gap. Proposed to the human as a small task; not started.
+Reminder for the human: the client secret expires 180 days after it was made (around 2027-06-08); a calendar reminder a week before.
+
+### 2026-12-10 · Task 6.1e stage C: Google iOS client IDs · DONE (app side) · Apple steps still with the human
+Human: made the two Google iOS OAuth clients (`net.grow365.app.dev`, `net.grow365.app.preview`) in the same Google project as the Web client, added them to Supabase's Google Client IDs, and sent the IDs (public).
+Changed:
+- `.env.cloud` (gitignored): `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` = the dev iOS client.
+- EAS environment variables (human's OK, plain text): `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` in development (dev client) and preview (preview client); `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` copied from `.env.cloud` into preview (iPhones need both IDs, so EAS preview builds, such as the 1.4.0 Appetize build, had no Google button).
+Proof:
+- Both IDs match the app's client-ID pattern; `APP_VARIANT=development` + `.env.cloud` → `expo config` resolves bundle `net.grow365.app.dev` with `react-native-nitro-google-signin` and `iosUrlScheme` `com.googleusercontent.apps.<dev client>`.
+- `eas env:list`: development has `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; preview has `APP_ENV`, `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`.
+Found for 6.5 (not changed): the EAS **production** environment has `EXPO_PUBLIC_SUPABASE_ANON_KEY` (the app reads `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) and no `EXPO_PUBLIC_APP_ENV`, so a production build today would open on "This build is missing its settings". The development environment holds only the iOS client ID, which is fine: dev builds take their JS settings from Metro (`npm run start:cloud`), and only the native URL scheme comes from EAS.
+Not verified: Google sign-in on an iPhone (needs the stage B build and an iPhone or the simulator).
+Next (human): SETUP §4b Apple steps 1–7.
+
+### 2026-12-10 · Task 6.1e iOS catch-up, stage C (Apple and Google setup) · AWAITING human (Apple portal, Google console, Supabase dashboard)
+Human: "yes, start stage C" (no iPhone needed for it).
+Changed:
+- `scripts/apple-client-secret.js` (+ `.d.ts`): makes the Supabase Apple provider's client-secret JWT on this PC (ES256, raw r||s signature, `iss` Team ID, `sub` Services ID, `aud` appleid.apple.com, at most 180 days). The `.p8` never leaves the PC; only the JWT goes to stdout, so `| Set-Clipboard` puts it straight on the clipboard. Refuses bad Team/Key/Services IDs, more than 180 days, and non-P-256 keys, without echoing key text. Run with `node`, not npm (npm's banner would go to the clipboard).
+- `docs/SETUP.md` §4b Apple rewritten as numbered steps: App IDs `net.grow365.app` (primary for Sign in with Apple, push on) with `.dev` and `.preview` grouped under it, so one key covers all three; key; Services ID `net.grow365.app.dev.signin`; the script; Supabase Apple provider (Client IDs: Services ID, `.dev`, `.preview`); function secrets typed into the dashboard by the human; a Pixel check. Google step 4: two iOS clients (dev and preview), one per EAS environment, both added to Supabase's Google Client IDs.
+Proof:
+- `npx jest src/__tests__/apple-client-secret-script.test.ts` → failed first (module missing), then 7 passed: claims and header, the signature verifies with the matching public key, 180-day cap, ID checks, RSA and garbage keys refused without echo, flag parsing.
+- Real command with a throwaway P-256 key in the scratchpad: exit 0, stdout is only the 3-part JWT (314 bytes, no newline), expiry on stderr; a missing key file → "Could not open the key file", exit 1. Through PowerShell `| Set-Clipboard`: 314 characters, 3 parts, no trailing newline (the very first try read back an empty clipboard; a re-run was clean, so the steps say to check the paste). Test keys deleted, clipboard cleared.
+- `npm run verify:fast` → 65 suites, 1206 tests passed.
+Not verified: nothing on Apple's or Google's side yet (human steps); whether Supabase returns Apple's refresh token in the Android browser flow (would close the D7 revoke gap) is checked during the Pixel test.
+Next (human): SETUP §4b Apple steps 1–7 and Google step 4; then send Claude the two Google iOS client IDs (public) for `.env.cloud` and the EAS environments (Claude asks before any `eas env` command).
+
+### 2026-12-10 · Task 6.1e iOS catch-up · STARTED: stage A waits on the human
+Human: "i've got my apple developer account ready now, let's start and check from the beginning what we need to do get the app ready for apple". Answers: the account is the **ministry organisation** (D14 unchanged); the Expo project **stays on the personal account** until before 6.4 (as D14 already plans).
+Reviewed: PLAN (every iOS `BLOCKED`), SETUP §1/§3/§4b, STORE_COMPLIANCE, DECISIONS D1/D4/D7/D14, `app.config.ts`, `eas.json`.
+Found:
+- `app.config.ts` is ready for iOS identity (`.dev`/`.preview`/production bundle IDs, `usesAppleSignIn`, camera and photo texts, no microphone, no Face ID text).
+- Export compliance: `ios.config.usesNonExemptEncryption` is unset. Not set to `false` on purpose: `src/lib/auth/encryptedStorage.ts` encrypts the session with AES-256-GCM (`@noble/ciphers`), not only Apple's HTTPS, so whether it is exempt is the ministry's legal answer (stage E). Until then App Store Connect asks on each TestFlight build. Dev builds don't need it.
+- `.env.cloud` has no `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, so iPhones won't show the Google button until stage C.
+- Icons are still placeholders (needed before the App Store, not for TestFlight).
+- `eas whoami`: signed in as `nadunchandrabahu` (Owner). EAS CLI 27.11.0.
+- The 0.7 spike screen is already gone from `src/app/`; the iPhone reader check runs on the real reader screen.
+Plan: PLAN 6.1e stages A–E.
+Next (human, stage A): Team ID and your role; the iPhone's iOS version; `eas device:create` and Developer Mode.
+Update (same day): the human has no iPhone at hand (can borrow a friend's). `eas simulator:availability` → `available: false` for the `nadunchandrabahu` account (EAS cloud simulator not enabled). Options given: Appetize simulator for most checks now; stage C needs no iPhone; a borrowed iPhone through TestFlight (no device registration or Developer Mode) for the real-device-only checks. Waiting on the human's choice.
+
+---
+
 ### 2026-12-04 · Test build 1.4.0 (versionCode 3): APK and iOS simulator build for Appetize · DONE
 Human: "make the next version and the apk file and the file i can upload to appetize.io". Recipe and log: `docs/TEST_BUILDS.md`.
 Changed: `app.config.ts` version 1.4.0, versionCode 3; `docs/TEST_BUILDS.md` log rows and next version (1.6.0, versionCode 4).

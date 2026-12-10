@@ -246,6 +246,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: both ship in the same release (Apple guideline 4.8). Apple through `expo-apple-authentication` and `signInWithIdToken`; Google through the library Expo's Google auth guide recommends at the time (it currently lists `react-native-nitro-google-signin`, which supports Android Credential Manager). Apple tokens must be revoked when an account is deleted, so at first Apple sign-in an Edge Function exchanges Apple's authorization code for a refresh token and stores it server-side, and `delete-account` uses it to revoke.
   - Proof: unit tests; Deno tests for the revoke call (mocked); device check on both phones.
   - Status (2026-12-02): Android `DONE` (the human's Pixel check on cloud dev: Google, Facebook, the Android Apple button showing Apple isn't set up yet, the same email opening the existing account, deleting a social account, email sign-in and Forgot password). Local proof: Jest 978, pgTAP 837, Deno 142, every Maestro flow passed since the changes (Social sign-in 1/1 on 2026-12-02). Migration and functions on cloud dev. Apple (iPhone, and the Android browser flow): `BLOCKED: Apple Developer account` (entitlement, Services ID, keys and the device check; Apple tokens for accounts made on Android are a follow-up, D7).
+  - Status (2026-12-10, 6.1e stage C): Apple set up on cloud dev (App IDs, key, Services ID, provider, function secrets); **Apple sign-in on Android works** (the human's Pixel). iPhone (native Apple, Google with the iOS client IDs) waits for 6.1e stages B and D.
   - Account deletion (R10, from 1.5): add the Apple revoke step to `delete-account` (its handler already has the slot), and hide or replace Change password for accounts without a password.
 
 - [x] **6.1a Group tabs and prayer requests** `[human]` (added by the human, 2026-12-02; plan approved the same day)
@@ -316,6 +317,16 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - No database or function change. The Pixel has the new dev build with the camera.
     - iOS: `BLOCKED: Apple Developer account`.
 
+- [ ] **6.1e iOS catch-up** `[human]` (added 2026-12-10, when the human's Apple Developer account arrived: enrolled as the ministry organisation, matching D14; the Expo project stays on the personal account until before 6.4, the human's choice)
+  - Why: every task since 0.3 has an iOS half marked `BLOCKED: Apple Developer account`. This task clears them in order, then hands the store-only parts to 6.4 and 6.5.
+  - Stages (each one logged in PROGRESS.md as it finishes):
+    - A. Account basics (human): Team ID, your role (Admin or Account Holder), the iPhone's iOS version; register the iPhone (`eas device:create`), Developer Mode on.
+    - B. iPhone dev build (closes 0.3 iOS): `eas build --profile development --platform ios` run by the human (Apple sign-in and 2FA are interactive); EAS registers `net.grow365.app.dev` with Sign in with Apple and push, and makes the APNs key. Proof: build ID; app opens and hot-reloads on the iPhone.
+    - C. Apple-dependent setup (SETUP §4b): Sign in with Apple key, Services ID for Android, Supabase Apple provider, `apple-token`/`delete-account` secrets (needs the human's OK), client-secret renewal reminder; Google iOS client ID in `.env.cloud` and EAS environments.
+    - D. iPhone checks on cloud dev: 0.7 reader (page mode in WKWebView, tap-to-toggle full screen), 1.3 real sign-up, then one combined regression of every task since 2.4 (push via APNs, daily reminder, photo picker, camera scanner, invite links, Apple/Google/Facebook sign-in, deleting an Apple account revokes its token). Each task's iOS status updated as it passes.
+    - E. Handover to 6.4/6.5 (recorded, not done here): export-compliance answer (the session store uses the app's own AES-256-GCM, not only Apple's HTTPS, so `ios.config.usesNonExemptEncryption` is a legal statement for the ministry to make, not a default; unset, App Store Connect asks on each build); real app icon, App Store Connect app record, privacy manifest check, App Privacy labels, age rating, screenshots, legal pages (1.6), demo account, Expo project to the ministry organisation, prod build, TestFlight.
+  - Proof: per stage, as above.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.
@@ -330,6 +341,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 
 - [ ] **6.5 Production and beta testing** `[human]`
   - Acceptance: prod Supabase project on the Pro plan in US East, migrations applied, secrets set, custom SMTP; EAS production builds; TestFlight and Google Play testing tracks live; a feedback channel for testers.
+  - EAS production environment (found 2026-12-10, 6.1e): rename `EXPO_PUBLIC_SUPABASE_ANON_KEY` to `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, add `EXPO_PUBLIC_APP_ENV=prod`, the Google Web and production iOS client IDs (a third iOS client for `net.grow365.app`), all pointing at the prod project.
   - Account migrations (deferred by the human while developing): move the content pipeline (Form, Sheet, Apps Script) from the developer's Google account to the ministry's, with a new prod `INGEST_HMAC_SECRET`; move the Expo project to a ministry organisation (DECISIONS D14).
   - Proof: build IDs, migration list, smoke test against prod logged.
 
