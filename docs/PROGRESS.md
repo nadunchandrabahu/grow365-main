@@ -24,7 +24,8 @@ Proof:
 - Cloud dev `GET /auth/v1/settings` → `external.apple: true` (google and facebook still true).
 - Cloud dev `GET /auth/v1/authorize?provider=apple&redirect_to=grow365-dev://auth/callback` → 302 to `appleid.apple.com/auth/authorize` with `client_id=net.grow365.app.dev.signin` and Supabase's `/auth/v1/callback` as `redirect_uri`.
 - **Pixel (human): "it works, signed in with apple on the pixel"**: Continue with Apple → Apple's page in the browser sheet → signed in to the app. No new build was needed (browser flow, no native change).
-Not verified: the other steps of the Pixel list (sign in again without the Terms screen, deleting that account) weren't reported separately; native Sign in with Apple and `apple-token` on an iPhone (stage D); the `APPLE_*` function secrets are only exercised by an iPhone sign-in or deleting an iPhone-made Apple account.
+- Pixel (human, later the same day): signed in a second time with no Terms screen (the existing account opened); deleted the account from Profile ("i think works"). Confirmed: a fresh Apple sign-in then asked for the Terms again, so the old account was gone and a new one was made. (No Apple token was stored for it, so nothing was revoked at Apple: the D7 gap below.)
+Not verified: native Sign in with Apple and `apple-token` on an iPhone (stage D); the `APPLE_*` function secrets are only exercised by an iPhone sign-in or deleting an iPhone-made Apple account.
 Follow-up (D7 known gap): accounts made with Apple on Android store no Apple token, so deleting one can't revoke Apple's access. Supabase's PKCE exchange may return `provider_refresh_token` for Apple; if it does, the app can hand it to the server at sign-in (with the Services ID as client ID) and close the gap. Proposed to the human as a small task; not started.
 Reminder for the human: the client secret expires 180 days after it was made (around 2027-06-08); a calendar reminder a week before.
 
