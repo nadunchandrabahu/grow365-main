@@ -15,6 +15,12 @@
       "environment": "preview",
       "env": { "APP_VARIANT": "preview" }
     },
+    "testflight": {
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "env": { "APP_VARIANT": "preview" }
+    },
     "ios-simulator": {
       "extends": "preview",
       "env": { "APP_VARIANT": "preview" },
@@ -34,6 +40,7 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "testflight": { "ios": { "ascAppId": "6845868042" } }
   }
 }

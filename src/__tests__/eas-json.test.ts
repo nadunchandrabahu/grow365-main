@@ -6,6 +6,7 @@ import easJson from '../../eas.json';
 type Profile = {
   extends?: string;
   developmentClient?: boolean;
+  autoIncrement?: boolean;
   distribution?: string;
   environment?: string;
   env?: Record<string, string>;
@@ -14,12 +15,15 @@ type Profile = {
   ios?: { simulator?: boolean };
 };
 
-const eas = easJson as unknown as { build: Record<string, Profile> };
+const eas = easJson as unknown as {
+  build: Record<string, Profile>;
+  submit: Record<string, unknown>;
+};
 
 describe('eas.json build profiles', () => {
   it('has exactly the planned profiles', () => {
     expect(Object.keys(eas.build).sort()).toEqual(
-      ['development', 'e2e-test', 'ios-simulator', 'preview', 'production'].sort(),
+      ['development', 'e2e-test', 'ios-simulator', 'preview', 'production', 'testflight'].sort(),
     );
   });
 
@@ -29,6 +33,7 @@ describe('eas.json build profiles', () => {
     ['production', 'production'],
     ['e2e-test', 'e2e'],
     ['ios-simulator', 'preview'],
+    ['testflight', 'preview'],
   ])('%s sets APP_VARIANT=%s explicitly', (profile, variant) => {
     expect(eas.build[profile].env?.APP_VARIANT).toBe(variant);
   });
@@ -54,6 +59,18 @@ describe('eas.json build profiles', () => {
     expect(sim.ios?.simulator).toBe(true);
     expect(sim.developmentClient).not.toBe(true);
     expect(sim.environment ?? eas.build.preview.environment).toBe('preview');
+  });
+
+  it('testflight is a store build of the preview identity on the preview environment (6.1e)', () => {
+    const tf = eas.build.testflight;
+    expect(tf.distribution).toBe('store');
+    expect(tf.environment).toBe('preview');
+    expect(tf.developmentClient).not.toBe(true);
+    expect(tf.autoIncrement).toBe(true);
+    expect(tf.extends).toBeUndefined();
+    // Submit loads app.config.ts without the build env (it would fall back to the dev
+    // identity), so the App Store Connect app is pinned by ID: "Grow365 Preview".
+    expect(eas.submit.testflight).toEqual({ ios: { ascAppId: '6845868042' } });
   });
 
   it('e2e-test is an Android APK built without credentials, not a dev client', () => {
