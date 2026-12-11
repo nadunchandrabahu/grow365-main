@@ -337,6 +337,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.
+  - Status (2026-12-12): local parts `DONE` (pgTAP covers every table, function and bucket, enforced by `check:db-coverage` in `test:db`; local Security Advisor clean for our schemas; npm audit reviewed, the critical fixed; secrets audit of the repo, history and both bundles clean; reader rules re-checked). `BLOCKED: prod project (6.5)` for leaked-password protection and auth rate limits on prod (moved to the 6.5 checklist). Waiting on the human: OK to run the read-only Security Advisor on cloud dev, and a decision on secure password change (PROGRESS 2026-12-12).
 
 - [ ] **6.3 Accessibility, performance and resilience**
   - Acceptance: VoiceOver and TalkBack pass on every screen; dynamic text sizes don't break layouts; cold start measured; offline and error states everywhere; optional crash reporting (Sentry free tier) if the human agrees.
@@ -349,6 +350,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **6.5 Production and beta testing** `[human]`
   - Acceptance: prod Supabase project on the Pro plan in US East, migrations applied, secrets set, custom SMTP; EAS production builds; TestFlight and Google Play testing tracks live; a feedback channel for testers.
   - EAS production environment (found 2026-12-10, 6.1e): rename `EXPO_PUBLIC_SUPABASE_ANON_KEY` to `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, add `EXPO_PUBLIC_APP_ENV=prod`, the Google Web and production iOS client IDs (a third iOS client for `net.grow365.app`), all pointing at the prod project.
+  - Prod auth settings (from 6.2): leaked-password protection on (Pro plan), auth rate limits reviewed (sign-ins and sign-ups, token verifications, emails sent; local values in `supabase/config.toml`), email code expiry well under the local 1 hour (6-digit codes; e.g. 15 minutes) with token-verification limits to match, custom SMTP, the secure-password-change choice from 6.2; then `npx supabase db advisors --remote` on prod shows no ERROR or WARN for our schemas.
   - Account migrations (deferred by the human while developing): move the content pipeline (Form, Sheet, Apps Script) from the developer's Google account to the ministry's, with a new prod `INGEST_HMAC_SECRET`; move the Expo project to a ministry organisation (DECISIONS D14).
   - Proof: build IDs, migration list, smoke test against prod logged.
 

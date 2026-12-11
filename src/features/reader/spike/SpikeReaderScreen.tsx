@@ -6,7 +6,7 @@ import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
 import { parseReaderMessage } from '@/features/reader/lib/messages';
-import { decideNavigation } from '@/features/reader/lib/navigation';
+import { decideNavigation, isMessageFromStudy } from '@/features/reader/lib/navigation';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import { useTheme } from '@/theme';
 
@@ -226,6 +226,8 @@ export function SpikeReaderScreen() {
           onError={() => setStatus('error')}
           onHttpError={() => setStatus('error')}
           onMessage={(event) => {
+            // Only the sample study may speak (.claude/rules/reader.md), as in the real reader.
+            if (!isMessageFromStudy(SAMPLE_STUDY_URL, event.nativeEvent.url)) return;
             const message = parseReaderMessage(event.nativeEvent.data);
             if (!message) return;
             if (message.type === 'scroll') {

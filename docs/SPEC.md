@@ -324,6 +324,8 @@ The Supabase CLI is a dev dependency (`npm i -D supabase`) so `supabase` works i
 
 Added in task 0.6 (outside the contract above): `"start:cloud": "node --env-file=.env.cloud node_modules/expo/bin/cli start --dev-client"`, which starts Metro against the cloud dev project for physical phones (SETUP §5). Edge Function code in `supabase/functions/` is Deno: it is excluded from `tsconfig.json` and ESLint and checked by `deno test` instead.
 
+`test:db` (changed 2026-12-12, task 6.2; was `supabase test db`): `supabase test db && npm run check:db-coverage`. `check:db-coverage` (`scripts/check-db-coverage.js`) reads every table, view and function in `public` and `private`, and every Storage bucket, from the local database and fails if one isn't named (as `schema.name`, or a bucket as `'id'`) in the runnable SQL of some `supabase/tests/*.sql` file. A new object needs a test that names it.
+
 `e2e` (changed 2026-11-21, task 0.4; was `maestro test .maestro`): `scripts/e2e.js` runs `maestro --device <emulator> test --test-output-dir artifacts/maestro .maestro`. It picks the running Android emulator and never a USB phone, because plain Maestro silently picked the plugged-in phone, which can't reach `10.0.2.2`. `E2E_DEVICE=<serial>` chooses a device on purpose. After the run it copies each flow's `takeScreenshot: screens/<name>` into `artifacts/screens/<name>.png`. Extra arguments pass through, e.g. `npm run e2e -- --include-tags smoke`.
 
 ## 10. Test matrices
