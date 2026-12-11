@@ -35,7 +35,12 @@ export function SignInScreen() {
   const unconfirmed = signIn.isError && errorCode(signIn.error) === 'email_not_confirmed';
 
   return (
-    <AuthScreenLayout testID="sign-in-screen" title="Sign in">
+    <AuthScreenLayout
+      testID="sign-in-screen"
+      title="Sign in"
+      subtitle="Welcome back. Pick up the daily study where you left off."
+      hero
+    >
       <FormTextField
         control={control}
         name="email"

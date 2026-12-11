@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { brandHeroBackground } from '@/components/BrandHero';
 import { Button } from '@/components/form/Button';
 import { OrDivider } from '@/features/auth/components/OrDivider';
 import { SocialSignInButtons } from '@/features/auth/components/SocialSignInButtons';
@@ -71,16 +72,8 @@ export function WelcomeScreen() {
           animationFillMode: 'backwards' as const,
         };
 
-  // The brand panel colour deepening towards the theme's night tone, a soft light behind the logo
-  // and a faint warm glow where the sun would rise. Decorative; the text on it is `onScrim`, which
-  // is checked against `brandPanel` and `scrim`.
-  const heroBackground =
-    `radial-gradient(circle at 50% 42%, ${withAlpha(colors.onScrim, 0.12)} 0%, ` +
-    `${withAlpha(colors.onScrim, 0)} 42%), ` +
-    `radial-gradient(circle at 92% 0%, ${withAlpha(colors.accent, 0.2)} 0%, ` +
-    `${withAlpha(colors.accent, 0)} 38%), ` +
-    `linear-gradient(165deg, ${colors.brandPanel} 0%, ${colors.brandPanel} 30%, ` +
-    `${colors.scrim} 100%)`;
+  // The brand hero (src/components/BrandHero.tsx), shared with the other arrival screens.
+  const heroBackground = brandHeroBackground(colors);
 
   return (
     <View testID="welcome-screen" style={[styles.fill, { backgroundColor: colors.background }]}>

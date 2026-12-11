@@ -33,6 +33,7 @@ export function ForgotPasswordScreen() {
       testID="forgot-password-screen"
       title="Reset your password"
       subtitle="Enter your email and we’ll send you a 6-digit code."
+      hero
     >
       <FormTextField
         control={control}

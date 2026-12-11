@@ -27,7 +27,6 @@ import {
 } from '@/features/groups/api/discussion';
 import {
   managesGroup,
-  memberCountLabel,
   useGroup,
   useMyGroups,
   useUserId,
@@ -35,8 +34,8 @@ import {
   type GroupRole,
 } from '@/features/groups/api/groups';
 import { useRemoveGroupImage, useSetGroupImage } from '@/features/groups/api/groupImage';
-import { GroupCover, GroupThumb } from '@/features/groups/components/GroupPicture';
-import { LockMark } from '@/features/groups/components/GroupRow';
+import { GroupFactChips, GroupLetterHero } from '@/features/groups/components/GroupFacts';
+import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { ICONS, InfoCard, InfoRow, SectionHeading } from '@/features/groups/components/InfoList';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
@@ -137,7 +136,15 @@ export function GroupInfoScreen() {
       >
         {group.data.imageUrl ? (
           <GroupCover url={group.data.imageUrl} testID="group-info-cover" bleed scrollY={scrollY} />
-        ) : null}
+        ) : (
+          // Without a picture, the group's letter on the brand hero, as on its page before joining.
+          <GroupLetterHero
+            group={group.data}
+            size={64}
+            testID="group-info-letter"
+            style={{ paddingVertical: spacing.xxl }}
+          />
+        )}
         <View
           style={{
             paddingHorizontal: spacing.lg,
@@ -166,23 +173,11 @@ function About({ group }: { group: Group }) {
   const { colors, spacing, typography } = useTheme();
   return (
     <View style={{ gap: spacing.sm, paddingHorizontal: spacing.xs }}>
-      {group.imageUrl ? null : <GroupThumb name={group.name} url={null} size={64} />}
       <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
         {group.name}
       </Text>
-      <View style={[styles.line, { columnGap: spacing.md, rowGap: spacing.xs }]}>
-        <Text style={[typography.caption, { color: colors.textMuted }]}>
-          {memberCountLabel(group.memberCount)}
-        </Text>
-        <View style={[styles.line, { gap: spacing.xs }]}>
-          {group.hasPassword ? <LockMark size={14} /> : null}
-          <Text
-            testID="group-info-access"
-            style={[typography.caption, { color: colors.textMuted }]}
-          >
-            {group.hasPassword ? 'Asks for a password to join' : 'Open to everyone'}
-          </Text>
-        </View>
+      <View style={{ marginTop: spacing.xs }}>
+        <GroupFactChips group={group} accessTestID="group-info-access" />
       </View>
       {group.description.trim() !== '' ? (
         <Text style={[typography.body, { color: colors.text }]}>{group.description.trim()}</Text>

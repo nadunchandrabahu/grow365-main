@@ -34,7 +34,7 @@ export function FinishSignUpScreen() {
   if (profile.data) return <FinishSignUpForm profile={profile.data} />;
 
   return (
-    <AuthScreenLayout testID="finish-sign-up-screen" title="Welcome to Grow365" topInset>
+    <AuthScreenLayout testID="finish-sign-up-screen" title="Welcome to Grow365" topInset hero>
       {profile.isError ? (
         <View testID="finish-sign-up-load-error" style={{ gap: spacing.md }}>
           <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
@@ -88,6 +88,7 @@ function FinishSignUpForm({ profile }: { profile: MyProfile }) {
       title="Welcome to Grow365"
       subtitle="One more step: check your name and accept the Terms."
       topInset
+      hero
     >
       <FormTextField
         control={control}

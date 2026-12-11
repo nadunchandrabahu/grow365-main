@@ -40,6 +40,7 @@ export function SignUpScreen() {
       testID="sign-up-screen"
       title="Create your account"
       subtitle="We’ll email you a 6-digit code to confirm it’s you."
+      hero
     >
       <FormTextField
         control={control}

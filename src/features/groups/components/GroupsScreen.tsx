@@ -28,6 +28,8 @@ import { GroupTile, GroupTileSkeleton } from '@/features/groups/components/Group
 import { ICONS } from '@/features/groups/components/InfoList';
 import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
 import { isOfflineError } from '@/lib/errors';
+import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
+import type { RowIcon } from '@/components/InfoList';
 import { useTheme } from '@/theme';
 
 export type GroupsSegment = 'mine' | 'discover';
@@ -264,6 +266,7 @@ function DiscoverList({
               <Empty
                 testID="groups-discover-no-match"
                 title={`No groups match “${query}”`}
+                icon={EMPTY_ICONS.search}
                 body={
                   inSomeGroup
                     ? 'Groups you’re in are under My groups. Or check the spelling, try a shorter word, or start a group with that name.'
@@ -496,17 +499,19 @@ function Empty({
   testID,
   title,
   body,
+  icon = EMPTY_ICONS.groups,
   children,
 }: {
   testID: string;
   title: string;
   body: string;
+  icon?: RowIcon;
   children: ReactNode;
 }) {
   const { colors, spacing, typography } = useTheme();
   return (
     <View testID={testID} style={{ paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 420 }}>
-      <View style={[styles.emptyRule, { backgroundColor: colors.accent }]} />
+      <EmptyMark icon={icon} />
       <Text style={[typography.heading, { color: colors.heading }]}>{title}</Text>
       <Text style={[typography.body, { color: colors.text }]}>{body}</Text>
       <View style={[styles.actions, { gap: spacing.md }]}>{children}</View>
@@ -525,6 +530,5 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, paddingVertical: 0 },
   searchClear: { alignItems: 'center', justifyContent: 'center' },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
-  emptyRule: { width: 40, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

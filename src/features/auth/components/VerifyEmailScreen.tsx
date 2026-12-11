@@ -52,6 +52,7 @@ function VerifyEmailForm({ email }: { email: string }) {
       testID="verify-email-screen"
       title="Check your email"
       subtitle={`We sent a 6-digit code to ${email}. It can take a minute to arrive; check your spam folder too.`}
+      hero
     >
       <FormTextField
         control={control}

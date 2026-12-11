@@ -18,6 +18,7 @@ import { Notice } from '@/components/Notice';
 import { useMyLibrary, type LibraryStudy } from '@/features/library/api/library';
 import { formatStudyDate } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
+import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
 import { useTheme } from '@/theme';
 
 type Reason = { text: string; icon: RowIcon };
@@ -272,7 +273,7 @@ function EmptyLibrary() {
       testID="library-empty"
       style={[styles.fill, { paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 420 }]}
     >
-      <View style={[styles.emptyRule, { backgroundColor: colors.accent }]} />
+      <EmptyMark icon={EMPTY_ICONS.bookmark} />
       <Text style={[typography.heading, { color: colors.heading }]}>
         Keep a study to come back to
       </Text>
@@ -305,5 +306,4 @@ const styles = StyleSheet.create({
   },
   lock: { width: 28, alignItems: 'center' },
   separator: { height: StyleSheet.hairlineWidth },
-  emptyRule: { width: 40, height: 3, borderRadius: 2 },
 });

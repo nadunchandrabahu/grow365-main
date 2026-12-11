@@ -49,11 +49,11 @@ export function ProfileScreen() {
   return (
     <SafeAreaView
       testID="profile-screen"
-      edges={['top', 'left', 'right']}
+      edges={['left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
       <ScrollView
-        contentContainerStyle={{ padding: spacing.xl, gap: spacing.xl }}
+        contentContainerStyle={{ paddingBottom: spacing.xl, gap: spacing.xl }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -66,130 +66,136 @@ export function ProfileScreen() {
           />
         }
       >
+        {/* Pulling down past the top shows more of the hero, not a white gap (iOS). */}
+        <View
+          pointerEvents="none"
+          style={[styles.overscroll, { backgroundColor: colors.brandPanel }]}
+        />
         <ProfileHeader />
-
-        <Section title="Account">
-          <InfoCard>
-            <ProfileRow
-              testID="profile-edit"
-              icon={PROFILE_ICONS.edit}
-              label="Edit profile"
-              kind="screen"
-              onPress={() => router.push('/profile/edit')}
-            />
-            {/* Accounts made with Google, Apple or Facebook have no password (task 6.1). */}
-            {hasPassword(session) ? (
-              <ProfileRow
-                testID="profile-change-password"
-                icon={PROFILE_ICONS.password}
-                label="Change password"
-                kind="screen"
-                onPress={() => router.push('/profile/change-password')}
-              />
-            ) : null}
-            <ModerationRow onPress={() => router.push('/moderation')} />
-          </InfoCard>
-        </Section>
-
-        <Section title="Settings">
-          <InfoCard>
-            <ProfileRow
-              testID="profile-appearance"
-              icon={PROFILE_ICONS.appearance}
-              label="Appearance"
-              value={THEME_LABELS[preference]}
-              kind="screen"
-              onPress={() => router.push('/profile/appearance')}
-            />
-            <NotificationsRow onPress={() => router.push('/profile/notifications')} />
-          </InfoCard>
-        </Section>
-
-        <Section title="About">
-          <InfoCard>
-            <ProfileRow
-              testID="profile-privacy"
-              icon={PROFILE_ICONS.privacy}
-              label="Privacy Policy"
-              kind="web"
-              onPress={() => openPage(LEGAL_URLS.privacy)}
-            />
-            <ProfileRow
-              testID="profile-terms"
-              icon={PROFILE_ICONS.terms}
-              label="Terms of Use"
-              kind="web"
-              onPress={() => openPage(LEGAL_URLS.terms)}
-            />
-            <ProfileRow
-              testID="profile-help"
-              icon={PROFILE_ICONS.help}
-              label="Help and contact"
-              kind="web"
-              onPress={() => openPage(LEGAL_URLS.support)}
-            />
-          </InfoCard>
-        </Section>
-
-        <View style={{ gap: spacing.sm }}>
-          <InfoCard>
-            <ProfileRow
-              testID="profile-sign-out"
-              icon={PROFILE_ICONS.signOut}
-              label="Sign out"
-              kind="action"
-              busy={signOut.isPending}
-              onPress={() => signOut.mutate()}
-            />
-          </InfoCard>
-          {signOut.isError ? (
-            <Text
-              testID="profile-sign-out-error"
-              accessibilityRole="alert"
-              style={[typography.caption, { color: colors.textDanger }]}
-            >
-              Couldn’t sign out. Check your connection and try again.
-            </Text>
-          ) : null}
-        </View>
-
-        {appEnv !== 'prod' ? (
-          // Developer tools (not in production builds): which server this build talks to, and
-          // the reader spike until 2.5 replaces it.
-          <Section title="Developer">
-            <ServerStatus client={client} appEnv={appEnv} />
+        <View style={{ paddingHorizontal: spacing.xl, gap: spacing.xl }}>
+          <Section title="Account">
             <InfoCard>
               <ProfileRow
-                testID="profile-spike-reader-link"
-                icon={PROFILE_ICONS.spike}
-                label="Open the reader spike"
+                testID="profile-edit"
+                icon={PROFILE_ICONS.edit}
+                label="Edit profile"
                 kind="screen"
-                onPress={() => router.push('/spike-reader')}
+                onPress={() => router.push('/profile/edit')}
+              />
+              {/* Accounts made with Google, Apple or Facebook have no password (task 6.1). */}
+              {hasPassword(session) ? (
+                <ProfileRow
+                  testID="profile-change-password"
+                  icon={PROFILE_ICONS.password}
+                  label="Change password"
+                  kind="screen"
+                  onPress={() => router.push('/profile/change-password')}
+                />
+              ) : null}
+              <ModerationRow onPress={() => router.push('/moderation')} />
+            </InfoCard>
+          </Section>
+
+          <Section title="Settings">
+            <InfoCard>
+              <ProfileRow
+                testID="profile-appearance"
+                icon={PROFILE_ICONS.appearance}
+                label="Appearance"
+                value={THEME_LABELS[preference]}
+                kind="screen"
+                onPress={() => router.push('/profile/appearance')}
+              />
+              <NotificationsRow onPress={() => router.push('/profile/notifications')} />
+            </InfoCard>
+          </Section>
+
+          <Section title="About">
+            <InfoCard>
+              <ProfileRow
+                testID="profile-privacy"
+                icon={PROFILE_ICONS.privacy}
+                label="Privacy Policy"
+                kind="web"
+                onPress={() => openPage(LEGAL_URLS.privacy)}
+              />
+              <ProfileRow
+                testID="profile-terms"
+                icon={PROFILE_ICONS.terms}
+                label="Terms of Use"
+                kind="web"
+                onPress={() => openPage(LEGAL_URLS.terms)}
+              />
+              <ProfileRow
+                testID="profile-help"
+                icon={PROFILE_ICONS.help}
+                label="Help and contact"
+                kind="web"
+                onPress={() => openPage(LEGAL_URLS.support)}
               />
             </InfoCard>
           </Section>
-        ) : null}
 
-        {/* Kept apart from everything else: the one destructive action (task 1.5). */}
-        <InfoCard>
-          <ProfileRow
-            testID="profile-delete-account"
-            icon={PROFILE_ICONS.deleteAccount}
-            label="Delete account"
-            kind="screen"
-            danger
-            onPress={() => router.push('/profile/delete-account')}
-          />
-        </InfoCard>
+          <View style={{ gap: spacing.sm }}>
+            <InfoCard>
+              <ProfileRow
+                testID="profile-sign-out"
+                icon={PROFILE_ICONS.signOut}
+                label="Sign out"
+                kind="action"
+                busy={signOut.isPending}
+                onPress={() => signOut.mutate()}
+              />
+            </InfoCard>
+            {signOut.isError ? (
+              <Text
+                testID="profile-sign-out-error"
+                accessibilityRole="alert"
+                style={[typography.caption, { color: colors.textDanger }]}
+              >
+                Couldn’t sign out. Check your connection and try again.
+              </Text>
+            ) : null}
+          </View>
 
-        {version ? (
-          <Text
-            testID="profile-version"
-            style={[typography.caption, styles.version, { color: colors.textMuted }]}
-          >
-            Grow365 version {version}
-          </Text>
-        ) : null}
+          {appEnv !== 'prod' ? (
+            // Developer tools (not in production builds): which server this build talks to, and
+            // the reader spike until 2.5 replaces it.
+            <Section title="Developer">
+              <ServerStatus client={client} appEnv={appEnv} />
+              <InfoCard>
+                <ProfileRow
+                  testID="profile-spike-reader-link"
+                  icon={PROFILE_ICONS.spike}
+                  label="Open the reader spike"
+                  kind="screen"
+                  onPress={() => router.push('/spike-reader')}
+                />
+              </InfoCard>
+            </Section>
+          ) : null}
+
+          {/* Kept apart from everything else: the one destructive action (task 1.5). */}
+          <InfoCard>
+            <ProfileRow
+              testID="profile-delete-account"
+              icon={PROFILE_ICONS.deleteAccount}
+              label="Delete account"
+              kind="screen"
+              danger
+              onPress={() => router.push('/profile/delete-account')}
+            />
+          </InfoCard>
+
+          {version ? (
+            <Text
+              testID="profile-version"
+              style={[typography.caption, styles.version, { color: colors.textMuted }]}
+            >
+              Grow365 version {version}
+            </Text>
+          ) : null}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -308,6 +314,7 @@ function ProfileRow({
 }
 
 const styles = StyleSheet.create({
+  overscroll: { position: 'absolute', top: -1000, left: 0, right: 0, height: 1000 },
   fill: {
     flex: 1,
   },

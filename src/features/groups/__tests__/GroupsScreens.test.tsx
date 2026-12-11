@@ -340,6 +340,20 @@ describe('a group’s screen', () => {
     expect(screen.queryByTestId('group-member')).toBeNull();
   });
 
+  it('says what being in a group means before someone joins (UI refresh)', async () => {
+    memberships = [];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
+    await screen.findByRole('button', { name: 'Join group' });
+    expect(screen.getByRole('header', { name: 'In a group you can' })).toBeOnTheScreen();
+    expect(
+      screen.getByText('Read each day’s study together and see how many have read it.'),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText('Talk it through: messages, questions and prayer requests.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Leave any time from Group info.')).toBeOnTheScreen();
+  });
+
   it('joins an open group in one tap and then shows the person as a member', async () => {
     fake.rpcResults.join_group = { data: 'JOINED', error: null };
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
@@ -503,6 +517,26 @@ describe('New group', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
     expect(await screen.findByText('Use at least 3 characters.')).toBeOnTheScreen();
     expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  });
+
+  it('previews the group on the hero as it’s named, and whether it asks for a password', async () => {
+    await openForm();
+    const preview = within(
+      screen.getByTestId('create-group-preview', { includeHiddenElements: true }),
+    );
+    const hidden = { includeHiddenElements: true };
+    expect(preview.getByText('Your group’s name', hidden)).toBeOnTheScreen();
+    expect(preview.getByText('G', hidden)).toBeOnTheScreen();
+    expect(preview.getByText('Open to everyone', hidden)).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('Group name'), '  evening readers ');
+    expect(preview.getByText('evening readers', hidden)).toBeOnTheScreen();
+    expect(preview.getByText('E', hidden)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ask for a password to join' }));
+    expect(preview.getByText('Asks for a password to join', hidden)).toBeOnTheScreen();
+    // A duplicate of the fields, so screen readers skip it.
+    expect(screen.queryByText('Asks for a password to join')).toBeNull();
   });
 
   it('counts the description against its 500 characters', async () => {
@@ -690,6 +724,7 @@ describe('group pictures (task 6.1c)', () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
     await screen.findByRole('button', { name: 'Join group' });
     expect(sourceOf('group-cover-image')).toEqual([{ uri: URL }]);
+    expect(screen.queryByTestId('group-hero', { includeHiddenElements: true })).toBeNull();
   });
 
   it('shows no cover on a group’s screen without a picture', async () => {
@@ -697,5 +732,8 @@ describe('group pictures (task 6.1c)', () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/${ID(1)}` });
     await screen.findByRole('button', { name: 'Join group' });
     expect(screen.queryByTestId('group-cover', { includeHiddenElements: true })).toBeNull();
+    // Its first letter on the brand hero instead, as on its Discover tile (UI refresh).
+    const hero = screen.getByTestId('group-hero', { includeHiddenElements: true });
+    expect(within(hero).getByText('M', { includeHiddenElements: true })).toBeOnTheScreen();
   });
 });

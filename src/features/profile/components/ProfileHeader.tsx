@@ -1,5 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { brandHeroBackground, HeroStatusBar } from '@/components/BrandHero';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
@@ -7,9 +9,12 @@ import { useMyProfile } from '@/features/profile/api/profile';
 import { useStreak } from '@/features/streak/api/streak';
 import { formatMemberSince } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
 
 export const PROFILE_AVATAR_SIZE = 88;
+
+/** How far the streak card reaches up over the hero. */
+const STATS_OVERLAP = 44;
 
 /** "1 day", "12 days". */
 export function daysLabel(count: number): string {
@@ -18,7 +23,9 @@ export function daysLabel(count: number): string {
 
 /**
  * The top of Profile (SPEC §2; task 5.1): photo, name and email, then the two streak numbers, then
- * when the account started and which timezone its days follow (R1).
+ * when the account started and which timezone its days follow (R1). Since the UI refresh
+ * (2026-12-11) the photo, name and email sit on the brand hero, which runs up under the status
+ * bar, and the streak numbers share one raised card over its lower edge.
  *
  * The email comes from the stored session, so it never waits on the network. The name comes from
  * the profile row: the sign-up name kept in the session can be out of date after a rename, so it
@@ -26,6 +33,7 @@ export function daysLabel(count: number): string {
  */
 export function ProfileHeader() {
   const { colors, spacing, radii, typography } = useTheme();
+  const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const profile = useMyProfile();
   const loadingName = profile.data === undefined && !profile.isError;
@@ -36,11 +44,31 @@ export function ProfileHeader() {
 
   return (
     <View style={{ gap: spacing.xl }}>
-      <View testID="profile-header" style={[styles.identity, { gap: spacing.sm }]}>
+      <HeroStatusBar />
+      <View
+        testID="profile-header"
+        style={[
+          styles.identity,
+          {
+            gap: spacing.sm,
+            paddingTop: insets.top + spacing.xl,
+            paddingBottom: spacing.xl + STATS_OVERLAP,
+            paddingHorizontal: spacing.xl,
+            backgroundColor: colors.brandPanel,
+            experimental_backgroundImage: brandHeroBackground(colors),
+          },
+        ]}
+      >
         <View
           style={[
             styles.ring,
-            { borderColor: colors.accent, padding: spacing.xxs, borderRadius: radii.pill },
+            {
+              borderColor: colors.accent,
+              padding: spacing.xxs,
+              borderRadius: radii.pill,
+              marginBottom: spacing.xs,
+              boxShadow: `0px 12px 32px ${withAlpha(colors.scrim, 0.4)}`,
+            },
           ]}
         >
           <MemberAvatar
@@ -61,7 +89,7 @@ export function ProfileHeader() {
                 width: '45%',
                 height: typography.title.fontSize,
                 borderRadius: radii.sm,
-                backgroundColor: colors.surface,
+                backgroundColor: withAlpha(colors.onScrim, 0.18),
               }}
             />
           </View>
@@ -69,55 +97,63 @@ export function ProfileHeader() {
           <Text
             testID="profile-name"
             accessibilityRole="header"
-            style={[typography.title, styles.centre, { color: colors.heading }]}
+            style={[typography.title, styles.centre, { color: colors.onScrim }]}
           >
             {name || 'Profile'}
           </Text>
         )}
         {session?.user.email ? (
-          <Text style={[typography.body, styles.centre, { color: colors.textMuted }]}>
+          <Text style={[typography.body, styles.centre, { color: withAlpha(colors.onScrim, 0.8) }]}>
             {session.user.email}
           </Text>
         ) : null}
       </View>
 
-      <StreakStats />
+      <View
+        style={{
+          paddingHorizontal: spacing.xl,
+          gap: spacing.xl,
+          marginTop: -STATS_OVERLAP - spacing.xl,
+        }}
+      >
+        <StreakStats />
 
-      <View style={{ gap: spacing.sm }}>
-        {createdAt ? (
-          <Detail
-            testID="profile-member-since"
-            label="Member since"
-            value={formatMemberSince(createdAt)}
-          />
-        ) : null}
-        {profile.data ? (
-          <Detail testID="profile-timezone" label="Timezone" value={profile.data.timezone} />
+        <View style={{ gap: spacing.sm }}>
+          {createdAt ? (
+            <Detail
+              testID="profile-member-since"
+              label="Member since"
+              value={formatMemberSince(createdAt)}
+            />
+          ) : null}
+          {profile.data ? (
+            <Detail testID="profile-timezone" label="Timezone" value={profile.data.timezone} />
+          ) : null}
+        </View>
+
+        {profile.isError ? (
+          <View testID="profile-load-error" style={{ gap: spacing.sm }}>
+            <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
+              {isOfflineError(profile.error)
+                ? 'You’re offline, so your profile details can’t load. Connect, then try again.'
+                : 'Your profile details didn’t load.'}
+            </Text>
+            <Button
+              testID="profile-retry"
+              label="Try again"
+              variant="secondary"
+              busy={profile.isFetching}
+              onPress={() => void profile.refetch()}
+            />
+          </View>
         ) : null}
       </View>
-
-      {profile.isError ? (
-        <View testID="profile-load-error" style={{ gap: spacing.sm }}>
-          <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
-            {isOfflineError(profile.error)
-              ? 'You’re offline, so your profile details can’t load. Connect, then try again.'
-              : 'Your profile details didn’t load.'}
-          </Text>
-          <Button
-            testID="profile-retry"
-            label="Try again"
-            variant="secondary"
-            busy={profile.isFetching}
-            onPress={() => void profile.refetch()}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
 
 function StreakStats() {
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, radii, typography, scheme } = useTheme();
   const streak = useStreak();
   const stats = [
     { key: 'current', label: 'Current streak', value: streak.data?.current },
@@ -125,8 +161,21 @@ function StreakStats() {
   ] as const;
 
   return (
-    <View style={[styles.stats, { gap: spacing.md }]}>
-      {stats.map((stat) => {
+    <View
+      style={[
+        styles.stats,
+        {
+          borderRadius: radii.lg,
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          boxShadow:
+            scheme === 'dark'
+              ? `0px 0px 0px ${withAlpha(colors.onScrim, 0)}`
+              : `0px 10px 28px ${withAlpha(colors.scrim, 0.14)}`,
+        },
+      ]}
+    >
+      {stats.map((stat, index) => {
         const value = stat.value === undefined ? null : daysLabel(stat.value);
         return (
           <View
@@ -141,8 +190,7 @@ function StreakStats() {
               {
                 gap: spacing.xxs,
                 padding: spacing.lg,
-                borderRadius: radii.md,
-                backgroundColor: colors.surface,
+                borderLeftWidth: index > 0 ? StyleSheet.hairlineWidth : 0,
                 borderColor: colors.border,
               },
             ]}
@@ -176,8 +224,8 @@ const styles = StyleSheet.create({
   ring: { borderWidth: 2 },
   centre: { textAlign: 'center' },
   namePlaceholder: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  stats: { flexDirection: 'row' },
-  stat: { flex: 1, borderWidth: StyleSheet.hairlineWidth },
+  stats: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  stat: { flex: 1 },
   detail: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
   detailValue: { flexShrink: 1, textAlign: 'right' },
 });

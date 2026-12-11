@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
 import type { RowIcon } from '@/components/InfoList';
-import { useTheme, withAlpha } from '@/theme';
+import { fontFamilies, useTheme, withAlpha, type ThemeColors } from '@/theme';
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 /** Press feedback (SPEC §8 Motion): quick enough to feel instant, settled on release. */
@@ -34,9 +34,56 @@ type Props = {
 };
 
 /**
- * The app's button (task 1.3; refreshed 2026-12-10). Touch target at least 48×48; busy shows a
- * spinner. Pressing settles it slightly and deepens it, on the UI thread; with Reduce Motion
- * only the shade changes.
+ * How the button is drawn for a theme: the fill, the soft sheen and edge light that give the
+ * filled buttons depth, and the shadow under them. Exported for the tests.
+ */
+export function buttonSurface(
+  variant: ButtonVariant,
+  colors: ThemeColors,
+  scheme: 'light' | 'dark',
+  disabled: boolean,
+) {
+  const filled = variant === 'primary' || variant === 'danger';
+  const base = variant === 'danger' ? colors.danger : colors.primary;
+  if (!filled) {
+    const secondary = variant === 'secondary';
+    return {
+      filled,
+      ink: colors.link,
+      fill: secondary ? withAlpha(colors.primary, scheme === 'dark' ? 0.16 : 0.08) : 'transparent',
+      sheen: undefined,
+      // A fine inner edge so the soft wash reads as a shape, not a smudge; on light pages a
+      // hairline of shadow under it.
+      shadow: secondary
+        ? `inset 0px 0px 0px 1px ${withAlpha(colors.primary, scheme === 'dark' ? 0.24 : 0.12)}` +
+          (scheme === 'light' && !disabled ? `, 0px 1px 2px ${withAlpha(colors.primary, 0.1)}` : '')
+        : undefined,
+      pressedShade: withAlpha(colors.primary, scheme === 'dark' ? 0.14 : 0.09),
+    };
+  }
+  // Light from above: a sheen fading out by the middle and a one-point highlight along the top
+  // edge. Under it, on light pages, a tight contact shadow and a wide tinted glow; dark pages get
+  // only a soft dark drop, as a coloured glow there would read as neon.
+  const edge = `inset 0px 1px 0px ${withAlpha(colors.onScrim, scheme === 'dark' ? 0.35 : 0.22)}`;
+  const drop = disabled
+    ? ''
+    : scheme === 'light'
+      ? `, 0px 1px 2px ${withAlpha(base, 0.28)}, 0px 10px 20px -8px ${withAlpha(base, 0.55)}`
+      : `, 0px 8px 18px -10px ${withAlpha(colors.scrim, 0.9)}`;
+  return {
+    filled,
+    ink: variant === 'danger' ? colors.onDanger : colors.onPrimary,
+    fill: base,
+    sheen: `linear-gradient(180deg, ${withAlpha(colors.onScrim, scheme === 'dark' ? 0.16 : 0.12)} 0%, ${withAlpha(colors.onScrim, 0)} 70%)`,
+    shadow: edge + drop,
+    pressedShade: withAlpha(colors.scrim, 0.18),
+  };
+}
+
+/**
+ * The app's button (task 1.3; refreshed 2026-12-10 and 2026-12-12). Touch target at least 48×48;
+ * busy shows a spinner. Corners match the text fields. Pressing settles it slightly and deepens
+ * it, on the UI thread; with Reduce Motion only the shade changes.
  */
 export function Button({
   label,
@@ -53,26 +100,8 @@ export function Button({
   const { colors, spacing, radii, typography, minTouchTarget, scheme } = useTheme();
   const reduceMotion = useReducedMotion();
   const inactive = disabled || busy;
-  const textColor =
-    variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.onDanger : colors.link;
-  const filled = variant === 'primary' || variant === 'danger';
-  const fill =
-    variant === 'primary'
-      ? colors.primary
-      : variant === 'danger'
-        ? colors.danger
-        : variant === 'secondary'
-          ? withAlpha(colors.primary, scheme === 'dark' ? 0.14 : 0.08)
-          : 'transparent';
-  // A soft coloured lift under filled buttons on light pages; dark pages need none.
-  const lift =
-    filled && scheme === 'light' && !disabled
-      ? `0px 4px 14px ${withAlpha(variant === 'danger' ? colors.danger : colors.primary, 0.22)}`
-      : undefined;
-  // What pressing adds: darker on filled buttons, a deeper wash on the others.
-  const pressedShade = filled
-    ? withAlpha(colors.scrim, 0.16)
-    : withAlpha(colors.primary, scheme === 'dark' ? 0.14 : 0.08);
+  const look = buttonSurface(variant, colors, scheme, disabled);
+  const corner = radii.lg - spacing.xxs;
 
   return (
     <Pressable
@@ -95,18 +124,15 @@ export function Button({
               minWidth: minTouchTarget,
               paddingHorizontal: variant === 'link' ? spacing.sm : spacing.xl,
               gap: spacing.sm,
-              borderRadius: radii.pill,
-              backgroundColor: fill,
+              borderRadius: corner,
+              backgroundColor: look.fill,
+              experimental_backgroundImage: look.sheen,
               opacity: disabled ? 0.5 : 1,
-              boxShadow: lift,
+              boxShadow: look.shadow,
               transform: [{ scale: pressed && !reduceMotion ? PRESSED_SCALE : 1 }],
               transitionProperty: 'transform',
               transitionDuration: PRESS_MS,
               transitionTimingFunction: EASE_OUT,
-            },
-            variant === 'secondary' && {
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: withAlpha(colors.primary, scheme === 'dark' ? 0.3 : 0.18),
             },
           ]}
         >
@@ -117,8 +143,8 @@ export function Button({
             style={[
               StyleSheet.absoluteFill,
               {
-                borderRadius: radii.pill,
-                backgroundColor: pressedShade,
+                borderRadius: corner,
+                backgroundColor: look.pressedShade,
                 opacity: pressed ? 1 : 0,
                 transitionProperty: 'opacity',
                 transitionDuration: PRESS_MS,
@@ -127,15 +153,24 @@ export function Button({
             ]}
           />
           {busy ? (
-            <ActivityIndicator color={textColor} />
+            <ActivityIndicator color={look.ink} />
           ) : (
             <>
               {icon ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <SymbolView name={icon} size={18} tintColor={textColor} weight="semibold" />
+                  <SymbolView name={icon} size={18} tintColor={look.ink} weight="semibold" />
                 </View>
               ) : null}
-              <Text style={[typography.label, styles.centered, { color: textColor }]}>{label}</Text>
+              <Text
+                style={[
+                  typography.label,
+                  styles.centered,
+                  look.filled && { fontFamily: fontFamilies.semiBold, letterSpacing: 0.2 },
+                  { color: look.ink },
+                ]}
+              >
+                {label}
+              </Text>
             </>
           )}
         </Animated.View>

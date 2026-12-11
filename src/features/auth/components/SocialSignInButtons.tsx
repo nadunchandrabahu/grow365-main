@@ -12,7 +12,7 @@ import {
 } from '@/features/auth/api/socialSignIn';
 import { requireEnv } from '@/lib/env';
 import { socialSignInMessage } from '@/lib/errors';
-import { useTheme } from '@/theme';
+import { fontFamilies, useTheme } from '@/theme';
 
 const GOOGLE_LOGO = require('../../../../assets/images/brands/google-g.svg') as number;
 const FACEBOOK_LOGO = require('../../../../assets/images/brands/facebook-white.svg') as number;
@@ -73,8 +73,8 @@ export function SocialSignInButtons({ testID }: { testID: string }) {
       style={({ pressed }) => [
         styles.button,
         {
-          minHeight: minTouchTarget,
-          borderRadius: radii.pill,
+          minHeight: minTouchTarget + spacing.xxs,
+          borderRadius: radii.lg - spacing.xxs,
           paddingHorizontal: spacing.xl,
           backgroundColor: fill,
           opacity: pressed ? 0.85 : signIn.isPending && pending !== provider ? 0.55 : 1,
@@ -95,6 +95,7 @@ export function SocialSignInButtons({ testID }: { testID: string }) {
           style={[
             typography.label,
             styles.label,
+            { fontFamily: fontFamilies.semiBold, letterSpacing: 0.2 },
             { color: ink, marginHorizontal: LOGO_SIZE + spacing.sm },
           ]}
         >
@@ -124,8 +125,8 @@ export function SocialSignInButtons({ testID }: { testID: string }) {
               ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
               : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
           }
-          cornerRadius={minTouchTarget / 2}
-          style={{ height: minTouchTarget, opacity: signIn.isPending ? 0.55 : 1 }}
+          cornerRadius={radii.lg - spacing.xxs}
+          style={{ height: minTouchTarget + spacing.xxs, opacity: signIn.isPending ? 0.55 : 1 }}
           onPress={() => start('apple')}
         />
       ) : null}

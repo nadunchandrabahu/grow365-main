@@ -55,6 +55,7 @@ function ResetPasswordForm({ email }: { email: string }) {
       testID="reset-password-screen"
       title="Enter your code"
       subtitle={`If there’s an account for ${email}, we’ve sent it a 6-digit code. Enter it below with your new password.`}
+      hero
     >
       <FormTextField
         control={control}

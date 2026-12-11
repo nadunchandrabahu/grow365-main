@@ -18,6 +18,7 @@ import { useJournalEntries, type JournalEntry } from '@/features/journal/api/jou
 import { MyStudiesList } from '@/features/library/components/MyStudiesList';
 import { deviceTimeZone, entryDay, type EntryDay } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
+import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
 import { useTheme } from '@/theme';
 
 type Row = { entry: JournalEntry; day: EntryDay; index: number };
@@ -234,7 +235,7 @@ function EmptyJournal({ onWrite }: { onWrite: () => void }) {
       testID="journal-empty"
       style={[styles.fill, { paddingTop: spacing.xxxl, gap: spacing.lg, maxWidth: 420 }]}
     >
-      <View style={[styles.emptyRule, { backgroundColor: colors.accent }]} />
+      <EmptyMark icon={EMPTY_ICONS.journal} />
       <Text style={[typography.heading, { color: colors.heading }]}>A place to write it down</Text>
       <Text style={[typography.body, { color: colors.text }]}>
         Note what stood out in a study, a prayer, or a question to come back to. Entries are private
@@ -259,5 +260,4 @@ const styles = StyleSheet.create({
   margin: { width: 52, alignItems: 'center' },
   // The notebook's margin line.
   rule: { width: 2, borderRadius: 1 },
-  emptyRule: { width: 40, height: 3, borderRadius: 2 },
 });

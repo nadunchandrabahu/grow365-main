@@ -49,6 +49,8 @@ import { GroupPushOffer } from '@/features/notifications/components/GroupPushOff
 import { useMyProfile } from '@/features/profile/api/profile';
 import { deviceTimeZone, now, withinMinutes } from '@/lib/dates';
 import { isOfflineError, prayedErrorMessage } from '@/lib/errors';
+import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
+import type { RowIcon } from '@/components/InfoList';
 import { useTheme } from '@/theme';
 
 /** Avatars shown beside "N of M read today" before the rest are summed up. */
@@ -542,6 +544,12 @@ const WRITE_PROMPTS: Record<PostKind, { text: string; a11y: string }> = {
   prayer: { text: 'Share a prayer request…', a11y: 'Write to the group: a prayer request' },
 };
 
+const EMPTY_TAB_ICONS: Record<PostKind, RowIcon> = {
+  message: EMPTY_ICONS.messages,
+  question: EMPTY_ICONS.question,
+  prayer: EMPTY_ICONS.prayer,
+};
+
 const EMPTY_TABS: Record<PostKind, { title: string; text: string }> = {
   message: {
     title: 'No posts yet',
@@ -643,9 +651,15 @@ function FeedEmpty({
     );
   }
   return (
-    <View testID="group-feed-empty" style={{ paddingVertical: spacing.xl, gap: spacing.xs }}>
-      <Text style={[typography.label, { color: colors.heading }]}>{EMPTY_TABS[kind].title}</Text>
-      <Text style={[typography.body, { color: colors.textMuted }]}>{EMPTY_TABS[kind].text}</Text>
+    <View
+      testID="group-feed-empty"
+      style={[styles.inline, { paddingVertical: spacing.xl, gap: spacing.lg }]}
+    >
+      <EmptyMark icon={EMPTY_TAB_ICONS[kind]} size={48} />
+      <View style={[styles.shrink, { gap: spacing.xs }]}>
+        <Text style={[typography.label, { color: colors.heading }]}>{EMPTY_TABS[kind].title}</Text>
+        <Text style={[typography.body, { color: colors.textMuted }]}>{EMPTY_TABS[kind].text}</Text>
+      </View>
     </View>
   );
 }

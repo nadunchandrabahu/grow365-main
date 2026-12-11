@@ -34,7 +34,7 @@ function entranceFor(index: number) {
  * The same group always gets the same angle of light on its picture-less panel, so two
  * picture-less groups side by side don't look identical.
  */
-function panelAngle(id: string): number {
+export function panelAngle(id: string): number {
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) % 360;
   return 120 + (hash % 5) * 20;
