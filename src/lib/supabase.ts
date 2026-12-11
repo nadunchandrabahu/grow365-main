@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient, type SupportedStorage } from '@supab
 import type { Database } from '@/types/database.types';
 
 import { createDeviceSessionStorage } from './auth/deviceSessionStorage';
+import { installWebCrypto } from './auth/webCrypto';
 import { requireEnv, type AppEnv, type Env } from './env';
 
 export type AppSupabaseClient = SupabaseClient<Database>;
@@ -37,6 +38,8 @@ let client: AppSupabaseClient | null = null;
 
 /** The shared client. Only call it after the root layout has checked getEnv(). */
 export function getSupabase(): AppSupabaseClient {
+  // Before the client exists: browser sign-ins then use PKCE S256 (6.1e follow-up).
+  installWebCrypto();
   client ??= createSupabaseClient(requireEnv(), createDeviceSessionStorage());
   return client;
 }
