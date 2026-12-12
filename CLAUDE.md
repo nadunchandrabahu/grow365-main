@@ -86,7 +86,7 @@ Ask the human before
 - There is no iOS simulator on Windows. iOS runs only on the physical iPhone through an EAS development build, which needs the Apple Developer account. Maestro runs on Android here.
 - Android release and e2e builds block plain http. Only the e2e variant may allow cleartext, and only to `10.0.2.2`.
 - Docker Desktop must be running before `npx supabase start`.
-- For Expo APIs, use the Expo plugin's skills and the Expo MCP docs tools instead of memory. SDK 58 changed the iOS app lifecycle and Expo Router internals.
+- Look up library docs before writing code against them, not from memory. Expo and EAS: the Expo plugin's skills and the Expo MCP docs tools (SDK 58 changed the iOS app lifecycle and Expo Router internals). Everything else (Supabase JS/CLI/Edge Functions, TanStack Query, Zustand, Reanimated, react-hook-form, zod, Jest/RNTL, pgTAP, Deno, Maestro): Context7, passing the version from `package.json`. Never put project code, keys, user data or names in a Context7 query; it goes to an outside service.
 
 ## Code conventions
 - Feature folders: `src/features/<feature>/{components,hooks,api,__tests__}`. Route files in `src/app/` stay thin.
