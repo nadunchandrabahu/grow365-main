@@ -46,6 +46,15 @@ describe('authErrorMessage', () => {
     ],
     ['session_not_found', 'Your session has ended. Start again.'],
     ['session_expired', 'Your session has ended. Start again.'],
+    // Secure password change (task 6.2): only an old session hits these; the app signs in again first.
+    [
+      'reauthentication_needed',
+      'For your security, sign out and sign in again, then change your password.',
+    ],
+    [
+      'reauthentication_not_valid',
+      'That code is wrong or has expired. Check it, or ask for a new one.',
+    ],
   ])('maps the %s code', (code, expected) => {
     expect(authErrorMessage(authError('AuthApiError', { code, status: 400 }))).toBe(expected);
   });

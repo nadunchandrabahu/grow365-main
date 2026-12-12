@@ -37,6 +37,11 @@ const AUTH_CODES: Record<string, string> = {
     'We can’t send email to this address yet. Contact support for help.',
   session_not_found: SESSION_ENDED,
   session_expired: SESSION_ENDED,
+  // Secure password change (task 6.2): a session older than 24 hours needs an emailed nonce to
+  // change the password. Change password signs in again first, so these are only a fallback.
+  reauthentication_needed:
+    'For your security, sign out and sign in again, then change your password.',
+  reauthentication_not_valid: 'That code is wrong or has expired. Check it, or ask for a new one.',
 };
 
 const WEAK_PASSWORD = 'Use at least 8 characters with letters and numbers.';

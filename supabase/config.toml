@@ -240,7 +240,10 @@ double_confirm_changes = true
 # Grow365 (task 1.3): on, with a 6-digit code (templates below), so no deep links are needed.
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# Grow365 (task 6.2, the human's choice 2026-12-12): on. A session older than 24 hours must send an emailed
+# nonce to change the password; the app's Change password signs in again first (a fresh session), so
+# people never see it, but a stolen old session can't change the password. Set the same on cloud projects.
+secure_password_change = true
 # If enabled, users will need to provide their current password to change their password, unless
 # they signed in with a one-time password, magic link, or recovery link.
 # require_current_password = true

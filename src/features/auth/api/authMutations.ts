@@ -98,6 +98,10 @@ export type ChangePasswordInput = { currentPassword: string; newPassword: string
  * refresh tokens; `scope: 'others'` revokes them again and keeps this one. So a failure of that
  * last call doesn't undo anything and isn't reported. Other devices keep their current access
  * token until it expires (at most the JWT lifetime, 1 hour), then they're signed out.
+ *
+ * Secure password change is on (task 6.2): the server refuses a password change from a session
+ * older than 24 hours unless it brings an emailed nonce. Signing in again first gives a fresh
+ * session, so this flow never needs one (probed on the local stack, 2026-12-12).
  */
 export function useChangePassword() {
   const { client, session } = useAuth();
