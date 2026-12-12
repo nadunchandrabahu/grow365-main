@@ -18,6 +18,20 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-12 · Test build 1.6.0 (versionCode 4): APK and TestFlight build 9 · DONE (built and uploaded); Apple processing and the human's export-compliance answer pending
+Human: "google button is back now, can we build the new version of the preview apps on android and apple", then "yes ok" to the EAS iOS build and the TestFlight submit. Recipe and log: `docs/TEST_BUILDS.md`.
+Context: the Pixel dev build had no Google button because `npx expo run:android` (my 6.3 checklist line, missing `--no-bundler`) started a second Metro on 8082 with `.env`. I pointed the Pixel back at the human's cloud Metro (8081, `adb reverse` and the dev-client link) and corrected the 6.3 line; the human confirmed the Google button is back.
+Changed: `app.config.ts` version `1.6.0`, `android.versionCode` 4. Code is c2d969d (6.3) plus this bump. Cloud dev needs nothing: no migrations since 1.4.0, and the only function change since then (`apple-token`, c39b436) was deployed on 2026-12-10.
+Proof:
+- APK: `APP_VARIANT=preview` prebuild, `gradlew assembleRelease` with `.env.cloud` and `NODE_ENV=production` → BUILD SUCCESSFUL in 20m 31s (`artifacts/logs/apk-preview-1.6.0.log`). `aapt`: `net.grow365.app.preview`, versionName 1.6.0, versionCode 4, label "Grow365 Preview", minSdk 24, ABIs arm64-v8a, armeabi-v7a, x86_64. `apksigner verify` exit 0, SHA-1 5e:8f:16:06:…:f6:25 (the expected key). Bundle: cloud dev URL present, no `10.0.2.2` or `:54321`, Google Web client ID present. Installed on the emulator: opens on Welcome with Continue with Apple, Google and Facebook (checked the screenshot). Copied to `artifacts/apk/Grow365-Preview-1.6.0.apk` (104 MB). `android/` regenerated for the dev variant afterwards.
+- iOS: `eas build --platform ios --profile testflight` → build `b090bf39` FINISHED, version 1.6.0, build number 9, EAS preview environment (APP_ENV, Google iOS and Web client IDs, Supabase URL and publishable key). `eas submit --profile testflight --id b090bf39` → submission `72667f9a`, uploaded to ASC app 6845868042. With `APP_VARIANT=preview` set, submit failed ("API Keys cannot be set up in --non-interactive mode"): the API key is still filed under `net.grow365.app.dev` (the 2026-12-11 quirk); without it, submit used key W75X2T72US and succeeded.
+- `npm run verify:fast`: the first run during the Gradle build timed out in 3 suites (103 tests, 5 s test timeouts while the PC was busy); rerun on an idle PC → 79 suites, 1304 passed (`artifacts/logs/verify-fast-1.6.0b.log`).
+Not verified: the iOS build on an iPhone (no iPhone at hand). Sentry is in both builds but sends nothing (no DSN).
+Next (human): when Apple's email arrives, answer export compliance in App Store Connect as for build 8 (standard encryption algorithms; not available in France), then testers update through TestFlight. Share the APK with Android testers; it installs over 1.4.0 and keeps their sign-in.
+Follow-up (6.4/6.5): move the EAS Submit API key to the `net.grow365.app.preview` (and later production) credentials, so submits can run with the right `APP_VARIANT`.
+
+---
+
 ### 2026-12-12 · Task 6.3 Accessibility, performance and resilience · AWAITING DEVICE CHECK (TalkBack and cold start on the Pixel) · Sentry waits for the human's account and DSN
 Human: "yes start 6.3, include sentry".
 Changed:
@@ -39,7 +53,7 @@ Proof:
 - Cold start, Preview 1.4.0 release build on the emulator (`adb shell am start -W -S`, 10 runs, `artifacts/logs/cold-start-6.3.log`): first frame median **1.10 s** (1.03–1.50 s; the first run is slowest). That build predates Sentry, and with no DSN Sentry isn't started.
 - `npm audit`: 24 moderate (2 new, through @sentry/bundler-plugins → glob, used only at build time).
 Device check (human, Pixel; VoiceOver waits for the iPhone):
-The Pixel needs a new dev build first (`npx expo run:android`), because Sentry adds a native module.
+The Pixel needs a new dev build first, because Sentry adds a native module: with `npm run start:cloud` running, `npx expo run:android -d 57021FDCH0031G --no-bundler`. Without `--no-bundler` it starts its own Metro on `.env` (local settings), and the phone shows no Google button and can't reach the backend (2026-12-12, corrected).
 1. TalkBack on (Settings → Accessibility → TalkBack). Swipe through Welcome, Sign in, Home, the study's About sheet, the reader, Journal and an entry, Groups, a group (tabs, a post, its ⋯ menu), Group info, and Profile with its settings pages → every control reads a clear name and role; no unlabelled "button"; the order makes sense   [ ] Android
 2. With TalkBack on, double-tap Read on Home, Post in a group, and Report on a post → each works   [ ] Android
 3. Settings → Display → Font size at the largest, Display size at the largest. Open the same screens → nothing cut off or overlapping. Inside the reader the study page follows its own design   [ ] Android

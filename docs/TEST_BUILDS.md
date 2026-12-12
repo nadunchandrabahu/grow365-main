@@ -26,7 +26,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
 
-**Next version: 1.6.0 (versionCode 4).** Update this line after each build.
+**Next version: 1.8.0 (versionCode 5).** Update this line after each build.
 
 ## How to build one
 
@@ -75,3 +75,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 1.2.0 (iOS sim) | 1 | 2026-12-03 | Same code as the 1.2.0 APK. EAS build `c60ad552`. Appetize has no camera, so the scanner shows its no-camera screen there. | `artifacts/ios/grow365-preview-ios-simulator-1.2.0.tar.gz` |
 | 1.4.0 | 3 | 2026-12-04 | Adds the reader's opening screen with the logo, the reading bar (Write in journal on the left, Bookmark on the right) and full-screen reading (the header and bar slide away on a tap or after 5 s); groups as tiles in a grid; a UI pass over Profile, the member sheet and My Studies; Olive and Retro themes; Discover lists only groups the person isn't in. Up to commit `0ea46e6`. | `artifacts/apk/Grow365-Preview-1.4.0.apk` |
 | 1.4.0 (iOS sim) | 1 | 2026-12-04 | Same code as the 1.4.0 APK. EAS build `c647d17f`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator-1.4.0.tar.gz` |
+| 1.6.0 | 4 | 2026-12-12 | Adds Continue with Apple on Android (deleting the account revokes Apple's access); browser sign-ins with PKCE S256; a new Welcome with the brand hero, rounded sheets, an in-app confirm dialog, refreshed buttons and fields, Profile and empty states; secure password change (6.2); large-text fixes, offline states with Try again, and Sentry, off until a DSN is set (6.3). Up to commit `c2d969d`. | `artifacts/apk/Grow365-Preview-1.6.0.apk` |
+| 1.6.0 (iOS TestFlight) | build 9 | 2026-12-12 | Same code as the 1.6.0 APK. EAS build `b090bf39`, submission `72667f9a` to ASC app 6845868042. Replaces Appetize for iPhone testers (TestFlight since build 8, 1.4.0). | on EAS / TestFlight |

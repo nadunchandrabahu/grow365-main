@@ -118,7 +118,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name,
     slug: 'grow365',
     owner: 'nadunchandrabahu',
-    version: '1.4.0',
+    version: '1.6.0',
     orientation: 'portrait',
     icon: ICONS.icon,
     scheme,
@@ -133,7 +133,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: id,
       // Test APKs (docs/TEST_BUILDS.md): +1 with each sideloaded build. EAS builds use the
       // remote versionCode instead (appVersionSource: "remote").
-      versionCode: 3,
+      versionCode: 4,
       // Android push (task 5.4): Firebase's config, from the gitignored file locally or the EAS
       // file variable GOOGLE_SERVICES_JSON in cloud builds. Left out when neither exists (CI, a
       // fresh clone), so builds still work without push.
