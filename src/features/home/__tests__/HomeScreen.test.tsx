@@ -1,5 +1,8 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
+import { Dimensions, StyleSheet } from 'react-native';
+
+import { minCardHeight } from '@/features/home/components/StudyCard';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -26,6 +29,7 @@ const VALID_ENV: EnvResult = {
     appEnv: 'local',
     googleWebClientId: null,
     googleIosClientId: null,
+    sentryDsn: null,
   },
 };
 
@@ -144,6 +148,28 @@ describe('home', () => {
     expect(pager.props.disableIntervalMomentum).toBe(true);
   });
 
+  it('keeps the cards tall enough for their text, so Home scrolls at large text sizes (6.3)', async () => {
+    await openHome();
+    await screen.findByText('Walking in the Light');
+    const row = screen.getByTestId('home-pager-row');
+    const gap = 12;
+    // The test renderer's window has its own font scale (2 in React Native's mock).
+    const { fontScale } = Dimensions.get('window');
+    expect(StyleSheet.flatten(row.props.style).minHeight).toBe(minCardHeight(fontScale) + gap);
+  });
+
+  it('works out a card’s least height from the text size, up to the card’s caps (6.3)', () => {
+    // At the usual size: the chip or wordmark, a three-line title and the scripture over the
+    // cover; then the date, three summary lines and Read more.
+    expect(minCardHeight(1)).toBe(416);
+    expect(minCardHeight(0.85)).toBe(minCardHeight(1));
+    expect(minCardHeight(1.3)).toBeGreaterThan(minCardHeight(1));
+    expect(minCardHeight(2)).toBeGreaterThan(minCardHeight(1.3));
+    // The cover's text stops growing at 1.6 and the summary's at 1.4 (maxFontSizeMultiplier).
+    expect(minCardHeight(2)).toBe(minCardHeight(1.6));
+    expect(minCardHeight(3)).toBe(minCardHeight(1.6));
+  });
+
   it('shows the summary under the cover, cut to a few lines', async () => {
     await openHome();
     const summary = await screen.findByTestId('home-summary-0');
@@ -185,6 +211,35 @@ describe('home', () => {
       initialUrl: '/study/about/00000000-0000-4000-8000-0000000000ff',
     });
     expect(await screen.findByText('This study isn’t on Home any more.')).toBeOnTheScreen();
+  });
+
+  it('says when the summary sheet can’t load offline, and tries again (6.3)', async () => {
+    fake.rpcResults.home_studies = {
+      data: null,
+      error: { message: 'TypeError: Network request failed', details: '', hint: '', code: '' },
+    };
+    await renderRouter(APP_ROUTES, {
+      initialUrl: '/study/about/00000000-0000-4000-8000-000000000002',
+    });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see this study.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('This study isn’t on Home any more.')).toBeNull();
+    fake.rpcResults.home_studies = { data: THREE, error: null };
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('header', { name: 'Walking in the Light' })).toBeOnTheScreen();
+  });
+
+  it('says when the summary sheet can’t load for another reason (6.3)', async () => {
+    fake.rpcResults.home_studies = { data: null, error: { message: 'boom', code: 'XX000' } };
+    await renderRouter(APP_ROUTES, {
+      initialUrl: '/study/about/00000000-0000-4000-8000-000000000002',
+    });
+    // Other failures get one retry first (shouldRetryHome), so allow for its delay.
+    expect(
+      await screen.findByText('We couldn’t load this study.', {}, { timeout: 4000 }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   });
 
   it('keeps a long name on one line under the greeting', async () => {

@@ -41,6 +41,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
    cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-daemon
    ```
    A build from a clean start takes about 20 minutes.
+   Crash reporting (task 6.3, D18): builds include the Sentry module. It reports only when `.env.cloud` has `EXPO_PUBLIC_SENTRY_DSN`; without it nothing is sent. Source maps upload only when `SENTRY_AUTH_TOKEN` (with `SENTRY_ORG` and `SENTRY_PROJECT`) is set; without it the build skips the upload by itself, so nothing else needs setting.
 5. Check it:
    - `aapt dump badging`: the package is `net.grow365.app.preview` and the version is the new one.
    - `apksigner verify --print-certs`: it verifies, and the SHA-1 is `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25`. Google sign-in only works with this key.

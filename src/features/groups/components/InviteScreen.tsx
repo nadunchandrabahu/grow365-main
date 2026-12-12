@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -203,7 +203,7 @@ function Fact({
         importantForAccessibility="no-hide-descendants"
         style={{ paddingTop: spacing.xxs }}
       >
-        <SymbolView name={icon} size={18} tintColor={colors.icon} />
+        <Icon name={icon} size={18} tintColor={colors.icon} />
       </View>
       <Text testID={testID} style={[typography.body, styles.shrink, { color: colors.text }]}>
         {children}

@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -107,7 +107,7 @@ export function IconBadge({
         },
       ]}
     >
-      <SymbolView name={icon} size={Math.round(size * 0.46)} tintColor={ink} weight="medium" />
+      <Icon name={icon} size={Math.round(size * 0.46)} tintColor={ink} weight="medium" />
     </View>
   );
 }

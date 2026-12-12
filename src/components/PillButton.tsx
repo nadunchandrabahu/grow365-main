@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { Pressable, StyleSheet, Text, type AccessibilityRole } from 'react-native';
 import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
@@ -8,7 +8,7 @@ import { useTheme, withAlpha } from '@/theme';
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 /** How tall the pill looks; the touch area reaches the 48 pt minimum with hit slop. */
-const PILL_HEIGHT = 34;
+export const PILL_HEIGHT = 34;
 
 /**
  * A small secondary action as a soft pill: a light wash of the theme's primary colour with the
@@ -38,7 +38,7 @@ export function PillButton({
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const reduceMotion = useReducedMotion();
   const slop = Math.ceil((minTouchTarget - PILL_HEIGHT) / 2);
-  const glyph = <SymbolView name={icon} size={14} tintColor={colors.link} weight="semibold" />;
+  const glyph = <Icon name={icon} size={14} tintColor={colors.link} weight="semibold" />;
 
   return (
     <Pressable

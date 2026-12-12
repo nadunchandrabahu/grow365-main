@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -173,11 +173,7 @@ function NoCamera({ canAskAgain, onAsk }: { canAskAgain: boolean; onAsk: () => v
       style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}
     >
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <SymbolView
-          name={{ ios: 'camera', android: 'photo_camera' }}
-          size={40}
-          tintColor={colors.icon}
-        />
+        <Icon name={{ ios: 'camera', android: 'photo_camera' }} size={40} tintColor={colors.icon} />
       </View>
       <Text
         accessibilityRole="header"
@@ -228,11 +224,7 @@ function CloseButton({ onPress }: { onPress: () => void }) {
           },
         ]}
       >
-        <SymbolView
-          name={{ ios: 'xmark', android: 'close' }}
-          size={20}
-          tintColor={colors.onScrim}
-        />
+        <Icon name={{ ios: 'xmark', android: 'close' }} size={20} tintColor={colors.onScrim} />
       </Pressable>
     </SafeAreaView>
   );

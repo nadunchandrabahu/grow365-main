@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 
 import type { RowIcon } from '@/components/InfoList';
 import { useTheme, withAlpha } from '@/theme';
@@ -32,7 +32,7 @@ export function Notice({ text, style }: { text: string; style?: StyleProp<ViewSt
         style,
       ]}
     >
-      <SymbolView name={INFO_ICON} size={18} tintColor={colors.icon} style={styles.icon} />
+      <Icon name={INFO_ICON} size={18} tintColor={colors.icon} style={styles.icon} />
       <Text style={[typography.caption, styles.text, { color: colors.text }]}>{text}</Text>
     </View>
   );

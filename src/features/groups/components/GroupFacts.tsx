@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
@@ -46,7 +46,7 @@ function ChipSymbol({ kind }: { kind: 'members' | 'open' }) {
   const { colors } = useTheme();
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <SymbolView
+      <Icon
         name={
           kind === 'members'
             ? { ios: 'person.2.fill', android: 'group' }

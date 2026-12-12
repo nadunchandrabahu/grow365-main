@@ -35,6 +35,7 @@ const VALID_ENV: EnvResult = {
     appEnv: 'local',
     googleWebClientId: null,
     googleIosClientId: null,
+    sentryDsn: null,
   },
 };
 const TOKEN = 'ExponentPushToken[test-phone-token-1]';

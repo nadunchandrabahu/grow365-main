@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -30,7 +30,7 @@ import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
 import { isOfflineError } from '@/lib/errors';
 import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
 import type { RowIcon } from '@/components/InfoList';
-import { useTheme } from '@/theme';
+import { useLargeText, useTheme } from '@/theme';
 
 export type GroupsSegment = 'mine' | 'discover';
 
@@ -51,6 +51,7 @@ export const SEARCH_DELAY_MS = 300;
  */
 export function GroupsScreen() {
   const { colors, spacing, typography } = useTheme();
+  const largeText = useLargeText();
   const router = useRouter();
   const [segment, setSegment] = useState<GroupsSegment>('mine');
   const newGroup = () => router.push('/groups/new');
@@ -63,12 +64,15 @@ export function GroupsScreen() {
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
       <View
+        testID="groups-header"
         style={[
-          styles.header,
+          largeText ? styles.headerStacked : styles.header,
           { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
         ]}
       >
-        <View style={[styles.fill, { gap: spacing.xxs }]}>
+        {/* At large text sizes the buttons go under the title instead of squeezing it to
+            "Grou / ps" (task 6.3). */}
+        <View testID="groups-title" style={[!largeText && styles.fill, { gap: spacing.xxs }]}>
           <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
             Groups
           </Text>
@@ -76,8 +80,10 @@ export function GroupsScreen() {
             Read the daily study together.
           </Text>
         </View>
-        <ScanButton onPress={() => router.push('/groups/scan')} />
-        <Button testID="groups-new" label="New group" onPress={newGroup} />
+        <View testID="groups-actions" style={[styles.actionsRow, { gap: spacing.md }]}>
+          <ScanButton onPress={() => router.push('/groups/scan')} />
+          <Button testID="groups-new" label="New group" onPress={newGroup} />
+        </View>
       </View>
       <Segments segments={SEGMENTS} value={segment} onChange={setSegment} />
       {segment === 'mine' ? (
@@ -113,7 +119,7 @@ function ScanButton({ onPress }: { onPress: () => void }) {
         },
       ]}
     >
-      <SymbolView name={ICONS.scan} size={22} tintColor={colors.icon} />
+      <Icon name={ICONS.scan} size={22} tintColor={colors.icon} />
     </Pressable>
   );
 }
@@ -321,7 +327,7 @@ function SearchBar({ value, onChange }: { value: string; onChange: (text: string
         },
       ]}
     >
-      <SymbolView
+      <Icon
         name={{ ios: 'magnifyingglass', android: 'search' }}
         size={20}
         tintColor={colors.textMuted}
@@ -354,7 +360,7 @@ function SearchBar({ value, onChange }: { value: string; onChange: (text: string
             { width: minTouchTarget, height: minTouchTarget, opacity: pressed ? 0.6 : 1 },
           ]}
         >
-          <SymbolView
+          <Icon
             name={{ ios: 'xmark.circle.fill', android: 'cancel' }}
             size={20}
             tintColor={colors.textMuted}
@@ -525,6 +531,8 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
+  headerStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  actionsRow: { flexDirection: 'row', alignItems: 'center' },
   scan: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   search: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
   searchInput: { flex: 1, paddingVertical: 0 },

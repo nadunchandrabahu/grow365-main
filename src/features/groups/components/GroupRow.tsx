@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { Text, View } from 'react-native';
 
 import { useTheme } from '@/theme';
@@ -12,7 +12,7 @@ export function LockMark({ testID, size = 16 }: { testID?: string; size?: number
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <SymbolView
+      <Icon
         name={{ ios: 'lock.fill', android: 'lock' }}
         size={size}
         tintColor={colors.textMuted}

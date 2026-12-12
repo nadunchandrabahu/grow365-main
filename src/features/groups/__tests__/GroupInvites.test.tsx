@@ -51,6 +51,7 @@ const VALID_ENV: EnvResult = {
     appEnv: 'local',
     googleWebClientId: null,
     googleIosClientId: null,
+    sentryDsn: null,
   },
 };
 

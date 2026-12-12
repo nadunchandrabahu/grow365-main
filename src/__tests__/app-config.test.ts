@@ -7,7 +7,12 @@ import path from 'node:path';
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-import appConfig, { CAMERA_TEXT, E2E_CLEARTEXT_HOSTS, googleSignInPlugin } from '../../app.config';
+import appConfig, {
+  CAMERA_TEXT,
+  E2E_CLEARTEXT_HOSTS,
+  googleSignInPlugin,
+  sentryPlugin,
+} from '../../app.config';
 import {
   buildNetworkSecurityConfig,
   setNetworkSecurityConfig,
@@ -212,6 +217,27 @@ describe('app identity (SPEC §8) and permissions', () => {
       if (previous === undefined) delete process.env.GOOGLE_SERVICES_JSON;
       else process.env.GOOGLE_SERVICES_JSON = previous;
     }
+  });
+
+  it('adds Sentry’s plugin, uploading source maps only with an auth token (task 6.3)', () => {
+    expect(config.plugins).toContainEqual(sentryPlugin(process.env));
+    expect(sentryPlugin({})).toEqual([
+      '@sentry/react-native/expo',
+      {
+        url: 'https://sentry.io/',
+        organization: undefined,
+        project: undefined,
+        disableAutoUpload: true,
+      },
+    ]);
+    expect(
+      sentryPlugin({ SENTRY_ORG: 'grow', SENTRY_PROJECT: 'app', SENTRY_AUTH_TOKEN: 'token' })[1],
+    ).toEqual({
+      url: 'https://sentry.io/',
+      organization: 'grow',
+      project: 'app',
+      disableAutoUpload: false,
+    });
   });
 
   it('turns on Sign in with Apple for iOS (task 6.1)', () => {

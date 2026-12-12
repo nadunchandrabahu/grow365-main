@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -470,7 +470,7 @@ function Members({
                     ) : null}
                   </View>
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+                    <Icon name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
                   </View>
                 </Pressable>
               </Animated.View>

@@ -92,6 +92,7 @@ function envWith(googleWebClientId: string | null): EnvResult {
       googleWebClientId,
       // jest-expo renders as iOS, where Google also needs the iOS client ID.
       googleIosClientId: googleWebClientId === null ? null : IOS_CLIENT,
+      sentryDsn: null,
     },
   };
 }

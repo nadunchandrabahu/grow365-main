@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import {
   type ComponentRef,
   type ReactNode,
@@ -302,7 +302,7 @@ function ReaderHeader({
             { width: minTouchTarget, height: minTouchTarget, opacity: pressed ? 0.5 : 1 },
           ]}
         >
-          <SymbolView
+          <Icon
             name={{ ios: 'chevron.left', android: 'arrow_back' }}
             size={22}
             weight="semibold"
@@ -350,7 +350,7 @@ function FullScreenHint() {
           },
         ]}
       >
-        <SymbolView
+        <Icon
           name={{ ios: 'hand.tap', android: 'touch_app' }}
           size={16}
           tintColor={colors.onScrim}
@@ -581,7 +581,7 @@ function BookmarkButton({
           key={bookmarked ? 'on' : 'off'}
           entering={reduceMotion || !loaded ? undefined : ICON_CATCH}
         >
-          <SymbolView
+          <Icon
             testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
             name={
               bookmarked
@@ -621,7 +621,7 @@ function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
       background={dark ? colors.onScrim : colors.primary}
       grow={1.35}
     >
-      <SymbolView
+      <Icon
         name={{ ios: 'square.and.pencil', android: 'edit_note' }}
         size={22}
         tintColor={ink}

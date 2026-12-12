@@ -28,6 +28,7 @@ const VALID_ENV: EnvResult = {
     appEnv: 'local',
     googleWebClientId: null,
     googleIosClientId: null,
+    sentryDsn: null,
   },
 };
 
@@ -135,6 +136,35 @@ describe('the Groups tab', () => {
     const call = fake.selects.mock.calls.map(([c]) => c).find((c) => c.table === 'group_members');
     expect(call?.filters).toContainEqual(['eq', 'user_id', fakeSession().user.id]);
     expect(call?.columns).toContain('group:groups!inner(');
+  });
+
+  it('puts the header’s buttons under the title at large text sizes (6.3)', async () => {
+    // Jest's window has Android's largest text size (font scale 2).
+    expect(Dimensions.get('window').fontScale).toBeGreaterThanOrEqual(1.3);
+    await openGroups();
+    expect(StyleSheet.flatten(screen.getByTestId('groups-header').props.style)).toMatchObject({
+      flexDirection: 'column',
+    });
+    expect(StyleSheet.flatten(screen.getByTestId('groups-actions').props.style)).toMatchObject({
+      flexDirection: 'row',
+    });
+  });
+
+  it('keeps the title and buttons side by side at normal text size (6.3)', async () => {
+    const initial = Dimensions.get('window');
+    const normal = { ...initial, fontScale: 1 };
+    Dimensions.set({ window: normal, screen: normal });
+    try {
+      await openGroups();
+      expect(StyleSheet.flatten(screen.getByTestId('groups-header').props.style)).toMatchObject({
+        flexDirection: 'row',
+      });
+      expect(StyleSheet.flatten(screen.getByTestId('groups-title').props.style)).toMatchObject({
+        flex: 1,
+      });
+    } finally {
+      Dimensions.set({ window: initial, screen: initial });
+    }
   });
 
   // Redesign (2026-12-03): picture-led tiles in a grid, two across on a phone, three when wide.

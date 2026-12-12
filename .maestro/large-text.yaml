@@ -1,0 +1,264 @@
+# Task 6.3: the main screens at the phone's largest text size, for checking by eye that nothing is
+# cut off, overlaps or falls off the screen. `npm run e2e:large-text` sets Android's font scale to
+# 2.0 (the largest in Settings → Display → Font size), runs this flow with FONT_SCALE=2.0 and puts
+# the phone's own size back. In a normal run it visits the same screens at the usual size, saving
+# under screens/text-1.0/. It only looks: nothing is saved, so it leaves no data behind.
+# For the dark theme add `-e DARK_MODE=enabled -e FONT_SCALE=2.0-dark` (its own folder).
+appId: ${APP_ID}
+name: Large text
+tags:
+  - largetext
+env:
+  APP_ID: net.grow365.app.dev
+  FONT_SCALE: "${typeof FONT_SCALE === 'undefined' ? '1.0' : FONT_SCALE}"
+  DARK_MODE: "${typeof DARK_MODE === 'undefined' ? 'disabled' : DARK_MODE}"
+---
+# setDarkMode takes a fixed value, so the theme is picked with two conditional steps.
+- runFlow:
+    when:
+      true: ${DARK_MODE === 'enabled'}
+    commands:
+      - setDarkMode: enabled
+- runFlow:
+    when:
+      true: ${DARK_MODE !== 'enabled'}
+    commands:
+      - setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+
+# Signed out
+- takeScreenshot: screens/text-${FONT_SCALE}/01-welcome
+- scrollUntilVisible:
+    element:
+      id: welcome-create-account
+- takeScreenshot: screens/text-${FONT_SCALE}/02-welcome-end
+- tapOn:
+    id: welcome-sign-in
+- extendedWaitUntil:
+    visible:
+      id: sign-in-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/03-sign-in
+- scrollUntilVisible:
+    element:
+      id: sign-in-forgot
+- tapOn:
+    id: sign-in-forgot
+- extendedWaitUntil:
+    visible:
+      id: forgot-password-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/04-forgot-password
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: welcome-create-account
+- tapOn:
+    id: welcome-create-account
+- extendedWaitUntil:
+    visible:
+      id: sign-up-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/05-sign-up
+- scrollUntilVisible:
+    element:
+      id: sign-up-submit
+    centerElement: true
+- takeScreenshot: screens/text-${FONT_SCALE}/06-sign-up-end
+- back
+- runFlow: subflows/sign-in.yaml
+
+# Home, a study's summary and the reader
+# Wait for the studies, not just the screen, so the picture shows the cards.
+- extendedWaitUntil:
+    visible: 'Sample study for.*'
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/10-home
+- scrollUntilVisible:
+    element:
+      id: home-more-0
+- tapOn:
+    id: home-more-0
+- extendedWaitUntil:
+    visible:
+      id: study-about-sheet
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/11-study-about
+- tapOn:
+    id: study-about-close
+- scrollUntilVisible:
+    element:
+      id: home-card-0
+    direction: UP
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 30000
+- takeScreenshot: screens/text-${FONT_SCALE}/12-reader
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Journal
+- tapOn: Journal
+- takeScreenshot: screens/text-${FONT_SCALE}/20-journal
+- runFlow:
+    when:
+      visible:
+        id: journal-new-first
+    commands:
+      - tapOn:
+          id: journal-new-first
+- runFlow:
+    when:
+      visible:
+        id: journal-new
+    commands:
+      - tapOn:
+          id: journal-new
+- extendedWaitUntil:
+    visible:
+      id: journal-editor-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/21-journal-editor
+# The editor opens with the keyboard up (the first Back would only close it).
+- hideKeyboard
+- back
+- runFlow:
+    when:
+      visible:
+        id: confirm-dialog
+    commands:
+      - takeScreenshot: screens/text-${FONT_SCALE}/22-journal-discard
+      - tapOn:
+          id: confirm-dialog-confirm
+
+# Groups
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/30-groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today-count
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'Welcome Alice.*'
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/31-group-home
+- tapOn:
+    id: group-write
+- extendedWaitUntil:
+    visible:
+      id: compose-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/32-group-compose
+- hideKeyboard
+- back
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-info-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/33-group-info
+- scrollUntilVisible:
+    element:
+      text: Leave group
+- takeScreenshot: screens/text-${FONT_SCALE}/34-group-info-end
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: groups-new
+- tapOn:
+    id: groups-new
+- takeScreenshot: screens/text-${FONT_SCALE}/35-new-group
+- back
+
+# Profile and its screens
+- tapOn: Profile
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/40-profile
+- scrollUntilVisible:
+    element:
+      id: profile-delete-account
+- takeScreenshot: screens/text-${FONT_SCALE}/41-profile-end
+- tapOn:
+    id: profile-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/42-delete-account
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-change-password
+    direction: UP
+- tapOn:
+    id: profile-change-password
+- extendedWaitUntil:
+    visible:
+      id: change-password-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/43-change-password
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-notifications
+    direction: UP
+- tapOn:
+    id: profile-notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications-reminder
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/44-notifications
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+    direction: UP
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/45-appearance
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-edit
+    direction: UP
+- tapOn:
+    id: profile-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-profile-choose-photo
+    timeout: 15000
+- takeScreenshot: screens/text-${FONT_SCALE}/46-edit-profile
+- back
+- tapOn: Home
+- setDarkMode: disabled

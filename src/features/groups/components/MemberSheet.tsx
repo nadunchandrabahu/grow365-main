@@ -19,7 +19,7 @@ import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { RoleBadge } from '@/features/groups/components/RoleBadge';
 import { entryDay, deviceTimeZone } from '@/lib/dates';
-import { groupActionErrorMessage } from '@/lib/errors';
+import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /**
@@ -52,9 +52,21 @@ export function MemberSheet() {
     return (
       <SheetFrame testID="member-sheet">
         <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
-          {members.isError ? 'We couldn’t load this person.' : 'They’re no longer in this group.'}
+          {members.isError
+            ? isOfflineError(members.error)
+              ? 'You’re offline. Connect to the internet to see this person.'
+              : 'We couldn’t load this person.'
+            : 'They’re no longer in this group.'}
         </Text>
         <SheetActions>
+          {members.isError ? (
+            <Button
+              testID="member-retry"
+              label="Try again"
+              block
+              onPress={() => void members.refetch()}
+            />
+          ) : null}
           <Button testID="member-close" variant="secondary" label="Close" block onPress={close} />
         </SheetActions>
       </SheetFrame>

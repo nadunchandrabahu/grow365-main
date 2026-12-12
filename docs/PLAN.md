@@ -342,6 +342,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
 - [ ] **6.3 Accessibility, performance and resilience**
   - Acceptance: VoiceOver and TalkBack pass on every screen; dynamic text sizes don't break layouts; cold start measured; offline and error states everywhere; optional crash reporting (Sentry free tier) if the human agrees.
   - Proof: checklist in PROGRESS.md; Maestro screenshots at the largest text size.
+  - Status (2026-12-12): `AWAITING DEVICE CHECK`. Done on the emulator: label scan, offline and error states, large-text fixes with screenshots (light and dark, `npm run e2e:large-text`), full e2e 27/27, cold start median 1.10 s on the 1.4.0 Preview. Waiting on: TalkBack and cold start on the Pixel (VoiceOver when the iPhone exists), and the human's Sentry account and DSN (PROGRESS 2026-12-12).
 
 - [ ] **6.4 Store readiness** `[human]`
   - Acceptance: everything in `docs/STORE_COMPLIANCE.md` ticked: privacy policy, support URL, web page for account deletion requests (Google Play), App Privacy and Data safety answers, age rating, screenshots, a demo account with seeded content for reviewers, review notes explaining the reader and group moderation.

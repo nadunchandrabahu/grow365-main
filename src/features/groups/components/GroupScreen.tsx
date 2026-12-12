@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useContext } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -239,7 +239,7 @@ function GroupPromises() {
             importantForAccessibility="no-hide-descendants"
             style={[styles.promiseIcon, { backgroundColor: colors.background }]}
           >
-            <SymbolView name={icon} size={18} tintColor={colors.icon} />
+            <Icon name={icon} size={18} tintColor={colors.icon} />
           </View>
           <Text style={[typography.body, styles.promiseText, { color: colors.text }]}>{text}</Text>
         </View>

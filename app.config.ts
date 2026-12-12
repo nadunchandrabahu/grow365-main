@@ -58,6 +58,24 @@ function googleServicesFile(): { googleServicesFile?: string } {
 }
 
 /**
+ * Crash reporting (task 6.3): Sentry's config plugin. Source maps and native debug files upload
+ * during a build only when SENTRY_AUTH_TOKEN is set (an EAS secret, never in the repo); local and
+ * test builds have no token, so they skip the upload instead of failing. The organisation and
+ * project slugs are not secret and come from SENTRY_ORG and SENTRY_PROJECT.
+ */
+export function sentryPlugin(vars: Record<string, string | undefined>): [string, object] {
+  return [
+    '@sentry/react-native/expo',
+    {
+      url: 'https://sentry.io/',
+      organization: vars.SENTRY_ORG || undefined,
+      project: vars.SENTRY_PROJECT || undefined,
+      disableAutoUpload: !vars.SENTRY_AUTH_TOKEN,
+    },
+  ];
+}
+
+/**
  * Google sign-in on iOS (task 6.1) returns to the app through the reversed iOS client ID as a
  * URL scheme. It comes from the same public variable the app reads; without it the plugin is
  * left out (Android needs no plugin: the Web client ID is passed at runtime) and the app hides
@@ -189,6 +207,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
       // Sign in with Apple (task 6.1, iOS only): adds the entitlement.
       'expo-apple-authentication',
+      sentryPlugin(process.env),
       ...(googlePlugin ? [googlePlugin] : []),
       [
         'expo-splash-screen',

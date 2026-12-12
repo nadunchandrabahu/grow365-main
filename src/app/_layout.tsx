@@ -15,6 +15,7 @@ import { ThemedStack } from '@/components/ThemedStack';
 import { AuthProvider, useAuth } from '@/features/auth/components/AuthProvider';
 import { NotificationsRoot } from '@/features/notifications/components/NotificationsRoot';
 import { ThemeSync } from '@/features/settings/api/theme';
+import { startCrashReporting } from '@/lib/crashReporting';
 import { getEnv } from '@/lib/env';
 import { createQueryClient } from '@/lib/queryClient';
 import { getSupabase } from '@/lib/supabase';
@@ -33,6 +34,8 @@ export default function RootLayout() {
   // If the fonts fail, carry on with the system font rather than a stuck splash.
   const fontsReady = fontsLoaded || fontError !== null;
   const env = getEnv();
+  // Crash reports (task 6.3): off on the local stack and on builds without a Sentry DSN.
+  startCrashReporting(env);
 
   if (!fontsReady) return null;
 

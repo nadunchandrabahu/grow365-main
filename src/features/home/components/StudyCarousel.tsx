@@ -21,7 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { HomePage } from '@/features/home/api/homeStudies';
-import { COVER_DRIFT, StudyCard } from '@/features/home/components/StudyCard';
+import { COVER_DRIFT, minCardHeight, StudyCard } from '@/features/home/components/StudyCard';
 import { relativeDayLabel } from '@/lib/dates';
 import { useTheme } from '@/theme';
 
@@ -104,7 +104,13 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} onLayout={onLayout}>
+      {/* At least as tall as a card's content needs at the phone's text size (task 6.3), plus
+          the gap under the cards; with large text Home then scrolls instead of clipping. */}
+      <View
+        testID="home-pager-row"
+        style={[styles.fill, { minHeight: minCardHeight(window.fontScale) + gap }]}
+        onLayout={onLayout}
+      >
         {/* Three cards only, so a plain ScrollView: all three render at once (no virtualising),
             which the peeking neighbours need. */}
         <Animated.ScrollView

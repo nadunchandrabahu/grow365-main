@@ -8,15 +8,47 @@ import Animated, {
   type AnimatedStyle,
 } from 'react-native-reanimated';
 
-import { PillButton } from '@/components/PillButton';
+import { PILL_HEIGHT, PillButton } from '@/components/PillButton';
 import type { HomePage, HomeStudy } from '@/features/home/api/homeStudies';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
-import { useTheme, withAlpha } from '@/theme';
+import { spacing as SPACE, typography as TYPE, useTheme, withAlpha } from '@/theme';
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 /** The summary shows this many lines on the card; More opens the rest in a sheet. */
 export const SUMMARY_LINES = 3;
+
+/** The cover's text and the summary stop growing with the phone's text size at these scales. */
+const COVER_TEXT_MAX_SCALE = 1.6;
+const SUMMARY_MAX_SCALE = 1.4;
+/** Where the no-cover panel's wordmark starts, and its accent bar. */
+const PLACEHOLDER_TOP = SPACE.xxxl + SPACE.xl;
+const ACCENT_BAR_HEIGHT = 4;
+
+/**
+ * Task 6.3: the least height a card needs to show everything without overlap at the phone's text
+ * size (`fontScale`). Over the cover: the day chip or the no-cover wordmark, then a three-line
+ * title and the scripture. Under it: the date, the summary's lines and Read more. The carousel is
+ * at least this tall, so with large text Home scrolls rather than the title running into the chip
+ * and Read more being cut off (seen at Android's largest font size).
+ */
+export function minCardHeight(fontScale: number): number {
+  const cover = Math.min(Math.max(fontScale, 1), COVER_TEXT_MAX_SCALE);
+  const summary = Math.min(Math.max(fontScale, 1), SUMMARY_MAX_SCALE);
+  const chip = SPACE.lg + TYPE.label.lineHeight * summary + 2 * SPACE.xs;
+  const wordmark = PLACEHOLDER_TOP + ACCENT_BAR_HEIGHT + SPACE.sm + TYPE.heading.lineHeight;
+  const title =
+    3 * TYPE.title.lineHeight * cover + SPACE.xxs + TYPE.label.lineHeight * cover + SPACE.lg;
+  const body =
+    SPACE.md +
+    TYPE.caption.lineHeight * cover +
+    SPACE.xs +
+    SUMMARY_LINES * TYPE.body.lineHeight * summary +
+    SPACE.sm +
+    PILL_HEIGHT +
+    SPACE.md;
+  return Math.ceil(Math.max(chip, wordmark) + SPACE.md + title + body);
+}
 
 /** How far the cover drifts sideways while its card is swiped (parallax), each way. */
 export const COVER_DRIFT = 24;
@@ -246,13 +278,16 @@ function Cover({
           styles.placeholder,
           {
             backgroundImage: `linear-gradient(160deg, ${colors.brandPanel} 0%, ${colors.scrim} 100%)`,
-            paddingTop: spacing.xxxl + spacing.xl,
+            paddingTop: PLACEHOLDER_TOP,
             gap: spacing.sm,
           },
         ]}
       >
         <View style={[styles.accentBar, { backgroundColor: colors.accent }]} />
-        <Text style={[typography.heading, { color: colors.onScrim }]}>Grow365</Text>
+        {/* Decorative, so it keeps its size: minCardHeight leaves room for it as it is. */}
+        <Text style={[typography.heading, { color: colors.onScrim }]} maxFontSizeMultiplier={1}>
+          Grow365
+        </Text>
       </View>
     );
   }
@@ -345,7 +380,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   chip: { position: 'absolute', overflow: 'hidden' },
   placeholder: { alignItems: 'center' },
-  accentBar: { width: 40, height: 4, borderRadius: 2 },
+  accentBar: { width: 40, height: ACCENT_BAR_HEIGHT, borderRadius: 2 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   moreRow: { alignItems: 'flex-end' },
 });

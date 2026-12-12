@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -212,7 +212,7 @@ function StudyRow({
               },
             ]}
           >
-            <SymbolView
+            <Icon
               name={{ ios: 'book.fill', android: 'menu_book' }}
               size={20}
               tintColor={colors.onScrim}
@@ -245,7 +245,7 @@ function StudyRow({
                   },
                 ]}
               >
-                <SymbolView name={chip.icon} size={12} tintColor={colors.icon} />
+                <Icon name={chip.icon} size={12} tintColor={colors.icon} />
                 <Text style={[typography.caption, { color: colors.text }]}>{chip.text}</Text>
               </View>
             ))}
@@ -254,7 +254,7 @@ function StudyRow({
       </View>
       {locked ? (
         <View testID={`library-study-${index}-locked`} style={styles.lock}>
-          <SymbolView
+          <Icon
             name={{ ios: 'lock.fill', android: 'lock' }}
             size={20}
             tintColor={colors.textMuted}

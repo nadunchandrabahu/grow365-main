@@ -16,7 +16,7 @@ import { managesGroup, useMyGroups, useUserId } from '@/features/groups/api/grou
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { FORMER_MEMBER, REMOVED_POST } from '@/features/groups/components/PostItem';
-import { groupActionErrorMessage } from '@/lib/errors';
+import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /**
@@ -47,12 +47,22 @@ export function PostActionsSheet() {
       <SheetFrame testID="post-actions">
         <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
           {post.isError
-            ? 'We couldn’t load this post.'
+            ? isOfflineError(post.error)
+              ? 'You’re offline. Connect to the internet to see this post.'
+              : 'We couldn’t load this post.'
             : post.data?.removedAt
               ? REMOVED_POST
               : 'This post has been removed.'}
         </Text>
         <SheetActions>
+          {post.isError ? (
+            <Button
+              testID="post-actions-retry"
+              label="Try again"
+              block
+              onPress={() => void post.refetch()}
+            />
+          ) : null}
           <Button
             testID="post-actions-close"
             variant="secondary"

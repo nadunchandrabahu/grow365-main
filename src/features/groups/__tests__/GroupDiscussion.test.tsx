@@ -44,6 +44,7 @@ const VALID_ENV: EnvResult = {
     appEnv: 'local',
     googleWebClientId: null,
     googleIosClientId: null,
+    sentryDsn: null,
   },
 };
 
@@ -237,6 +238,8 @@ beforeEach(() => {
     if ((name === 'leave_group' || name === 'delete_group') && result && !result.error) {
       inGroup = false;
     }
+    // A test can make the member list fail by setting a result (6.3 offline sheet).
+    if (name === 'group_members' && result) return result;
     if (name === 'group_members') {
       return {
         data: members.map((m) => ({
@@ -798,6 +801,20 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
     expect(sheet.getByRole('button', { name: 'Report post' })).toBeOnTheScreen();
   });
 
+  it('says when the post can’t load offline, and tries again (6.3)', async () => {
+    fake.selectResults.group_posts = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, {
+      initialUrl: `/groups/post/${ID(32)}?groupId=${GROUP.id}`,
+    });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see this post.'),
+    ).toBeOnTheScreen();
+    fake.selectResults.group_posts = feedAnswer;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    const sheet = within(await screen.findByTestId('post-actions'));
+    expect(await sheet.findByRole('button', { name: 'Report post' })).toBeOnTheScreen();
+  });
+
   it('says so when the post has gone', async () => {
     await renderRouter(APP_ROUTES, {
       initialUrl: `/groups/post/${ID(77)}?groupId=${GROUP.id}`,
@@ -851,6 +868,18 @@ describe('a member’s profile sheet', () => {
         { p_group_id: GROUP.id, p_new_owner: BOB },
       ]),
     );
+  });
+
+  it('says when the person can’t load offline, and tries again (6.3)', async () => {
+    fake.rpcResults.group_members = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/member/${CAROL}?groupId=${GROUP.id}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see this person.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('They’re no longer in this group.')).toBeNull();
+    delete fake.rpcResults.group_members;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('header', { name: 'Carol' })).toBeOnTheScreen();
   });
 
   it('removes a member after confirming', async () => {
@@ -1383,6 +1412,18 @@ describe('Group info', () => {
 describe('owner tools', () => {
   beforeEach(() => {
     myRole = 'owner';
+  });
+
+  it('says when the group can’t load offline, and tries again (6.3)', async () => {
+    const answer = fake.selectResults.groups;
+    fake.selectResults.groups = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/edit/${GROUP.id}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to edit this group.'),
+    ).toBeOnTheScreen();
+    fake.selectResults.groups = answer;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByLabelText('Group name')).toHaveDisplayValue('Morning Psalms');
   });
 
   it('edits the name and description', async () => {

@@ -103,6 +103,10 @@ export function GroupTabs({
           >
             <Text
               numberOfLines={1}
+              // At large text sizes the label shrinks to fit its third of the track rather than
+              // being cut to "Discuss…" (task 6.3).
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
               style={[
                 typography.label,
                 styles.label,

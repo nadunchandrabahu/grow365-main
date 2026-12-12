@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -113,7 +113,7 @@ export function TextField({
               },
             ]}
           >
-            <SymbolView
+            <Icon
               name={revealed ? EYE_SLASH : EYE}
               size={20}
               tintColor={focused ? colors.icon : colors.textMuted}

@@ -15,6 +15,7 @@ const ENV: Env = {
   appEnv: 'local',
   googleWebClientId: null,
   googleIosClientId: null,
+  sentryDsn: null,
 };
 
 describe('createSupabaseClient', () => {

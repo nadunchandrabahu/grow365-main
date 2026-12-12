@@ -17,7 +17,7 @@ What Apple and Google require, how Grow365 meets it, and when. Checked against t
 | 4.8 Login services | If a third-party login (such as Google) is the account login, also offer an option that limits data to name and email, lets users hide their email, and doesn't track: Sign in with Apple qualifies | Email/password only until Phase 6; then Apple, Google and Facebook ship together (Facebook added 2026-12-01; Apple's button on iPhones, its own style) | 6 |
 | 5.1.1(v) Account deletion | Apps with account creation must let users start deletion in the app; explain timing and what's kept; Sign in with Apple tokens revoked through Apple's REST API | Profile → Delete account (R10); `delete-account` revokes Apple tokens; subscription warning | 1, 6, 7 |
 | 5.1.1 Data minimisation | Don't require personal data the app doesn't need | Display name, email, optional avatar | 1 |
-| App Privacy labels | Declare data collected | Contact info (email, name), user content (journal, posts, photo), identifiers (user ID, push token), usage data (study views); linked to the user; no tracking | 6 |
+| App Privacy labels | Declare data collected | Contact info (email, name), user content (journal, posts, photo), identifiers (user ID, push token), usage data (study views); linked to the user; no tracking. Crash data (Sentry, task 6.3, D18): collected, not linked to the user, not used for tracking | 6 |
 | Privacy manifest | Required-reason API declarations | Expo modules ship their own; check every third-party native library | 6 |
 | Age rating | Questionnaire, including user-generated content and messaging | Answer for group messaging; 13+ suggested (SPEC open question 4) | 6 |
 | Capabilities | Sign in with Apple, push and in-app purchase need the paid program | Apple Developer Program enrolled as the ministry (D14) | 0 |
@@ -27,7 +27,7 @@ What Apple and Google require, how Grow365 meets it, and when. Checked against t
 |---|---|---|---|
 | Target API level | From 31 August 2026 new apps and updates must target Android 16 (API 36) | Expo SDK 58 build settings; confirm `targetSdkVersion` in the build log | 0, 6 |
 | New personal developer accounts | Accounts created after 13 November 2023 must run a closed test with at least 12 testers opted in for 14 continuous days before production | Enrol as an organisation, which is exempt (D14); otherwise plan the 14 days into the beta | 0, 6 |
-| Data safety form | Declare collection, sharing and security | Same data as Apple's labels; encrypted in transit; deletion available | 6 |
+| Data safety form | Declare collection, sharing and security | Same data as Apple's labels; encrypted in transit; deletion available. App info and performance → Crash logs and Diagnostics (Sentry, D18): collected, not shared, for app functionality, not linked to an account | 6 |
 | Account deletion | In-app deletion plus a web link where users can ask for deletion without the app | In-app flow (R10) plus a simple web form on grow365.net | 1, 6 |
 | User-generated content | Moderation, in-app reporting and blocking, Terms | Same as Apple 1.2 | 4 |
 | Child safety | Social apps must publish child-safety standards and offer in-app reporting; anonymous chat apps may not target children (from 26 August 2026) | Groups aren't anonymous (named members); publish a short child-safety standards page; don't select children as a target audience | 6 |

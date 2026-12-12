@@ -1,11 +1,11 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Icon, type IconProps } from '@/components/Icon';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { useLargeText, useTheme } from '@/theme';
 
 /** An SF Symbol on iOS and a Material Symbol on Android (expo-symbols). */
-export type RowIcon = Extract<SymbolViewProps['name'], { ios?: unknown }>;
+export type RowIcon = Extract<IconProps['name'], { ios?: unknown }>;
 
 export const ICONS = {
   picture: { ios: 'photo', android: 'image' },
@@ -75,7 +75,8 @@ export function InfoCard({
  * One row in an InfoCard: an icon, a label, an optional value on the right, and a chevron when it
  * opens something. The whole row is the touch target (at least 48 pt) and one button for screen
  * readers. Pressing tints the row (list rows don't scale). `danger` rows are for leaving and
- * deleting.
+ * deleting. At large text sizes the value goes under the label, as iOS Settings does, so the label
+ * isn't squeezed to "Notifica / tions" (task 6.3).
  */
 export function InfoRow({
   testID,
@@ -111,6 +112,7 @@ export function InfoRow({
   const ink = tone === 'danger' ? colors.textDanger : colors.text;
   const iconTint = tone === 'danger' ? colors.textDanger : colors.icon;
   const inactive = disabled || busy;
+  const stacked = useLargeText();
   return (
     <Pressable
       testID={testID}
@@ -137,26 +139,35 @@ export function InfoRow({
         importantForAccessibility="no-hide-descendants"
         style={styles.icon}
       >
-        <SymbolView name={icon} size={ICON_SIZE} tintColor={iconTint} />
+        <Icon name={icon} size={ICON_SIZE} tintColor={iconTint} />
       </View>
-      <Text style={[typography.body, styles.label, { color: ink }]}>{label}</Text>
-      {value ? (
-        <Text
-          numberOfLines={1}
-          style={[typography.caption, styles.value, { color: colors.textMuted }]}
-        >
-          {value}
-        </Text>
-      ) : null}
+      <View
+        testID={`${testID}-text`}
+        style={[styles.text, stacked ? styles.stacked : [styles.inline, { gap: spacing.md }]]}
+      >
+        <Text style={[typography.body, !stacked && styles.label, { color: ink }]}>{label}</Text>
+        {value ? (
+          <Text
+            numberOfLines={stacked ? 2 : 1}
+            style={[
+              typography.caption,
+              stacked ? styles.valueBelow : styles.value,
+              { color: colors.textMuted },
+            ]}
+          >
+            {value}
+          </Text>
+        ) : null}
+      </View>
       {busy ? (
         <ActivityIndicator color={colors.primary} />
       ) : external ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <SymbolView name={ICONS.external} size={16} tintColor={colors.textMuted} />
+          <Icon name={ICONS.external} size={16} tintColor={colors.textMuted} />
         </View>
       ) : chevron ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+          <Icon name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
         </View>
       ) : null}
     </Pressable>
@@ -189,7 +200,11 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'center' },
   icon: { width: ICON_SIZE, alignItems: 'center' },
+  text: { flex: 1 },
+  inline: { flexDirection: 'row', alignItems: 'center' },
+  stacked: { flexDirection: 'column' },
   label: { flex: 1 },
   value: { flexShrink: 1, maxWidth: '45%', textAlign: 'right' },
+  valueBelow: { textAlign: 'left' },
   heading: { flexDirection: 'row', alignItems: 'baseline' },
 });

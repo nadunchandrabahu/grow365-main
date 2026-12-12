@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { StyleSheet, View } from 'react-native';
 
 import { brandHeroBackground } from '@/components/BrandHero';
@@ -39,7 +39,7 @@ export function EmptyMark({ icon, size = 64 }: { icon: RowIcon; size?: number })
         },
       ]}
     >
-      <SymbolView name={icon} size={Math.round(size * 0.44)} tintColor={colors.onScrim} />
+      <Icon name={icon} size={Math.round(size * 0.44)} tintColor={colors.onScrim} />
     </View>
   );
 }

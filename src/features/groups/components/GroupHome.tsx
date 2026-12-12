@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -469,7 +469,7 @@ function TodayCard({
             transition={150}
           />
         ) : (
-          <SymbolView name={ICONS.study} size={26} tintColor={colors.iconAccent} />
+          <Icon name={ICONS.study} size={26} tintColor={colors.iconAccent} />
         )}
       </View>
       <View style={[styles.fill, { gap: spacing.xs }]}>
@@ -497,7 +497,7 @@ function TodayCard({
       </View>
       {study ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <SymbolView name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
+          <Icon name={ICONS.chevron} size={16} tintColor={colors.textMuted} />
         </View>
       ) : null}
     </View>

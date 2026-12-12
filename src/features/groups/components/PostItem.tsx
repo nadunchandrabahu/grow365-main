@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { GroupMember, GroupPost, Prayed } from '@/features/groups/api/discussion';
@@ -104,7 +104,7 @@ export function PostItem({
             accessibilityLabel={REMOVED_POST}
             style={[styles.removed, { gap: spacing.xs, paddingBottom: spacing.xs }]}
           >
-            <SymbolView
+            <Icon
               name={{ ios: 'nosign', android: 'block' }}
               size={14}
               tintColor={colors.textMuted}
@@ -259,7 +259,7 @@ function PrayedButton({
           },
         ]}
       >
-        <SymbolView
+        <Icon
           name={{ ios: 'hands.sparkles', android: 'volunteer_activism' }}
           size={16}
           tintColor={tint}
@@ -297,7 +297,7 @@ function MoreButton({
         { minHeight: minTouchTarget, minWidth: minTouchTarget, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <SymbolView
+      <Icon
         name={{ ios: 'ellipsis', android: 'more_horiz' }}
         size={20}
         tintColor={colors.icon}

@@ -18,6 +18,45 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-12 · Task 6.3 Accessibility, performance and resilience · AWAITING DEVICE CHECK (TalkBack and cold start on the Pixel) · Sentry waits for the human's account and DSN
+Human: "yes start 6.3, include sentry".
+Changed:
+- Screen readers: `src/test/a11yScan.ts` and `src/__tests__/a11y-labels.test.ts` (new) scan every source file. Each Pressable, Touchable, TextInput and Switch must have a `testID` and an accessibility label, unless it is hidden on purpose (`accessible={false}`, or inside `importantForAccessibility="no-hide-descendants"`). The repo passes. A mutation check (removing the ConfirmDialog scrim's `accessible={false}`) made it fail, then it was put back.
+- Offline and error states: the 4 places that had none now say "You're offline…" or "We couldn't load…" and offer Try again: Edit group (`edit-group-retry`), the member sheet (`member-retry`), the post actions sheet (`post-actions-retry`) and the study summary sheet (`study-about-retry`). Tests in `GroupDiscussion.test.tsx` and `HomeScreen.test.tsx`. Every other screen already handled offline and errors.
+- Large text (Android's largest font size, 2.0):
+  - `src/components/Icon.tsx` (new): expo-symbols on Android draws icons as a font glyph that grew with the text size and was cut off (the password eye, the reminder mark). Icon keeps the glyph at its size. All 20 files that used SymbolView now use Icon; a test stops new direct uses.
+  - Home: the card's height now grows with the text size (`minCardHeight` in `StudyCard.tsx`, used by `StudyCarousel.tsx`). The cover title no longer overlaps the Today chip or cuts off Read more. The "Grow365" placeholder wordmark stays fixed.
+  - `src/theme/largeText.ts` (new): `useLargeText()` is true from font scale 1.3. At that size InfoRow puts its value under its label ("Notifications / Reminder off" instead of "Notifica / tions"), and the Groups header puts its buttons under the title ("Groups" instead of "Grou / ps"). Wrapping a flex row didn't work on the phone, so the layout is chosen in code.
+  - Group tabs shrink their label to fit (no more "Discuss…"). Member initials keep their size (`allowFontScaling={false}`; `maxFontSizeMultiplier={1}` left the line height scaled and pushed the letter down).
+- Crash reporting (D18, the human's OK): `@sentry/react-native` ~8.28.1 via `npx expo install` (native module), its Expo plugin in `app.config.ts`, and `metro.config.js`. `src/lib/crashReporting.ts` starts it only when `EXPO_PUBLIC_SENTRY_DSN` is set and the app isn't local. It sends no personal data, screenshots, view hierarchy, replays, traces or console logs. Before sending, it removes the user, tokens, keys, emails and URL queries (12 tests). `src/lib/env.ts` validates the DSN (blank means off). Source maps upload only when `SENTRY_AUTH_TOKEN` is set. Docs: DECISIONS D18 and the cost table, STORE_COMPLIANCE (crash data in App Privacy and Data safety), `.env.example`, TEST_BUILDS.
+- Maestro: `.maestro/large-text.yaml` (new, tag `largetext`) visits 22 screens and saves 24 screenshots. `npm run e2e:large-text` (`scripts/e2e-large-text.js`, 4 tests) sets the emulator's font scale to 2.0 and puts the old value back afterwards. Add `-e DARK_MODE=enabled -e FONT_SCALE=2.0-dark` for dark.
+Proof:
+- `npm run verify:fast` → 79 suites, 1304 passed (`artifacts/logs/verify-fast-6.3c.log`).
+- Full `npm run e2e` (emulator, local stack, Metro 8082; `artifacts/logs/e2e-6.3-full.log`) → **27/27 passed** in 1h 23m. Run in full because Icon and InfoRow are shared components.
+- Large text, light: `npm run e2e:large-text` → passed (`artifacts/logs/e2e-large-text-5.log`). All 24 screenshots in `artifacts/screens/text-2.0/` were opened and checked for nothing cut off, overlapping or off screen. Runs 1–4 found the problems fixed above.
+- Large text, dark: passed (`artifacts/logs/e2e-large-text-dark.log`). Checked in `artifacts/screens/text-2.0-dark/`: sign in, home, reader, journal editor, groups, group home and profile.
+- Normal size: `npm run e2e -- --include-tags largetext` → passed (`artifacts/logs/e2e-text-1.0.log`). Home, Groups and Group home in `artifacts/screens/text-1.0/` look as before.
+- Cold start, Preview 1.4.0 release build on the emulator (`adb shell am start -W -S`, 10 runs, `artifacts/logs/cold-start-6.3.log`): first frame median **1.10 s** (1.03–1.50 s; the first run is slowest). That build predates Sentry, and with no DSN Sentry isn't started.
+- `npm audit`: 24 moderate (2 new, through @sentry/bundler-plugins → glob, used only at build time).
+Device check (human, Pixel; VoiceOver waits for the iPhone):
+The Pixel needs a new dev build first (`npx expo run:android`), because Sentry adds a native module.
+1. TalkBack on (Settings → Accessibility → TalkBack). Swipe through Welcome, Sign in, Home, the study's About sheet, the reader, Journal and an entry, Groups, a group (tabs, a post, its ⋯ menu), Group info, and Profile with its settings pages → every control reads a clear name and role; no unlabelled "button"; the order makes sense   [ ] Android
+2. With TalkBack on, double-tap Read on Home, Post in a group, and Report on a post → each works   [ ] Android
+3. Settings → Display → Font size at the largest, Display size at the largest. Open the same screens → nothing cut off or overlapping. Inside the reader the study page follows its own design   [ ] Android
+4. Airplane mode, then open a group, Edit group, a member and a post's menu → "You're offline…" with Try again; airplane mode off, Try again → it loads   [ ] Android
+5. Cold start: close Grow365 Preview fully, then open it 3 times → the first screen appears in about 1–2 seconds   [ ] Android
+Not verified / risks:
+- TalkBack was not run by me: the emulator can't judge how it sounds. The scan only checks that labels exist, not that they read well.
+- VoiceOver and iOS large text: waits for the iPhone.
+- Sentry: no account or DSN yet, so no test crash was sent. The scrubbing is unit-tested only.
+- Cold start was measured on the emulator with the 1.4.0 Preview, not on a phone, and not with the new build.
+- Follow-up (affects every text size): on Profile the content scrolls under the status bar, so the clock overlaps the rows.
+- `npx prettier --check` warns on 4 files committed before 6.3 (`check-db-coverage` script and test, `journalLogic.test.ts`, `cameraMock.js`). Not changed here.
+Next (human):
+- Run the device checklist above.
+- For Sentry: create a free Sentry account (Developer plan) and a React Native project, choosing the US or EU data region. In the project, turn on Data Scrubber and "Prevent Storing of IP Addresses". Then send me the DSN: it goes into `.env.cloud` and, with your OK, into the EAS environments.
+- Later: `SENTRY_AUTH_TOKEN` as an EAS secret, with `SENTRY_ORG` and `SENTRY_PROJECT`, to upload source maps. `@sentry/cli`'s install script also has to be allowed in npm.
+
 ### 2026-12-12 · Task 6.2 continued: cloud dev advisor, secure password change · DONE (local and cloud dev; prod items stay on the 6.5 checklist)
 Human: "Ok run the security scan. I choose secure password change".
 Cloud dev Security Advisor (`npx supabase db advisors --remote --type all --level info`, read-only, Grow365-data): no ERROR. One WARN, `auth_leaked_password_protection` (HaveIBeenPwned check off; needs the Pro plan, on the 6.5 prod checklist). INFO `rls_enabled_no_policy` on the same 8 server-only tables as locally (by design), INFO `unused_index` ×5 (performance).

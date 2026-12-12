@@ -38,6 +38,10 @@ export function MemberAvatar({
         <Image source={{ uri: url }} style={styles.fill} contentFit="cover" transition={150} />
       ) : (
         <Text
+          // Sized to its circle, like an icon: it doesn't grow with the text size (task 6.3).
+          // Not maxFontSizeMultiplier={1}: on Android that left the line height scaled, which
+          // pushed the letter to the bottom of the circle at large text sizes.
+          allowFontScaling={false}
           style={[
             typography.label,
             { color: colors.heading, fontSize: Math.round(size * 0.42), lineHeight: size },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cubicBezier, FadeIn, useReducedMotion } from 'react-native-reanimated';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 
 import type { RowIcon } from '@/components/InfoList';
 
@@ -111,7 +111,7 @@ export function StudyLinkPicker({
             },
           ]}
         >
-          <SymbolView
+          <Icon
             name={BOOK_ICON}
             size={18}
             tintColor={selected ? colors.textAccent : colors.icon}
@@ -148,12 +148,7 @@ export function StudyLinkPicker({
                 },
           ]}
         >
-          <SymbolView
-            name={CHEVRON_ICON}
-            size={14}
-            tintColor={colors.link}
-            style={styles.chevron}
-          />
+          <Icon name={CHEVRON_ICON} size={14} tintColor={colors.link} style={styles.chevron} />
         </Animated.View>
       </Pressable>
 

@@ -24,6 +24,11 @@ export type Env = {
    */
   googleWebClientId: string | null;
   googleIosClientId: string | null;
+  /**
+   * Crash reporting (task 6.3): the Sentry project's DSN. It is public by design (it only lets
+   * the app send reports). Null turns crash reporting off on that build.
+   */
+  sentryDsn: string | null;
 };
 
 export type EnvProblem = { variable: string; message: string };
@@ -36,6 +41,7 @@ export type RawEnv = {
   EXPO_PUBLIC_APP_ENV?: string;
   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?: string;
   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?: string;
+  EXPO_PUBLIC_SENTRY_DSN?: string;
 };
 
 const MISSING = 'is missing';
@@ -51,6 +57,19 @@ const googleClientId = z
     {
       error: 'must be a Google OAuth client ID (…apps.googleusercontent.com)',
     },
+  );
+
+/** Optional Sentry DSN: blank means off; otherwise an https DSN for Sentry's ingest hosts. */
+const sentryDsn = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : null))
+  .refine(
+    (value) =>
+      value === null ||
+      /^https:\/\/[0-9a-f]+@o[0-9]+\.ingest(\.[a-z]{2})?\.sentry\.io\/[0-9]+$/.test(value),
+    { error: 'must be a Sentry DSN (https://…@….ingest.sentry.io/…)' },
   );
 
 const schema = z
@@ -74,6 +93,7 @@ const schema = z
     EXPO_PUBLIC_APP_ENV: z.enum(APP_ENVS, { error: `must be one of ${APP_ENVS.join(', ')}` }),
     EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: googleClientId,
     EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: googleClientId,
+    EXPO_PUBLIC_SENTRY_DSN: sentryDsn,
   })
   .superRefine((value, ctx) => {
     // Cloud projects are always https; only the local stack runs over plain http.
@@ -100,6 +120,7 @@ export function parseEnv(raw: RawEnv): EnvResult {
         appEnv: result.data.EXPO_PUBLIC_APP_ENV,
         googleWebClientId: result.data.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
         googleIosClientId: result.data.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+        sentryDsn: result.data.EXPO_PUBLIC_SENTRY_DSN,
       },
     };
   }
@@ -125,6 +146,7 @@ export function getEnv(): EnvResult {
     EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
     EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
     EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
   });
   return cached;
 }

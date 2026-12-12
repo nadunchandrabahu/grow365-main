@@ -1,4 +1,4 @@
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
@@ -158,7 +158,7 @@ export function Button({
             <>
               {icon ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <SymbolView name={icon} size={18} tintColor={look.ink} weight="semibold" />
+                  <Icon name={icon} size={18} tintColor={look.ink} weight="semibold" />
                 </View>
               ) : null}
               <Text

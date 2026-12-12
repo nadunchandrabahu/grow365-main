@@ -12,7 +12,7 @@ import { useUpdateGroup } from '@/features/groups/api/discussion';
 import { GROUP_LIMITS, useGroup, type Group } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { charCount, editGroupSchema, type EditGroupValues } from '@/features/groups/schemas';
-import { groupActionErrorMessage } from '@/lib/errors';
+import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
 /** Owner tools (task 4.3, R5): change the group's name and description. */
@@ -28,11 +28,24 @@ export function EditGroupScreen() {
         edges={['bottom', 'left', 'right']}
         style={[styles.fill, { backgroundColor: colors.background, padding: spacing.xl }]}
       >
-        <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
-          {group.isError
-            ? 'We couldn’t load this group. Go back and try again.'
-            : 'This group no longer exists.'}
-        </Text>
+        <View style={{ gap: spacing.md }}>
+          <Text accessibilityRole="alert" style={[typography.body, { color: colors.text }]}>
+            {group.isError
+              ? isOfflineError(group.error)
+                ? 'You’re offline. Connect to the internet to edit this group.'
+                : 'We couldn’t load this group.'
+              : 'This group no longer exists.'}
+          </Text>
+          {group.isError ? (
+            <View style={styles.start}>
+              <Button
+                testID="edit-group-retry"
+                label="Try again"
+                onPress={() => void group.refetch()}
+              />
+            </View>
+          ) : null}
+        </View>
       </SafeAreaView>
     );
   }
@@ -118,4 +131,5 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   counter: { alignSelf: 'flex-end' },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
+  start: { alignSelf: 'flex-start' },
 });

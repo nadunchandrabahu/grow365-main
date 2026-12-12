@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
+import { Icon } from '@/components/Icon';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cubicBezier,
@@ -128,7 +128,7 @@ export function GroupTile({
               {/* The facts sit at the card's foot, so tiles in a row line up whatever the text. */}
               <View style={[styles.facts, { paddingTop: spacing.sm, gap: spacing.xxs }]}>
                 <View style={[styles.fact, { gap: spacing.xs }]}>
-                  <SymbolView
+                  <Icon
                     name={{ ios: 'person.2.fill', android: 'group' }}
                     size={14}
                     tintColor={colors.textMuted}
@@ -206,11 +206,7 @@ function TileMedia({ group, testID }: { group: Group; testID: string }) {
             },
           ]}
         >
-          <SymbolView
-            name={{ ios: 'lock.fill', android: 'lock' }}
-            size={14}
-            tintColor={colors.onScrim}
-          />
+          <Icon name={{ ios: 'lock.fill', android: 'lock' }} size={14} tintColor={colors.onScrim} />
         </View>
       ) : null}
     </View>

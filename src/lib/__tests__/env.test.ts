@@ -22,6 +22,7 @@ describe('parseEnv', () => {
         appEnv: 'local',
         googleWebClientId: null,
         googleIosClientId: null,
+        sentryDsn: null,
       },
     });
   });
@@ -113,6 +114,39 @@ describe('parseEnv', () => {
     });
     expect(result.ok && result.env.googleWebClientId).toBe('123456-abc.apps.googleusercontent.com');
     expect(result.ok && result.env.googleIosClientId).toBeNull();
+  });
+
+  it('reads the optional Sentry DSN (task 6.3): blank means crash reporting is off', () => {
+    const dsn =
+      'https://0123456789abcdef0123456789abcdef@o4500000000000000.ingest.us.sentry.io/4500000000000001';
+    expect(parseEnv({ ...LOCAL, EXPO_PUBLIC_SENTRY_DSN: ` ${dsn} ` })).toMatchObject({
+      ok: true,
+      env: { sentryDsn: dsn },
+    });
+    expect(
+      parseEnv({ ...LOCAL, EXPO_PUBLIC_SENTRY_DSN: 'https://abc123@o1.ingest.sentry.io/2' }),
+    ).toMatchObject({ ok: true, env: { sentryDsn: 'https://abc123@o1.ingest.sentry.io/2' } });
+    expect(parseEnv({ ...LOCAL, EXPO_PUBLIC_SENTRY_DSN: '' })).toMatchObject({
+      ok: true,
+      env: { sentryDsn: null },
+    });
+  });
+
+  it('refuses something that isn’t a Sentry DSN, without echoing it', () => {
+    for (const bad of [
+      'http://abc@o1.ingest.sentry.io/2',
+      'https://abc@evil.example.com/2',
+      'sntrys_secret-looking-auth-token',
+    ]) {
+      const problems = problemsOf({ ...LOCAL, EXPO_PUBLIC_SENTRY_DSN: bad });
+      expect(problems).toEqual([
+        {
+          variable: 'EXPO_PUBLIC_SENTRY_DSN',
+          message: 'must be a Sentry DSN (https://…@….ingest.sentry.io/…)',
+        },
+      ]);
+      expect(JSON.stringify(problems)).not.toContain(bad);
+    }
   });
 
   it('refuses something that isn’t a Google client ID, naming only the variable', () => {

@@ -24,6 +24,10 @@ jest.mock('react-native-webview', () => {
   return { __esModule: true, WebView, default: WebView };
 });
 
+// @sentry/react-native is a native SDK (task 6.3) whose core ships ES modules Jest can't load.
+// Only init is used (src/lib/crashReporting.ts, which has its own tests of the options it passes).
+jest.mock('@sentry/react-native', () => ({ __esModule: true, init: jest.fn() }));
+
 // expo-haptics is a native module (task 2.6). Tests read the calls from this stand-in.
 jest.mock('expo-haptics', () => ({
   __esModule: true,

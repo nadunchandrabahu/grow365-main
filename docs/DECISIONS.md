@@ -124,6 +124,15 @@ Decided 2026-12-02 (task 6.1d; the human's choices with 6.1b's plan, and the go-
 - **QR code:** `qrcode-generator` (MIT, plain JavaScript, no native code), drawn with views; no `react-native-svg`.
 - Rejected for now: universal links (no web setup yet); the phone's own camera app (can't open `grow365://` reliably everywhere, so the in-app scanner is the dependable path).
 
+## D18. Crash reporting with Sentry
+Decided 2026-12-12 (task 6.3; the human chose to include it).
+- **Decision:** `@sentry/react-native` (native; needs a new development build) on Sentry's free Developer plan (5,000 errors a month). Set up in `src/lib/crashReporting.ts`, started by the root layout.
+- **What a report holds:** the error, the stack (symbolicated with source maps uploaded at build time), app version, OS and device model, the environment (`dev`, `prod`, `-debug` for development builds) and up to 30 breadcrumbs (screen changes and request URLs). **Never:** the user or IP address (`sendDefaultPii: false`), screenshots, the view hierarchy, accessibility identifiers, taps (their labels can name people), console lines, request or response bodies, URL query strings or fragments, performance traces or replays. Every string passes through `scrubText` (emails, JWTs, Supabase keys, bearer tokens).
+- **Off** on the local stack (`EXPO_PUBLIC_APP_ENV=local`) and on any build without `EXPO_PUBLIC_SENTRY_DSN`, so automated tests and the emulator never send anything.
+- **Secrets:** the DSN is public by design. `SENTRY_AUTH_TOKEN` (source map upload) is an EAS secret only; builds without it skip the upload (`disableAutoUpload`). In Sentry's project settings: Security & Privacy → turn on Data Scrubber and "Prevent Storing of IP Addresses".
+- **Store forms:** Apple App Privacy "Crash Data" and Google Data safety "Crash logs" and "Diagnostics", not linked to the user, not used for tracking or ads; the privacy policy (task 1.6) names Sentry as a processor.
+- Rejected for now: EAS Observe (app metrics, not crash reports); no crash reporting (testers' crashes would go unseen).
+
 ## Cost summary while building and testing
 | Service | Testing | At launch |
 |---|---|---|
@@ -133,4 +142,5 @@ Decided 2026-12-02 (task 6.1d; the human's choices with 6.1b's plan, and the go-
 | Google Play Console | $25 once | – |
 | Email (custom SMTP, e.g. Resend or Brevo free tier) | $0 | $0 at small volume |
 | Expo Push, Maestro, Google Forms/Sheets/Apps Script | $0 | $0 |
+| Sentry crash reporting (D18) | Free (Developer plan, 5,000 errors/month) | Free; Team $26/month only if volume needs it |
 | RevenueCat (Phase 7) | – | free to $2,500 monthly tracked revenue, then 1% |
