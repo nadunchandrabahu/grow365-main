@@ -11,6 +11,7 @@ import {
   deleteAccountErrorMessage,
   isNetworkError,
   isOfflineError,
+  practiceErrorMessage,
   socialSignInMessage,
   studyErrorMessage,
 } from '@/lib/errors';
@@ -283,6 +284,25 @@ describe('acceptTermsErrorMessage (task 6.1)', () => {
     ).toBe('You’re offline. Connect to the internet, then try again.');
     expect(acceptTermsErrorMessage({ message: 'NOT_FOUND', code: 'P0001' })).toBe(
       'That didn’t save. Try again.',
+    );
+  });
+});
+
+describe('practiceErrorMessage ("I did it", task 6.1f)', () => {
+  const server = (message: string) => ({ message, code: 'P0001' });
+  it('explains each refusal the server gives, offline, and anything else', () => {
+    expect(practiceErrorMessage(server('I_DID_IT_LIMIT'))).toMatch(/10 times in the last hour/);
+    expect(practiceErrorMessage(server('BLOCKED_CONTENT'))).toMatch(/words this community/);
+    expect(practiceErrorMessage(server('NOT_MEMBER'))).toMatch(/no longer in one of these groups/);
+    expect(practiceErrorMessage(server('STUDY_NOT_ACCESSIBLE'))).toBe(
+      'This study can’t be shared now.',
+    );
+    expect(practiceErrorMessage(server('INVALID_INPUT'))).toMatch(/up to 1,000 characters/);
+    expect(
+      practiceErrorMessage({ message: 'TypeError: Network request failed', code: '' }),
+    ).toMatch(/You’re offline. Your note is still here/);
+    expect(practiceErrorMessage(server('raw text alice@test.local'))).toBe(
+      'We couldn’t share it. Try again.',
     );
   });
 });

@@ -189,8 +189,12 @@ env:
     id: group-info
 - extendedWaitUntil:
     visible:
-      id: group-leave
+      id: group-info-screen
     timeout: 15000
+# Leave sits near the end, below Notifications (6.1f added the "I did it" switch there).
+- scrollUntilVisible:
+    element:
+      id: group-leave
 - tapOn:
     id: group-leave
 - extendedWaitUntil:

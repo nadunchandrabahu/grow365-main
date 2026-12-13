@@ -173,6 +173,33 @@ export function postTimeLabel(
   return `${dayLabel}, ${time}`;
 }
 
+/**
+ * Which study an "I did it" was about, for "Amy put … into practice" (6.1f, R13), from the phone's
+ * today: "today’s study", "yesterday’s study", "tomorrow’s study", the weekday's within the past
+ * week ("Wednesday’s study"), otherwise "the study for 3 December".
+ */
+export function practiceStudyLabel(
+  studyDate: string,
+  current: Date,
+  timeZone: string | undefined,
+  locale?: string,
+): string {
+  const today = localDate(current, timeZone);
+  if (studyDate === today) return 'today’s study';
+  if (studyDate === addDays(today, -1)) return 'yesterday’s study';
+  if (studyDate === addDays(today, 1)) return 'tomorrow’s study';
+  const noon = new Date(`${studyDate}T12:00:00Z`);
+  if (studyDate < today && studyDate > addDays(today, -7)) {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
+      noon,
+    );
+    return `${weekday}’s study`;
+  }
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone: 'UTC' }).format(noon);
+  const month = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(noon);
+  return `the study for ${day} ${month}`;
+}
+
 /** True while a post written at `createdAt` can still be edited (R6: 15 minutes). */
 export function withinMinutes(createdAt: Date, current: Date, minutes: number): boolean {
   return current.getTime() - createdAt.getTime() < minutes * 60_000;

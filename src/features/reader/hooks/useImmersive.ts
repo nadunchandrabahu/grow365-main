@@ -56,8 +56,13 @@ export function useImmersive(allowed: boolean) {
     if (active) setHidden((now) => !now);
   }, [active]);
   const restartCountdown = useCallback(() => setTouches((n) => n + 1), []);
+  /** Brings the bars back for another AUTO_HIDE_MS (the Practice section arriving, task 6.1f). */
+  const show = useCallback(() => {
+    setHidden(false);
+    setTouches((n) => n + 1);
+  }, []);
 
-  return { hidden: active && hidden, toggle, restartCountdown };
+  return { hidden: active && hidden, toggle, restartCountdown, show };
 }
 
 const HINT_KEY = 'grow365-reader-fullscreen-hint';

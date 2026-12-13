@@ -98,5 +98,87 @@ export const TAP_SCRIPT = `
 true;
 `;
 
+/** How long after a scroll the page checks which section is on screen (a light throttle). */
+export const SECTION_CHECK_MS = 120;
+
+/**
+ * Tells the app whether the study's Practice section is on screen (6.1f "I did it"): the bar's
+ * "I did it" button wakes only there. The study template's sections are `<h2>` headings (PRAY,
+ * Read, Process, Peek, Practice, Ponder).
+ *
+ * The section is the largest box around the Practice heading that holds no other `<h2>`. In
+ * Adobe's page mode (checked on the emulator, 2026-12-13) that is the section's card, which the
+ * page moves with transforms inside its own panels: the window never scrolls, and the headings
+ * aren't in document order on screen. A page without such a box (headings side by side) runs the
+ * section from its heading to the next `<h2>`, or to the end of the page. It counts as on screen
+ * while it is shown (not `visibility: hidden`), its heading has come above the bottom fifth of the
+ * viewport (clear of the reading bar; a card's photo above its heading doesn't count) and the
+ * section hasn't yet gone above the top 15% (its last lines are still there to read).
+ *
+ * Read-only: it listens passively to scrolls of any element (capture), checks every 750 ms for
+ * cards moving without a scroll event (page mode animates them; images load), and sends
+ * `{"type":"section","practice":true|false}` only when that changes. A study without a Practice
+ * heading sends false once. Guards itself like the others.
+ */
+export const SECTION_SCRIPT = `
+(function () {
+  if (window.__grow365Section) return;
+  window.__grow365Section = true;
+  var last = null;
+  var pending = null;
+  function isPractice(el) {
+    var text = String((el && el.textContent) || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+    return text === 'practice' || text === 'practise';
+  }
+  function sectionBox(heading) {
+    var box = heading;
+    while (box.parentElement && box.parentElement.querySelectorAll('h2').length === 1) {
+      box = box.parentElement;
+    }
+    return box;
+  }
+  function shown(el) {
+    try { return !window.getComputedStyle || window.getComputedStyle(el).visibility !== 'hidden'; }
+    catch (e) { return true; }
+  }
+  function practiceOnScreen() {
+    var headings = document.querySelectorAll('h2');
+    var height = window.innerHeight || 0;
+    if (!height) return false;
+    for (var i = 0; i < headings.length; i++) {
+      if (!isPractice(headings[i])) continue;
+      var box = sectionBox(headings[i]);
+      if (!shown(box)) continue;
+      var top = headings[i].getBoundingClientRect().top;
+      var end = box.getBoundingClientRect().bottom;
+      if (box === headings[i]) {
+        end = i + 1 < headings.length ? headings[i + 1].getBoundingClientRect().top : Infinity;
+      }
+      if (top < height * 0.8 && end > height * 0.15) return true;
+    }
+    return false;
+  }
+  function check() {
+    pending = null;
+    var now;
+    try { now = practiceOnScreen(); } catch (e) { now = false; }
+    if (now === last) return;
+    last = now;
+    try {
+      window.ReactNativeWebView.postMessage('{"type":"section","practice":' + now + '}');
+    } catch (e) {}
+  }
+  function soon() {
+    if (pending === null) pending = setTimeout(check, ${SECTION_CHECK_MS});
+  }
+  var opts = { capture: true, passive: true };
+  document.addEventListener('scroll', soon, opts);
+  window.addEventListener('resize', soon, opts);
+  setInterval(soon, 750);
+  soon();
+})();
+true;
+`;
+
 /** Everything the reader injects, at each of its injection points. */
-export const READER_SCRIPTS = FIRST_CONTENT_SCRIPT + TAP_SCRIPT;
+export const READER_SCRIPTS = FIRST_CONTENT_SCRIPT + TAP_SCRIPT + SECTION_SCRIPT;

@@ -25,6 +25,8 @@ export type NotificationPrefs = {
   groupMessages: boolean;
   groupQuestions: boolean;
   groupPrayer: boolean;
+  /** "I did it" shares in the person's groups (6.1f, R13). */
+  groupPractice: boolean;
 };
 
 /** R9: the reminder is off (07:00) until the person turns it on; group activity is on. */
@@ -34,10 +36,11 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   groupMessages: true,
   groupQuestions: true,
   groupPrayer: true,
+  groupPractice: true,
 };
 
 const PREFS_COLUMNS =
-  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions, group_prayer';
+  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions, group_prayer, group_practice';
 
 const prefsRow = z.object({
   daily_reminder_enabled: z.boolean(),
@@ -45,6 +48,8 @@ const prefsRow = z.object({
   group_messages: z.boolean(),
   group_questions: z.boolean(),
   group_prayer: z.boolean(),
+  // Absent from a server before 6.1f: on, the default.
+  group_practice: z.boolean().optional(),
 });
 
 export function toNotificationPrefs(row: unknown): NotificationPrefs {
@@ -56,6 +61,7 @@ export function toNotificationPrefs(row: unknown): NotificationPrefs {
     groupMessages: parsed.group_messages,
     groupQuestions: parsed.group_questions,
     groupPrayer: parsed.group_prayer,
+    groupPractice: parsed.group_practice ?? true,
   };
 }
 
@@ -65,6 +71,7 @@ type PrefsColumns = Partial<{
   group_messages: boolean;
   group_questions: boolean;
   group_prayer: boolean;
+  group_practice: boolean;
 }>;
 
 /** Only the settings that changed go to the server, so two quick changes can't undo each other. */
@@ -76,6 +83,7 @@ export function toPrefsColumns(patch: Partial<NotificationPrefs>): PrefsColumns 
   if (patch.groupMessages !== undefined) columns.group_messages = patch.groupMessages;
   if (patch.groupQuestions !== undefined) columns.group_questions = patch.groupQuestions;
   if (patch.groupPrayer !== undefined) columns.group_prayer = patch.groupPrayer;
+  if (patch.groupPractice !== undefined) columns.group_practice = patch.groupPractice;
   return columns;
 }
 

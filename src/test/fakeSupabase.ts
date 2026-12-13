@@ -314,6 +314,7 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     group_messages: true,
     group_questions: true,
     group_prayer: true,
+    group_practice: true,
   };
   const upsertResults: Record<string, (call: UpsertCall) => { data: unknown; error: unknown }> = {
     notification_prefs: (call) => {

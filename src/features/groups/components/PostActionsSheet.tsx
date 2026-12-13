@@ -23,6 +23,7 @@ import { useTheme } from '@/theme';
  * A post's More sheet (R6), opened as /groups/post/<post id>?groupId=: Report the post and Block
  * its author for everyone else's posts; Delete for the author and for the group's owner and
  * admins. When they delete someone else's post, a placeholder stays with its replies (6.1b).
+ * The author deleting an "I did it" deletes the whole share (6.1f).
  */
 export function PostActionsSheet() {
   const params = useLocalSearchParams<{ id: string; groupId: string }>();
@@ -82,12 +83,21 @@ export function PostActionsSheet() {
   const authorName = author?.name ?? FORMER_MEMBER;
   const failure = remove.error ?? block.error;
 
+  // The author deleting an "I did it" takes the whole share back (6.1f, R13): every group it went
+  // to, and their count. An admin deleting it removes it from this group only, like any post.
+  const share = own && current.kind === 'practice';
   const confirmDelete = () =>
     confirm({
-      title: own ? 'Delete your post?' : `Delete ${authorName}’s post?`,
-      message: own
-        ? 'It will be removed for everyone in the group, with its replies. This can’t be undone.'
-        : `Everyone will see “${REMOVED_POST}” in its place. Its replies stay. This can’t be undone.`,
+      title: share
+        ? 'Delete your “I did it”?'
+        : own
+          ? 'Delete your post?'
+          : `Delete ${authorName}’s post?`,
+      message: share
+        ? 'It will be removed from every group you shared it with, with its replies, and taken off your count. This can’t be undone.'
+        : own
+          ? 'It will be removed for everyone in the group, with its replies. This can’t be undone.'
+          : `Everyone will see “${REMOVED_POST}” in its place. Its replies stay. This can’t be undone.`,
       confirmLabel: 'Delete',
       destructive: true,
       icon: ICONS.removePicture,

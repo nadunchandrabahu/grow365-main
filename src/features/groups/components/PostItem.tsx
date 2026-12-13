@@ -1,9 +1,17 @@
+import type { ReactNode } from 'react';
+
 import { Icon } from '@/components/Icon';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { GroupMember, GroupPost, Prayed } from '@/features/groups/api/discussion';
+import type {
+  GroupMember,
+  GroupPost,
+  PracticeStudy,
+  Prayed,
+} from '@/features/groups/api/discussion';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
-import { postTimeLabel } from '@/lib/dates';
+import { PracticeMark } from '@/features/practice/components/PracticeMark';
+import { postTimeLabel, practiceStudyLabel } from '@/lib/dates';
 import { useTheme } from '@/theme';
 
 /** Shown for posts by people who have since left the group (their posts stay). */
@@ -24,6 +32,8 @@ type Props = {
   /** A prayer request's "I prayed" (with onPray); null or absent for other posts. */
   prayed?: Prayed | null;
   onPray?: (prayed: boolean) => void;
+  /** An "I did it" share's study (6.1f), when the server sent it. */
+  practice?: PracticeStudy | null;
   canEdit: boolean;
   onAuthor: () => void;
   onStudy: () => void;
@@ -39,6 +49,9 @@ type Props = {
  * rule. Plain rows rather than cards, so a long conversation reads like a conversation.
  * A post deleted by an admin keeps its place, author and time, with a muted line instead of its
  * words and no actions (6.1b); its replies stay under it.
+ * An "I did it" share (6.1f, R13) is the one post that sits in a card: the head, heart and hands
+ * mark, "Amy put yesterday’s study into practice", the note and the study, so it stands out from
+ * the conversation around it as something someone did, not something they said.
  */
 export function PostItem({
   post,
@@ -50,6 +63,7 @@ export function PostItem({
   reply = false,
   prayed = null,
   onPray,
+  practice = null,
   canEdit,
   onAuthor,
   onStudy,
@@ -57,11 +71,13 @@ export function PostItem({
   onEdit,
   onMore,
 }: Props) {
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const name = author?.name ?? FORMER_MEMBER;
   const when = postTimeLabel(new Date(post.createdAt), current, timeZone);
   const question = post.kind === 'question';
   const removed = post.removedAt !== null;
+  const share = post.kind === 'practice' && !removed;
+  const linkTitle = studyTitle ?? practice?.title ?? null;
   return (
     <View
       testID={testID}
@@ -114,37 +130,25 @@ export function PostItem({
               {REMOVED_POST}
             </Text>
           </View>
+        ) : share ? (
+          <PracticeCard
+            testID={testID}
+            name={name}
+            study={practice ? practiceStudyLabel(practice.date, current, timeZone) : 'a study'}
+            body={post.body}
+            studyLink={
+              post.studyId ? (
+                <StudyLink testID={`${testID}-study`} title={linkTitle} onPress={onStudy} />
+              ) : null
+            }
+          />
         ) : (
           <Text selectable style={[typography.body, { color: colors.text }]}>
             {post.body}
           </Text>
         )}
-        {post.studyId && !removed ? (
-          <Pressable
-            testID={`${testID}-study`}
-            accessibilityRole="link"
-            accessibilityLabel={`Open the linked study${studyTitle ? `: ${studyTitle}` : ''}`}
-            onPress={onStudy}
-            style={({ pressed }) => [
-              styles.study,
-              {
-                gap: spacing.sm,
-                paddingVertical: spacing.sm,
-                paddingHorizontal: spacing.md,
-                borderRadius: radii.md,
-                backgroundColor: colors.surface,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <View style={[styles.studyMark, { backgroundColor: colors.accent }]} />
-            <Text
-              numberOfLines={1}
-              style={[typography.caption, styles.shrink, { color: colors.link }]}
-            >
-              {studyTitle ?? 'Linked study'}
-            </Text>
-          </Pressable>
+        {post.studyId && !removed && !share ? (
+          <StudyLink testID={`${testID}-study`} title={linkTitle} onPress={onStudy} />
         ) : null}
         {removed ? null : (
           <View style={[styles.actions, { gap: spacing.xs, marginLeft: -spacing.sm }]}>
@@ -175,6 +179,106 @@ export function PostItem({
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+/** The study a post links to, opening it in the reader. */
+function StudyLink({
+  testID,
+  title,
+  onPress,
+}: {
+  testID: string;
+  title: string | null;
+  onPress: () => void;
+}) {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="link"
+      accessibilityLabel={`Open the linked study${title ? `: ${title}` : ''}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.study,
+        {
+          gap: spacing.sm,
+          paddingVertical: spacing.sm,
+          paddingHorizontal: spacing.md,
+          borderRadius: radii.md,
+          backgroundColor: colors.surface,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <View style={[styles.studyMark, { backgroundColor: colors.accent }]} />
+      <Text numberOfLines={1} style={[typography.caption, styles.shrink, { color: colors.link }]}>
+        {title ?? 'Linked study'}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** "Amy put yesterday’s study into practice": the line an "I did it" card leads with. */
+export function practiceHeadline(name: string, study: string): string {
+  return `${name} put ${study} into practice`;
+}
+
+/**
+ * An "I did it" share: an outlined card with the orange mark badge, the headline, the note and
+ * the study. The study link sits on the page colour inside the card, so it still reads as a link.
+ */
+function PracticeCard({
+  testID,
+  name,
+  study,
+  body,
+  studyLink,
+}: {
+  testID: string;
+  name: string;
+  study: string;
+  body: string;
+  studyLink: ReactNode;
+}) {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <View
+      testID={`${testID}-practice`}
+      style={[
+        styles.card,
+        {
+          gap: spacing.sm,
+          padding: spacing.md,
+          borderRadius: radii.lg,
+          borderColor: colors.border,
+          backgroundColor: colors.background,
+        },
+      ]}
+    >
+      <View style={[styles.headline, { gap: spacing.sm }]}>
+        <View
+          style={[
+            styles.badge,
+            {
+              paddingHorizontal: spacing.sm,
+              paddingVertical: spacing.xxs,
+              borderRadius: radii.pill,
+              backgroundColor: colors.accent,
+            },
+          ]}
+        >
+          <PracticeMark size={14} gap={1} color={colors.onAccent} />
+        </View>
+        <Text style={[typography.label, styles.shrink, { color: colors.text }]}>
+          {practiceHeadline(name, study)}
+        </Text>
+      </View>
+      <Text selectable style={[typography.body, { color: colors.text }]}>
+        {body}
+      </Text>
+      {studyLink}
     </View>
   );
 }
@@ -318,6 +422,9 @@ const styles = StyleSheet.create({
   removed: { flexDirection: 'row', alignItems: 'center' },
   action: { justifyContent: 'center', alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
+  card: { borderWidth: 1, alignSelf: 'stretch' },
+  headline: { flexDirection: 'row', alignItems: 'center' },
+  badge: { flexDirection: 'row', alignItems: 'center' },
   // Press feedback for the chip: a slight press-in (no animation needed at this size).
   pressed: { transform: [{ scale: 0.97 }] },
 });

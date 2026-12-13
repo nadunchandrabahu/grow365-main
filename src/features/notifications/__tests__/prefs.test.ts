@@ -14,6 +14,7 @@ describe('notification settings rows', () => {
       groupMessages: true,
       groupQuestions: true,
       groupPrayer: true,
+      groupPractice: true,
     });
   });
 
@@ -25,6 +26,7 @@ describe('notification settings rows', () => {
         group_messages: false,
         group_questions: true,
         group_prayer: false,
+        group_practice: false,
       }),
     ).toEqual({
       reminderEnabled: true,
@@ -32,7 +34,21 @@ describe('notification settings rows', () => {
       groupMessages: false,
       groupQuestions: true,
       groupPrayer: false,
+      groupPractice: false,
     });
+  });
+
+  it('a row from before 6.1f has "I did it" on, the default', () => {
+    expect(
+      toNotificationPrefs({
+        daily_reminder_enabled: false,
+        daily_reminder_time: '07:00:00',
+        group_messages: true,
+        group_questions: true,
+        group_prayer: true,
+      }).groupPractice,
+    ).toBe(true);
+    expect(toPrefsColumns({ groupPractice: false })).toEqual({ group_practice: false });
   });
 
   it('refuses a row of the wrong shape', () => {

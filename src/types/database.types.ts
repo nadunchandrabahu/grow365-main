@@ -107,14 +107,14 @@ isOneToOne: false
                   ]
                 },"group_members": {
                   Row: {
-                    "group_id": string,"joined_at": string,"muted": boolean,"role": string,"user_id": string
+                    "group_id": string,"joined_at": string,"muted": boolean,"notify_practice": boolean,"role": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "group_id": string,"joined_at"?: string,"muted"?: boolean,"role"?: string,"user_id": string
+                    "group_id": string,"joined_at"?: string,"muted"?: boolean,"notify_practice"?: boolean,"role"?: string,"user_id": string
                   }
                   Update: {
-                    "group_id"?: string,"joined_at"?: string,"muted"?: boolean,"role"?: string,"user_id"?: string
+                    "group_id"?: string,"joined_at"?: string,"muted"?: boolean,"notify_practice"?: boolean,"role"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -153,14 +153,14 @@ isOneToOne: false
                   ]
                 },"group_posts": {
                   Row: {
-                    "author_id": string,"body": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"group_id": string,"hidden_at": string | null,"hidden_by": string | null,"id": string,"kind": string,"parent_id": string | null,"removed_at": string | null,"removed_by": string | null,"study_id": string | null
+                    "author_id": string,"body": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"group_id": string,"hidden_at": string | null,"hidden_by": string | null,"id": string,"kind": string,"parent_id": string | null,"practice_id": string | null,"removed_at": string | null,"removed_by": string | null,"study_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_id": string,"body": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id": string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind": string,"parent_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
+                    "author_id": string,"body": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id": string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind": string,"parent_id"?: string | null,"practice_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind"?: string,"parent_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"group_id"?: string,"hidden_at"?: string | null,"hidden_by"?: string | null,"id"?: string,"kind"?: string,"parent_id"?: string | null,"practice_id"?: string | null,"removed_at"?: string | null,"removed_by"?: string | null,"study_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -174,6 +174,12 @@ isOneToOne: false
       columns: ["parent_id"]
 isOneToOne: false
       referencedRelation: "group_posts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_posts_practice_id_fkey"
+      columns: ["practice_id"]
+isOneToOne: false
+      referencedRelation: "practice_reports"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "group_posts_study_id_fkey"
@@ -239,17 +245,37 @@ isOneToOne: false
                   ]
                 },"notification_prefs": {
                   Row: {
-                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_prayer": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
+                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_practice": boolean,"group_prayer": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"practice_reports": {
+                  Row: {
+                    "created_at": string,"id": string,"note": string,"study_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"note": string,"study_id"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"note"?: string,"study_id"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "practice_reports_study_id_fkey"
+      columns: ["study_id"]
+isOneToOne: false
+      referencedRelation: "studies"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"prayer_marks": {
                   Row: {
@@ -402,6 +428,9 @@ isOneToOne: false
 "delete_group_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
+"delete_practice":
+{ Args: { "p_practice_id": string }; Returns: number
+                           },
 "edit_group_post":
 { Args: { "p_body": string,"p_post_id": string }; Returns: undefined
                            },
@@ -457,9 +486,22 @@ isOneToOne: false
               "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"study_date": string,"study_id": string,"title": string
             }[]
                            },
+"practice_count":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"practice_post_studies":
+{ Args: { "p_post_ids": (string)[] }; Returns: {
+              "post_id": string,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
 "prayer_counts":
 { Args: { "p_post_ids": (string)[] }; Returns: {
               "post_id": string,"prayed_by_me": boolean,"prayed_count": number
+            }[]
+                           },
+"record_practice":
+{ Args: { "p_group_ids": (string)[],"p_note": string,"p_study_id": string }; Returns: {
+              "practice_count": number,"practice_id": string
             }[]
                            },
 "record_study_view":

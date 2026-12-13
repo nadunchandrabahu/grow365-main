@@ -9,3 +9,14 @@ export type PostKind = (typeof POST_KINDS)[number];
 export function postKindParam(value: unknown): PostKind | null {
   return POST_KINDS.find((kind) => kind === value) ?? null;
 }
+
+/**
+ * Every kind a top-level post can be: the tabs' kinds, plus "I did it" shares (6.1f, R13), which
+ * only record_practice writes and which Discussion (the 'message' tab) shows.
+ */
+export type AnyPostKind = PostKind | 'practice';
+
+/** The kinds of top-level post a tab shows: Discussion carries "I did it" shares too. */
+export function kindsInTab(tab: PostKind): AnyPostKind[] {
+  return tab === 'message' ? ['message', 'practice'] : [tab];
+}

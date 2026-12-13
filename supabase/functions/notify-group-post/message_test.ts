@@ -60,3 +60,15 @@ Deno.test('missing names still read sensibly', () => {
   assertEquals(push.title, 'Grow365');
   assertEquals(push.body, 'Someone: Verse 4 stayed with me all morning.');
 });
+
+Deno.test('an "I did it" says who did it, on its own channel, opening Discussion', () => {
+  const push = composePush({
+    ...POST,
+    kind: 'practice',
+    tab: 'message',
+    body: 'I called my sister and said sorry.',
+  });
+  assertEquals(push.body, 'Bob did it: I called my sister and said sorry.');
+  assertEquals(push.channelId, 'group-practice');
+  assertEquals(push.data.tab, 'message');
+});

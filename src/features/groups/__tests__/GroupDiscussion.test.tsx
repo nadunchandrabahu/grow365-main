@@ -68,7 +68,7 @@ type PostRow = {
   id: string;
   group_id: string;
   author_id: string;
-  kind: 'message' | 'question' | 'prayer';
+  kind: 'message' | 'question' | 'prayer' | 'practice';
   study_id: string | null;
   parent_id: string | null;
   body: string;
@@ -96,6 +96,8 @@ let blocked: string[];
 let inGroup: boolean;
 /** The person's own group_members.muted for GROUP (task 5.3). */
 let muted: boolean;
+/** The person's own group_members.notify_practice for GROUP (6.1f). */
+let notifyPractice: boolean;
 /** "I prayed" per prayer request: everyone who prayed (ME included when the person did). */
 let prayers: Record<string, string[]>;
 /** The group's picture path (6.1c), or null. */
@@ -105,12 +107,19 @@ function feedAnswer(call: SelectCall) {
   const eq = (column: string) =>
     call.filters.find(([method, c]) => method === 'eq' && c === column)?.[2];
   const inIds = call.filters.find(([method, c]) => method === 'in' && c === 'parent_id')?.[2];
+  const kinds = call.filters.find(([method, c]) => method === 'in' && c === 'kind')?.[2];
   if (call.single) return { data: posts.filter((p) => p.id === eq('id')), error: null };
   if (Array.isArray(inIds)) {
     return { data: posts.filter((p) => p.parent_id && inIds.includes(p.parent_id)), error: null };
   }
   const top = posts
-    .filter((p) => p.group_id === eq('group_id') && p.kind === eq('kind') && p.parent_id === null)
+    .filter(
+      (p) =>
+        p.group_id === eq('group_id') &&
+        Array.isArray(kinds) &&
+        kinds.includes(p.kind) &&
+        p.parent_id === null,
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return { data: top, error: null };
 }
@@ -125,6 +134,7 @@ beforeEach(() => {
   blocked = [];
   inGroup = true;
   muted = false;
+  notifyPractice = true;
   prayers = { [ID(36)]: [BOB, CAROL] };
   groupImage = null;
   members = [
@@ -186,6 +196,9 @@ beforeEach(() => {
     if (!inGroup) return { data: [], error: null };
     // Task 5.3: the person's own mute flag for one group.
     if (call.columns === 'muted') return { data: [{ muted }], error: null };
+    if (call.columns === 'notify_practice') {
+      return { data: [{ notify_practice: notifyPractice }], error: null };
+    }
     return {
       data: [
         {
@@ -199,6 +212,10 @@ beforeEach(() => {
   };
   fake.updateResults.group_members = (call) => {
     if (!inGroup) return { data: null, error: null };
+    if ('notify_practice' in call.patch) {
+      notifyPractice = call.patch.notify_practice === true;
+      return { data: { notify_practice: notifyPractice }, error: null };
+    }
     muted = call.patch.muted === true;
     return { data: { muted }, error: null };
   };
@@ -215,6 +232,22 @@ beforeEach(() => {
   });
   fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
     const result = fake.rpcResults[name];
+    // "I did it" shares' studies (6.1f), as the server answers unless a test sets a result: ID(39)
+    // was about the day before.
+    if (name === 'practice_post_studies' && !result) {
+      const ids = (args?.p_post_ids as string[] | undefined) ?? [];
+      return {
+        data: ids
+          .filter((id) => posts.some((p) => p.id === id && p.kind === 'practice'))
+          .map((id) => ({
+            post_id: id,
+            study_id: STUDY,
+            study_date: id === ID(39) ? '2026-11-29' : '2026-11-30',
+            title: 'Psalm 90',
+          })),
+        error: null,
+      };
+    }
     // "I prayed" (2026-12-02), as the server answers unless a test sets a result.
     if (name === 'prayer_counts' && !result) {
       const ids = (args?.p_post_ids as string[] | undefined) ?? [];
@@ -416,7 +449,7 @@ describe('the group home', () => {
     const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
     expect(reads[0]?.filters).toContainEqual(['is', 'parent_id', null]);
     expect(reads[0]?.filters).toContainEqual(['eq', 'group_id', GROUP.id]);
-    expect(reads[0]?.filters).toContainEqual(['eq', 'kind', 'message']);
+    expect(reads[0]?.filters).toContainEqual(['in', 'kind', ['message', 'practice']]);
     expect(reads[1]?.filters).toContainEqual(['in', 'parent_id', [ID(31), ID(32), ID(34)]]);
   });
 
@@ -506,9 +539,11 @@ describe('the three tabs (2026-12-02)', () => {
       ),
     ).toBeOnTheScreen();
     const reads = fake.selects.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_posts');
-    expect(reads.some((c) => c.filters.some((f) => f[1] === 'kind' && f[2] === 'question'))).toBe(
-      true,
-    );
+    expect(
+      reads.some((c) =>
+        c.filters.some((f) => f[0] === 'in' && f[1] === 'kind' && String(f[2]) === 'question'),
+      ),
+    ).toBe(true);
     // Other kinds have no "I prayed".
     expect(screen.queryByRole('togglebutton')).toBeNull();
     expect(rpcCalls('prayer_counts')).toEqual([]);
@@ -789,6 +824,83 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
     await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(33) }]));
     expect(await screen.findByTestId('group-home')).toBeOnTheScreen();
     await waitFor(() => expect(screen.queryByText('One line at a time.')).toBeNull());
+  });
+
+  describe('"I did it" shares (6.1f, R13)', () => {
+    beforeEach(() => {
+      posts.push(
+        row({
+          id: ID(38),
+          author_id: BOB,
+          kind: 'practice',
+          body: 'I called my sister and said sorry.',
+          study_id: STUDY,
+          created_at: '2026-11-30T11:58:00+00:00',
+        }),
+        row({
+          id: ID(39),
+          author_id: ME,
+          kind: 'practice',
+          body: 'Kept my words kind all day.',
+          study_id: STUDY,
+          created_at: '2026-11-30T11:57:00+00:00',
+        }),
+      );
+    });
+
+    it('shows each share in Discussion as a card: who, which day, the note and the study', async () => {
+      await openHome();
+      const card = within(await screen.findByTestId('feed-post-0-practice'));
+      expect(card.getByText('Bob put today’s study into practice')).toBeOnTheScreen();
+      expect(card.getByText('I called my sister and said sorry.')).toBeOnTheScreen();
+      expect(card.getByRole('link', { name: /^Open the linked study/ })).toBeOnTheScreen();
+      expect(
+        within(screen.getByTestId('feed-post-1-practice')).getByText(
+          'Alice put yesterday’s study into practice',
+        ),
+      ).toBeOnTheScreen();
+      // Like any post: Reply and More (Report, Block, Delete).
+      expect(screen.getByTestId('feed-post-0-reply')).toBeOnTheScreen();
+      expect(screen.getByTestId('feed-post-0-more')).toBeOnTheScreen();
+      expect(rpcCalls('practice_post_studies')).toEqual([{ p_post_ids: [ID(38), ID(39)] }]);
+    });
+
+    it('says "a study" when the server didn’t say which', async () => {
+      fake.rpcResults.practice_post_studies = { data: [], error: null };
+      await openHome();
+      expect(
+        within(await screen.findByTestId('feed-post-0-practice')).getByText(
+          'Bob put a study into practice',
+        ),
+      ).toBeOnTheScreen();
+    });
+
+    it('the author’s Delete takes the whole share back, and the count with it', async () => {
+      fake.rpcResults.delete_group_post = { data: null, error: null };
+      await openHome();
+      await fireEvent.press(await screen.findByTestId('feed-post-1-more'));
+      const sheet = within(await screen.findByTestId('post-actions'));
+      await fireEvent.press(await sheet.findByRole('button', { name: 'Delete post' }));
+      await expectDialog('Delete your “I did it”?');
+      expect(
+        screen.getByText(
+          'It will be removed from every group you shared it with, with its replies, and taken off your count. This can’t be undone.',
+        ),
+      ).toBeOnTheScreen();
+      posts = posts.filter((p) => p.id !== ID(39));
+      await answerDialog('Delete');
+      await waitFor(() => expect(rpcCalls('delete_group_post')).toEqual([{ p_post_id: ID(39) }]));
+      await waitFor(() => expect(screen.queryByText('Kept my words kind all day.')).toBeNull());
+    });
+
+    it('someone else’s share offers Report and Block', async () => {
+      await openHome();
+      await fireEvent.press(await screen.findByTestId('feed-post-0-more'));
+      const sheet = within(await screen.findByTestId('post-actions'));
+      expect(await sheet.findByRole('button', { name: 'Report post' })).toBeOnTheScreen();
+      expect(sheet.getByRole('button', { name: 'Block Bob' })).toBeOnTheScreen();
+      expect(sheet.queryByRole('button', { name: 'Delete post' })).toBeNull();
+    });
   });
 
   it('lets the owner delete anyone’s post', async () => {
@@ -1339,6 +1451,47 @@ describe('Group info', () => {
     );
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: 'Mute notifications' })).not.toBeChecked(),
+    );
+  });
+
+  it('turns this group’s “I did it” notifications off, for this person only (6.1f)', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const share = await screen.findByRole('switch', { name: '“I did it” notifications' });
+    expect(share).toBeChecked();
+    await fireEvent.press(share);
+    await waitFor(() =>
+      expect(
+        fake.updates.mock.calls.map(([c]) => c).filter((c) => c.table === 'group_members'),
+      ).toEqual([
+        {
+          table: 'group_members',
+          patch: { notify_practice: false },
+          filters: [
+            ['eq', 'group_id', GROUP.id],
+            ['eq', 'user_id', ME],
+            ['select', 'notify_practice'],
+            ['maybeSingle'],
+          ],
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: '“I did it” notifications' })).not.toBeChecked(),
+    );
+    expect(notifyPractice).toBe(false);
+    expect(screen.getByRole('switch', { name: 'Mute notifications' })).not.toBeChecked();
+  });
+
+  it('greys out “I did it” notifications while the group is muted (6.1f)', async () => {
+    muted = true;
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    const share = await screen.findByRole('switch', { name: '“I did it” notifications' });
+    expect(share).not.toBeChecked();
+    expect(share).toBeDisabled();
+    expect(screen.getByText('Muted with the rest of this group.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Mute notifications' }));
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: '“I did it” notifications' })).toBeChecked(),
     );
   });
 

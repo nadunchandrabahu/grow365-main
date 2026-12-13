@@ -5,13 +5,15 @@ import {
   toMembers,
   toPosts,
   toPrayed,
+  toPracticeStudies,
   toThreads,
   withoutPost,
+  withRemoved,
   withPrayed,
   type FeedPage,
   type GroupPost,
 } from '@/features/groups/api/discussion';
-import { postKindParam } from '@/features/groups/lib/postKind';
+import { kindsInTab, postKindParam } from '@/features/groups/lib/postKind';
 import { postBodyProblem } from '@/features/groups/schemas';
 import { postTimeLabel, withinMinutes } from '@/lib/dates';
 import {
@@ -101,7 +103,7 @@ describe('posts from the server', () => {
 
   it('shows each post once when refreshed pages overlap', () => {
     const page = (ids: number[]): FeedPage => ({
-      threads: ids.map((n) => ({ ...post(n), replies: [], prayed: null })),
+      threads: ids.map((n) => ({ ...post(n), replies: [], prayed: null, practice: null })),
       nextBefore: null,
     });
     expect(mergeFeed([page([5, 4, 3]), page([3, 2, 1])]).map((t) => t.id)).toEqual(
@@ -111,9 +113,19 @@ describe('posts from the server', () => {
   });
 
   it('removes a deleted post or reply from every page at once', () => {
-    const thread = { ...post(1), replies: [post(2, { parentId: ID(1) })], prayed: null };
+    const thread = {
+      ...post(1),
+      replies: [post(2, { parentId: ID(1) })],
+      prayed: null,
+      practice: null,
+    };
     const data = {
-      pages: [{ threads: [thread, { ...post(3), replies: [], prayed: null }], nextBefore: null }],
+      pages: [
+        {
+          threads: [thread, { ...post(3), replies: [], prayed: null, practice: null }],
+          nextBefore: null,
+        },
+      ],
       pageParams: [null],
     };
     expect(withoutPost(data, ID(3))?.pages[0]?.threads.map((t) => t.id)).toEqual([ID(1)]);
@@ -145,6 +157,60 @@ describe('tabs and prayer requests (2026-12-02)', () => {
     expect(() => toPrayed([{ post_id: 'x', prayed_count: 1, prayed_by_me: false }])).toThrow();
   });
 
+  it('Discussion shows "I did it" shares too; the other tabs show their own kind (6.1f)', () => {
+    expect(kindsInTab('message')).toEqual(['message', 'practice']);
+    expect(kindsInTab('question')).toEqual(['question']);
+    expect(kindsInTab('prayer')).toEqual(['prayer']);
+    expect(postKindParam('practice')).toBeNull(); // not a tab
+    const share = {
+      id: ID(1),
+      group_id: GROUP,
+      author_id: ID(900),
+      kind: 'practice',
+      study_id: ID(50),
+      parent_id: null,
+      body: 'I called my sister.',
+      created_at: '2026-11-30T08:00:00+00:00',
+      edited_at: null,
+    };
+    expect(toPosts([share])[0]?.kind).toBe('practice');
+  });
+
+  it('gives each "I did it" its study’s day and title; other posts get none', () => {
+    const studies = toPracticeStudies([
+      { post_id: ID(1), study_id: ID(9), study_date: '2026-12-13', title: 'Words that heal' },
+    ]);
+    const threads = toThreads([post(1, { kind: 'practice' }), post(2)], [], new Map(), studies);
+    expect(threads.map((t) => t.practice)).toEqual([
+      { studyId: ID(9), date: '2026-12-13', title: 'Words that heal' },
+      null,
+    ]);
+    expect(() =>
+      toPracticeStudies([{ post_id: ID(1), study_id: ID(9), study_date: '13/12', title: 'x' }]),
+    ).toThrow();
+  });
+
+  it('an "I did it" an admin deletes loses its study with its words', () => {
+    const data = {
+      pages: [
+        {
+          threads: [
+            {
+              ...post(1, { kind: 'practice' as const }),
+              replies: [],
+              prayed: null,
+              practice: { studyId: ID(9), date: '2026-12-13', title: 'Words that heal' },
+            },
+          ],
+          nextBefore: null,
+        },
+      ],
+      pageParams: [null],
+    };
+    const [thread] = withRemoved(data, ID(1))?.pages[0]?.threads ?? [];
+    expect(thread).toMatchObject({ body: '', studyId: null, practice: null });
+  });
+
   it('changes one prayer request’s count in every page, leaving the rest', () => {
     const data = {
       pages: [
@@ -154,8 +220,9 @@ describe('tabs and prayer requests (2026-12-02)', () => {
               ...post(1, { kind: 'prayer' as const }),
               replies: [],
               prayed: { count: 2, mine: false },
+              practice: null,
             },
-            { ...post(2, { kind: 'prayer' as const }), replies: [], prayed: null },
+            { ...post(2, { kind: 'prayer' as const }), replies: [], prayed: null, practice: null },
           ],
           nextBefore: null,
         },

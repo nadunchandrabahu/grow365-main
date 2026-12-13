@@ -22,7 +22,9 @@ import {
   useLeaveGroup,
   useMyBlocks,
   useMyGroupMute,
+  useMyGroupPracticeNotify,
   useSetGroupMute,
+  useSetGroupPracticeNotify,
   type GroupMember,
 } from '@/features/groups/api/discussion';
 import {
@@ -212,12 +214,17 @@ function InviteSection({ groupId }: { groupId: string }) {
 /**
  * Per-group mute (R9; task 5.3): no notifications for new posts in this group, for this person
  * only. The group itself is unchanged; its posts still show when they open it.
+ * Under it, this group's "I did it" notifications (6.1f, R13), on by default; while the group is
+ * muted it has no say, so it's shown greyed out.
  */
 function MuteSection({ groupId }: { groupId: string }) {
   const { colors, spacing, typography } = useTheme();
   const muted = useMyGroupMute(groupId);
   const setMuted = useSetGroupMute(groupId);
+  const practice = useMyGroupPracticeNotify(groupId);
+  const setPractice = useSetGroupPracticeNotify(groupId);
   if (muted.data === null || muted.data === undefined) return null;
+  const failure = setMuted.error ?? setPractice.error;
   return (
     <View style={{ gap: spacing.sm }}>
       <SectionHeading title="Notifications" />
@@ -230,15 +237,29 @@ function MuteSection({ groupId }: { groupId: string }) {
             value={muted.data}
             onValueChange={(next) => setMuted.mutate(next)}
           />
+          {typeof practice.data === 'boolean' ? (
+            <SwitchRow
+              testID="group-practice-notify"
+              label="“I did it” notifications"
+              description={
+                muted.data
+                  ? 'Muted with the rest of this group.'
+                  : 'When someone here shares how they put a study into practice.'
+              }
+              value={practice.data && !muted.data}
+              disabled={muted.data}
+              onValueChange={(next) => setPractice.mutate(next)}
+            />
+          ) : null}
         </View>
       </InfoCard>
-      {setMuted.isError ? (
+      {failure ? (
         <Text
           testID="group-mute-error"
           accessibilityRole="alert"
           style={[typography.caption, { color: colors.textDanger }]}
         >
-          {notificationPrefsErrorMessage(setMuted.error)}
+          {notificationPrefsErrorMessage(failure)}
         </Text>
       ) : null}
     </View>

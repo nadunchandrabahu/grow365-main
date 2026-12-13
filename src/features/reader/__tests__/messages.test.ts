@@ -12,6 +12,20 @@ describe('parseReaderMessage', () => {
     expect(parseReaderMessage('{"type":"taps"}')).toBeNull();
   });
 
+  it('accepts whether the Practice section is on screen ("I did it", 6.1f)', () => {
+    expect(parseReaderMessage('{"type":"section","practice":true}')).toEqual({
+      type: 'section',
+      practice: true,
+    });
+    expect(parseReaderMessage('{"type":"section","practice":false,"top":3}')).toEqual({
+      type: 'section',
+      practice: false,
+    });
+    expect(parseReaderMessage('{"type":"section"}')).toBeNull();
+    expect(parseReaderMessage('{"type":"section","practice":"yes"}')).toBeNull();
+    expect(parseReaderMessage('{"type":"section","practice":1}')).toBeNull();
+  });
+
   it('drops extra fields it was not expecting', () => {
     expect(parseReaderMessage('{"type":"content","token":"abc"}')).toEqual({ type: 'content' });
   });

@@ -1,6 +1,6 @@
 // notify-group-post entry point: wires the database (service role) and fetch into the pure
-// handler. Called by the database through pg_net (trigger group_posts_notify_members, and the
-// check-push-receipts cron job), not by users: verify_jwt = false (supabase/config.toml) and the
+// handler. Called by the database through pg_net (trigger group_posts_notify_members,
+// record_practice for an "I did it", and the check-push-receipts cron job), not by users: verify_jwt = false (supabase/config.toml) and the
 // shared secret is checked in the handler.
 // Function secrets (locally supabase/functions/.env; on cloud `supabase secrets set`):
 // NOTIFY_GROUP_POST_SECRET, and EXPO_ACCESS_TOKEN only if the Expo account requires push security.
@@ -9,7 +9,7 @@ import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
 import { chunks } from './expo.ts';
 import { createNotifyGroupPostHandler, type GroupPost } from './handler.ts';
-import { asPostKind } from './recipients.ts';
+import { asPostKind, threadTab } from './recipients.ts';
 
 // A group has up to 200 members; user-id lists go in the query string, so they're read 50 at a
 // time to stay well under gateway URL limits (about 2 KB of ids per request).
@@ -48,8 +48,8 @@ Deno.serve(async (request) => {
         .maybeSingle();
       if (e) fail('post');
       if (!data) return null;
-      // A reply opens its parent's tab.
-      let tab = asPostKind(data.kind);
+      // A reply opens its parent's tab (an "I did it" lives in Discussion).
+      let tab = threadTab(asPostKind(data.kind));
       if (data.parent_id) {
         const parent = await admin
           .from('group_posts')
@@ -57,7 +57,7 @@ Deno.serve(async (request) => {
           .eq('id', data.parent_id)
           .maybeSingle();
         if (parent.error) fail('parent');
-        tab = asPostKind(parent.data?.kind);
+        tab = threadTab(asPostKind(parent.data?.kind));
       }
       const post: GroupPost = {
         id: data.id,
@@ -70,6 +70,25 @@ Deno.serve(async (request) => {
         deleted: data.deleted_at !== null,
       };
       return post;
+    },
+    getPracticePosts: async (practiceId) => {
+      const { data, error: e } = await admin
+        .from('group_posts')
+        .select('id, group_id, author_id, body, hidden_at, deleted_at, removed_at')
+        .eq('practice_id', practiceId)
+        .eq('kind', 'practice');
+      if (e) fail('practice');
+      return (data ?? []).map((p): GroupPost => ({
+        id: p.id,
+        groupId: p.group_id,
+        authorId: p.author_id,
+        kind: 'practice',
+        tab: 'message',
+        body: p.body,
+        hidden: p.hidden_at !== null,
+        // A post removed by an admin before the queue got to it is gone too.
+        deleted: p.deleted_at !== null || p.removed_at !== null,
+      }));
     },
     getGroupName: async (groupId) => {
       const { data, error: e } = await admin
@@ -92,16 +111,20 @@ Deno.serve(async (request) => {
     getMembers: async (groupId) => {
       const { data, error: e } = await admin
         .from('group_members')
-        .select('user_id, muted')
+        .select('user_id, muted, notify_practice')
         .eq('group_id', groupId);
       if (e) fail('members');
-      return (data ?? []).map((m) => ({ userId: m.user_id, muted: m.muted }));
+      return (data ?? []).map((m) => ({
+        userId: m.user_id,
+        muted: m.muted,
+        notifyPractice: m.notify_practice,
+      }));
     },
     getPrefs: (userIds) =>
       inChunks(userIds, async (part) => {
         const { data, error: e } = await admin
           .from('notification_prefs')
-          .select('user_id, group_messages, group_questions, group_prayer')
+          .select('user_id, group_messages, group_questions, group_prayer, group_practice')
           .in('user_id', part);
         if (e) fail('prefs');
         return (data ?? []).map((p) => ({
@@ -109,6 +132,7 @@ Deno.serve(async (request) => {
           groupMessages: p.group_messages,
           groupQuestions: p.group_questions,
           groupPrayer: p.group_prayer,
+          groupPractice: p.group_practice,
         }));
       }),
     getBlockersOf: (authorId, userIds) =>

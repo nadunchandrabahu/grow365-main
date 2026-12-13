@@ -24,6 +24,7 @@ import { useTheme } from '@/theme';
  * accepted them at sign-up, so they never wait for this check.
  *
  * Task 6.1d: a group's invite (QR code and link) and the QR scanner, a full-screen camera.
+ * Task 6.1f: "I did it", a form sheet over the reader.
  */
 export default function AppLayout() {
   const headerOptions = useHeaderOptions();
@@ -72,6 +73,7 @@ export default function AppLayout() {
         {/* The reader draws its own header, which slides away for full-screen reading. */}
         <Stack.Screen name="study/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="study/about/[id]" options={sheetOptions} />
+        <Stack.Screen name="study/did-it/[id]" options={sheetOptions} />
         <Stack.Screen name="journal/[id]" options={headerOptions} />
         <Stack.Screen name="groups/new" options={headerOptions} />
         <Stack.Screen name="groups/[id]" options={headerOptions} />

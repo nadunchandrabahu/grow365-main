@@ -177,6 +177,13 @@ function Settings({
           value={prefs.groupPrayer}
           onValueChange={(groupPrayer) => change({ groupPrayer })}
         />
+        <SwitchRow
+          testID="notifications-group-practice"
+          label="“I did it”"
+          description="When someone in one of your groups shares how they put a study into practice."
+          value={prefs.groupPractice}
+          onValueChange={(groupPractice) => change({ groupPractice })}
+        />
       </Section>
 
       {save.isError ? (

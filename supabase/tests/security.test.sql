@@ -103,10 +103,10 @@ select results_eq(
         and p.proname not in ('is_group_member', 'is_moderator', 'manages_group_folder')
       order by 1 $$,
   $$ values ('accept_terms'::text), ('add_bookmark'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
-            ('delete_group'), ('delete_group_post'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
+            ('delete_group'), ('delete_group_post'), ('delete_practice'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_today'), ('hide_post'), ('home_studies'), ('join_group'),
-            ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'), ('prayer_counts'),
-            ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
+            ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('my_library'), ('practice_count'), ('practice_post_studies'), ('prayer_counts'),
+            ('record_practice'), ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'),
             ('set_group_admin'), ('set_group_image'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
 );

@@ -28,6 +28,32 @@ const POST: GroupPost = {
   deleted: false,
 };
 
+// 6.1f: one "I did it" shared to two groups. amy is in both, cal only in the second.
+const PRACTICE_ID = '00000000-0000-4000-8000-0000000000d1';
+const GROUP_2 = '00000000-0000-4000-8000-0000000000c2';
+const PRACTICE_POSTS: GroupPost[] = [
+  {
+    id: '00000000-0000-4000-8000-0000000000b2',
+    groupId: GROUP_2,
+    authorId: 'bob',
+    kind: 'practice',
+    tab: 'message',
+    body: 'I called my sister.',
+    hidden: false,
+    deleted: false,
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000000b3',
+    groupId: GROUP_ID,
+    authorId: 'bob',
+    kind: 'practice',
+    tab: 'message',
+    body: 'I called my sister.',
+    hidden: false,
+    deleted: false,
+  },
+];
+
 type World = {
   removed: string[];
   saved: PendingTicket[];
@@ -61,6 +87,7 @@ function setup(
       return Promise.resolve(Response.json({ data: {} }));
     },
     getPost: (id) => Promise.resolve(id === POST_ID ? POST : null),
+    getPracticePosts: (id) => Promise.resolve(id === PRACTICE_ID ? PRACTICE_POSTS : []),
     getGroupName: () => Promise.resolve('Morning Psalms'),
     getAuthorName: () => Promise.resolve('Bob'),
     getMembers: () =>
@@ -137,7 +164,14 @@ Deno.test('refuses everything when no secret is configured', async () => {
 Deno.test('only POST, with a post id or the receipts flag', async () => {
   const { handler } = setup();
   assertEquals((await handler(call(null, SECRET, 'GET'))).status, 405);
-  for (const body of [{}, { post_id: 'nope' }, [], 'x', { check_receipts: 'yes' }]) {
+  for (const body of [
+    {},
+    { post_id: 'nope' },
+    { practice_id: 'nope' },
+    [],
+    'x',
+    { check_receipts: 'yes' },
+  ]) {
     const res = await json(await handler(call(body)));
     assertEquals(res.status, 422);
     assertEquals(res.body.error.code, 'INVALID_INPUT');
@@ -307,4 +341,108 @@ Deno.test('nothing pending means nothing to do', async () => {
   const res = await json(await handler(call({ check_receipts: true })));
   assertEquals(res.body, { checked: 0, removed: 0 });
   assertEquals(world.sentBodies, []);
+});
+
+// An "I did it" (6.1f, R13) ------------------------------------------------------------------------
+function practiceWorld(overrides: Partial<NotifyGroupPostDeps> = {}) {
+  return setup({
+    getGroupName: (groupId) =>
+      Promise.resolve(groupId === GROUP_ID ? 'Morning Psalms' : 'Evening Group'),
+    getMembers: (groupId) =>
+      Promise.resolve(
+        groupId === GROUP_ID
+          ? [
+              { userId: 'bob', muted: false, notifyPractice: true },
+              { userId: 'amy', muted: false, notifyPractice: true },
+              { userId: 'dee', muted: false, notifyPractice: false },
+            ]
+          : [
+              { userId: 'bob', muted: false, notifyPractice: true },
+              { userId: 'amy', muted: false, notifyPractice: true },
+              { userId: 'cal', muted: false, notifyPractice: true },
+              { userId: 'dee', muted: false, notifyPractice: true },
+            ],
+      ),
+    getPrefs: () =>
+      Promise.resolve([
+        {
+          userId: 'dee',
+          groupMessages: true,
+          groupQuestions: false,
+          groupPrayer: false,
+          groupPractice: true,
+        },
+      ]),
+    ...overrides,
+  });
+}
+
+Deno.test(
+  'an "I did it" shared to two groups reaches each person once, on its channel',
+  async () => {
+    const { handler, world } = practiceWorld();
+    const res = await json(await handler(call({ practice_id: PRACTICE_ID })));
+    assertEquals(res, { status: 200, body: { sent: 3, failed: 0, removed: 0 } });
+    const messages = (world.sentBodies as Record<string, unknown>[][]).flat();
+    // Groups go in id order: Morning Psalms (…c1) first, so amy hears from it; dee turned "I did it"
+    // off there but not in the Evening Group, so she hears from that one, with cal.
+    assertEquals(
+      messages.map((m) => [m.to, m.title]),
+      [
+        ['T-amy', 'Morning Psalms'],
+        ['T-cal', 'Evening Group'],
+        ['T-dee', 'Evening Group'],
+      ],
+    );
+    assertEquals(messages[0].body, 'Bob did it: I called my sister.');
+    assertEquals(messages[0].channelId, 'group-practice');
+    assertEquals(messages[0].data, {
+      kind: 'group-post',
+      groupId: GROUP_ID,
+      postId: PRACTICE_POSTS[1].id,
+      tab: 'message',
+    });
+    assertEquals((messages[1].data as { groupId: string }).groupId, GROUP_2);
+  },
+);
+
+Deno.test('an "I did it" respects the person\'s switch and blocks', async () => {
+  const { handler, world } = practiceWorld({
+    getPrefs: () =>
+      Promise.resolve([
+        {
+          userId: 'amy',
+          groupMessages: true,
+          groupQuestions: true,
+          groupPrayer: true,
+          groupPractice: false,
+        },
+      ]),
+    getBlockersOf: () => Promise.resolve(['cal']),
+  });
+  const res = await json(await handler(call({ practice_id: PRACTICE_ID })));
+  assertEquals(res.body, { sent: 1, failed: 0, removed: 0 });
+  assertEquals(
+    (world.sentBodies as Record<string, unknown>[][]).flat().map((m) => m.to),
+    ['T-dee'],
+  );
+});
+
+Deno.test('an "I did it" whose posts are all gone sends nothing', async () => {
+  const { handler, world } = practiceWorld({
+    getPracticePosts: () => Promise.resolve(PRACTICE_POSTS.map((p) => ({ ...p, deleted: true }))),
+  });
+  const res = await json(await handler(call({ practice_id: PRACTICE_ID })));
+  assertEquals(res, { status: 200, body: { sent: 0, failed: 0, skipped: 'NOT_VISIBLE' } });
+  assertEquals(world.sentBodies, []);
+  const missing = await json(await handler(call({ practice_id: POST_ID })));
+  assertEquals(missing.body, { sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
+});
+
+Deno.test('an "I did it" nobody wants to hear about sends nothing', async () => {
+  const { handler } = practiceWorld({
+    getBlockersOf: () => Promise.resolve(['amy', 'cal', 'dee']),
+  });
+  const res = await json(await handler(call({ practice_id: PRACTICE_ID })));
+  assertEquals(res.body, { sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
 });

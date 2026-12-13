@@ -27,7 +27,7 @@ type NotificationsMock = typeof Notifications & {
 const mock = (Notifications as NotificationsMock).__mock;
 
 describe('channels', () => {
-  it('creates the reminder, messages, questions and prayer channels on Android', async () => {
+  it('creates the reminder, messages, questions, prayer and “I did it” channels on Android', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await ensureNotificationChannels();
     expect(Object.keys(mock.channels()).sort()).toEqual(
@@ -36,9 +36,13 @@ describe('channels', () => {
         CHANNELS.groupMessages,
         CHANNELS.groupQuestions,
         CHANNELS.groupPrayer,
+        CHANNELS.groupPractice,
       ].sort(),
     );
     expect(mock.channels()[CHANNELS.reminder].name).toBe('Daily reminder');
+    // notify-group-post sends "I did it" pushes on this channel (6.1f).
+    expect(CHANNELS.groupPractice).toBe('group-practice');
+    expect(mock.channels()[CHANNELS.groupPractice].name).toBe('Group “I did it”');
   });
 
   it('has nothing to create on iOS', async () => {

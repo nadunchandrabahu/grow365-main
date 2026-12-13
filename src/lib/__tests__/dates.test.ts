@@ -89,3 +89,39 @@ describe('clock times (task 5.3: the daily reminder)', () => {
     expect(picked.getSeconds()).toBe(0);
   });
 });
+
+describe('practiceStudyLabel (6.1f: "Amy put … into practice")', () => {
+  const { practiceStudyLabel } = datesModule;
+  // 2026-12-13 10:30 UTC: Sunday 13 Dec in UTC, Monday 14 Dec at UTC+14, Sunday 13 Dec at UTC-10.
+  const current = new Date('2026-12-13T10:30:00Z');
+
+  it('names today, yesterday and tomorrow in the phone’s zone', () => {
+    expect(practiceStudyLabel('2026-12-13', current, 'UTC')).toBe('today’s study');
+    expect(practiceStudyLabel('2026-12-12', current, 'UTC')).toBe('yesterday’s study');
+    expect(practiceStudyLabel('2026-12-14', current, 'UTC')).toBe('tomorrow’s study');
+  });
+
+  it('follows the phone’s day at UTC+14 and UTC-10', () => {
+    expect(practiceStudyLabel('2026-12-14', current, 'Pacific/Kiritimati')).toBe('today’s study');
+    expect(practiceStudyLabel('2026-12-13', current, 'Pacific/Kiritimati')).toBe(
+      'yesterday’s study',
+    );
+    expect(practiceStudyLabel('2026-12-13', current, 'Pacific/Honolulu')).toBe('today’s study');
+    expect(practiceStudyLabel('2026-12-14', current, 'Pacific/Honolulu')).toBe('tomorrow’s study');
+  });
+
+  it('uses the weekday within the past week, then the date', () => {
+    expect(practiceStudyLabel('2026-12-09', current, 'UTC')).toBe('Wednesday’s study');
+    expect(practiceStudyLabel('2026-12-07', current, 'UTC')).toBe('Monday’s study');
+    // A week ago is the same weekday as today, so it gets its date.
+    expect(practiceStudyLabel('2026-12-06', current, 'UTC')).toBe('the study for 6 December');
+    expect(practiceStudyLabel('2026-10-01', current, 'UTC')).toBe('the study for 1 October');
+    expect(practiceStudyLabel('2026-12-20', current, 'UTC')).toBe('the study for 20 December');
+  });
+
+  it('counts calendar days across a DST change (Sydney, 5 April 2026)', () => {
+    const after = new Date('2026-04-06T01:00:00Z'); // Monday 6 April, 11 am AEST
+    expect(practiceStudyLabel('2026-04-05', after, 'Australia/Sydney')).toBe('yesterday’s study');
+    expect(practiceStudyLabel('2026-04-01', after, 'Australia/Sydney')).toBe('Wednesday’s study');
+  });
+});

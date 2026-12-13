@@ -4,6 +4,9 @@
 //   - { post_id }: a new post. Reads it with the service role, picks the recipients
 //     (recipients.ts), sends one push per phone through Expo (expo.ts), removes tokens Expo says
 //     are dead (DeviceNotRegistered) and keeps the other tickets for the receipts check.
+//   - { practice_id }: an "I did it" shared to one or more groups (6.1f, R13), announced once by
+//     record_practice. Each group's post goes to its own members who want it, and each person
+//     hears once, from the first of the share's groups (by id) where they would.
 //   - { check_receipts: true }: from pg_cron every 30 minutes. Reads the receipts of tickets older
 //     than 15 minutes, removes dead tokens and forgets the tickets.
 //
@@ -13,7 +16,14 @@ import { errorResponse, jsonResponse } from '../_shared/http.ts';
 import { sameSecret } from '../_shared/secret.ts';
 import { readReceipts, sendPushes } from './expo.ts';
 import { composePush } from './message.ts';
-import { type GroupPrefs, type PostKind, recipientTokens } from './recipients.ts';
+import {
+  type GroupPrefs,
+  type PostKind,
+  recipientTokens,
+  recipientUserIds,
+  shareAudience,
+  type Tab,
+} from './recipients.ts';
 
 export const SECRET_HEADER = 'x-grow365-webhook-secret';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,8 +35,8 @@ export type GroupPost = {
   groupId: string;
   authorId: string;
   kind: PostKind;
-  /** The kind of the thread: its own for a top-level post, the parent's for a reply. */
-  tab: PostKind;
+  /** The tab of the thread: its own kind's for a top-level post, the parent's for a reply. */
+  tab: Tab;
   body: string;
   hidden: boolean;
   deleted: boolean;
@@ -42,9 +52,13 @@ export type NotifyGroupPostDeps = {
   fetch: (input: string, init: RequestInit) => Promise<Response>;
   now: () => Date;
   getPost: (id: string) => Promise<GroupPost | null>;
+  /** The posts of one "I did it" share, one per group (6.1f). */
+  getPracticePosts: (practiceId: string) => Promise<GroupPost[]>;
   getGroupName: (groupId: string) => Promise<string>;
   getAuthorName: (userId: string) => Promise<string>;
-  getMembers: (groupId: string) => Promise<{ userId: string; muted: boolean }[]>;
+  getMembers: (
+    groupId: string,
+  ) => Promise<{ userId: string; muted: boolean; notifyPractice?: boolean }[]>;
   getPrefs: (userIds: string[]) => Promise<GroupPrefs[]>;
   /** Of these users, the ones who have blocked the author. */
   getBlockersOf: (authorId: string, userIds: string[]) => Promise<string[]>;
@@ -58,7 +72,11 @@ export type NotifyGroupPostDeps = {
   log?: (line: Record<string, unknown>) => void;
 };
 
-type Body = { kind: 'post'; postId: string } | { kind: 'receipts' } | null;
+type Body =
+  | { kind: 'post'; postId: string }
+  | { kind: 'practice'; practiceId: string }
+  | { kind: 'receipts' }
+  | null;
 
 async function readBody(request: Request): Promise<Body> {
   try {
@@ -68,6 +86,8 @@ async function readBody(request: Request): Promise<Body> {
     if (b.check_receipts === true) return { kind: 'receipts' };
     if (typeof b.post_id === 'string' && UUID.test(b.post_id))
       return { kind: 'post', postId: b.post_id };
+    if (typeof b.practice_id === 'string' && UUID.test(b.practice_id))
+      return { kind: 'practice', practiceId: b.practice_id };
     return null;
   } catch {
     return null;
@@ -132,7 +152,18 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       tab: post.tab,
       body: post.body,
     });
-    const results = await sendPushes(deps.fetch, tokens, content, deps.accessToken);
+    return deliver([{ tokens, content }]);
+  }
+
+  /** Sends each batch, forgets dead phones, keeps the tickets, and answers with the counts. */
+  async function deliver(
+    batches: { tokens: string[]; content: ReturnType<typeof composePush> }[],
+  ): Promise<Response> {
+    const results = (
+      await Promise.all(
+        batches.map((b) => sendPushes(deps.fetch, b.tokens, b.content, deps.accessToken)),
+      )
+    ).flat();
     const dead = results
       .filter((r) => r.ticket.status === 'error' && r.ticket.error === 'DeviceNotRegistered')
       .map((r) => r.token);
@@ -159,6 +190,81 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     });
     if (sent === 0) return errorResponse(502, 'SEND_FAILED', 'No push could be sent.');
     return jsonResponse({ sent, failed, removed: dead.length });
+  }
+
+  async function notifyPractice(practiceId: string): Promise<Response> {
+    let posts: GroupPost[];
+    try {
+      posts = await deps.getPracticePosts(practiceId);
+    } catch {
+      log({ event: 'lookup_failed', step: 'practice' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The share could not be read.');
+    }
+    // Deleted or hidden before the queue got to it, or a share with no posts.
+    const visible = posts
+      .filter((p) => !p.hidden && !p.deleted)
+      .sort((a, b) => (a.groupId < b.groupId ? -1 : a.groupId > b.groupId ? 1 : 0));
+    if (visible.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
+    const authorId = visible[0].authorId;
+
+    let batches: { tokens: string[]; content: ReturnType<typeof composePush> }[];
+    try {
+      const memberLists = await Promise.all(visible.map((p) => deps.getMembers(p.groupId)));
+      const others = [
+        ...new Set(
+          memberLists
+            .flat()
+            .map((m) => m.userId)
+            .filter((id) => id !== authorId),
+        ),
+      ];
+      if (others.length === 0)
+        return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      const [prefs, blockedAuthor, phoneTokens] = await Promise.all([
+        deps.getPrefs(others),
+        deps.getBlockersOf(authorId, others),
+        deps.getTokens(others),
+      ]);
+      const audience = shareAudience(
+        visible.map((post, i) => ({
+          postId: post.id,
+          userIds: recipientUserIds({
+            authorId,
+            kind: 'practice',
+            members: memberLists[i],
+            prefs,
+            blockedAuthor,
+            tokens: phoneTokens,
+          }),
+        })),
+      );
+      const authorName = await deps.getAuthorName(authorId);
+      batches = [];
+      for (const [i, post] of visible.entries()) {
+        const people = new Set(audience[i].userIds);
+        const tokens = [
+          ...new Set(phoneTokens.filter((t) => people.has(t.userId)).map((t) => t.token)),
+        ];
+        if (tokens.length === 0) continue;
+        batches.push({
+          tokens,
+          content: composePush({
+            id: post.id,
+            groupId: post.groupId,
+            groupName: await deps.getGroupName(post.groupId),
+            authorName,
+            kind: 'practice',
+            tab: post.tab,
+            body: post.body,
+          }),
+        });
+      }
+    } catch {
+      log({ event: 'lookup_failed', step: 'recipients' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The recipients could not be read.');
+    }
+    if (batches.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+    return deliver(batches);
   }
 
   async function checkReceipts(): Promise<Response> {
@@ -208,9 +314,11 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       return errorResponse(
         422,
         'INVALID_INPUT',
-        'Send { "post_id": "<uuid>" } or { "check_receipts": true }.',
+        'Send { "post_id": "<uuid>" }, { "practice_id": "<uuid>" } or { "check_receipts": true }.',
       );
     }
-    return body.kind === 'post' ? notifyPost(body.postId) : checkReceipts();
+    if (body.kind === 'post') return notifyPost(body.postId);
+    if (body.kind === 'practice') return notifyPractice(body.practiceId);
+    return checkReceipts();
   };
 }

@@ -15,18 +15,26 @@ env:
       id: study-reader-loading
     timeout: 60000
     label: The study page shows
-- runFlow:
-    when:
+# Now and then a tap doesn't reach the page's tap script (seen in 6.1f's runs: right after the
+# study opened, and a few seconds after the previous tap), so try up to three times. reader.yaml
+# checks the tap itself.
+- repeat:
+    while:
       visible:
         id: reader-journal
+    times: 3
     commands:
       - tapOn:
           point: 50%,45%
       - extendedWaitUntil:
           notVisible:
             id: reader-journal
-          timeout: 5000
+          timeout: 3000
           label: A tap on the page sends the bars away
+          optional: true
+- assertNotVisible:
+    id: reader-journal
+    label: The bars went away
 - tapOn:
     point: 50%,45%
     waitToSettleTimeoutMs: 200

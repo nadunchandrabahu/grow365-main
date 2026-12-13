@@ -1,5 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo, Linking } from 'react-native';
 
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
@@ -515,5 +516,92 @@ describe('StudyReaderScreen full-screen reading', () => {
     await openReader();
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(screen).toHavePathname('/'));
+  });
+});
+
+// Task 6.1f: "I did it", the bar's third tile. It sleeps until the page says the study's Practice
+// section is on screen (SECTION_SCRIPT's `section` message), then opens the sheet.
+describe('StudyReaderScreen "I did it"', () => {
+  const didIt = () => screen.getByRole('button', { name: 'I did it' });
+  const ASLEEP = 'Wakes up when you reach the Practice section';
+  const AWAKE = 'Tell your groups how you put this study into practice';
+  const state = () => didIt().props.accessibilityHint as string;
+  const mark = (id: string) => screen.queryByTestId(id, { includeHiddenElements: true });
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+    jest.mocked(Haptics.impactAsync).mockClear();
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+  });
+
+  it('shows the three tiles in order: Journal, Bookmark, I did it', async () => {
+    await openReader();
+    await screen.findByRole('button', { name: 'Bookmark this study' });
+    const bar = screen.getByTestId('reader-bar');
+    const words = ['Journal', 'Bookmark', 'I did it'].map((word) => screen.getByText(word));
+    for (const word of words) expect(bar).toContainElement(word);
+    expect(
+      screen
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel)
+        .slice(-3),
+    ).toEqual(['Write a journal entry about this study', 'Bookmark this study', 'I did it']);
+  });
+
+  it('sleeps until Practice is on screen, and a tap says how to wake it', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    expect(state()).toBe(ASLEEP);
+    expect(mark('reader-did-it-asleep')).toBeOnTheScreen();
+    await fireEvent.press(didIt());
+    expect(await screen.findByText('Scroll down to Practice to say you did it')).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/study/${STUDY_ID}`);
+    await act(async () => jest.advanceTimersByTime(3_100));
+    expect(screen.queryByText('Scroll down to Practice to say you did it')).toBeNull();
+  });
+
+  it('wakes at Practice with one light haptic, sleeps again when it leaves', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}');
+    expect(state()).toBe(AWAKE);
+    expect(mark('reader-did-it-awake')).toBeOnTheScreen();
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+    await pageSays('{"type":"section","practice":false}');
+    expect(state()).toBe(ASLEEP);
+    expect(mark('reader-did-it-asleep')).toBeOnTheScreen();
+    // Coming back to Practice wakes it again, without another haptic.
+    await pageSays('{"type":"section","practice":true}');
+    expect(state()).toBe(AWAKE);
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings the bars back the first time Practice arrives in full-screen reading', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"tap"}');
+    const dock = () => screen.getByTestId('reader-bar-dock', { includeHiddenElements: true });
+    expect(dock().props.accessibilityElementsHidden).toBe(true);
+    await pageSays('{"type":"section","practice":true}');
+    expect(dock().props.accessibilityElementsHidden).toBe(false);
+  });
+
+  it('opens the "I did it" sheet when awake', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}');
+    await fireEvent.press(didIt());
+    await waitFor(() => expect(screen).toHavePathname(`/study/did-it/${STUDY_ID}`));
+  });
+
+  it('ignores Practice news from another page', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}', 'https://evil.example/');
+    expect(state()).toBe(ASLEEP);
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
   });
 });

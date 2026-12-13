@@ -1,0 +1,285 @@
+# Task 6.1f "I did it": the reading bar's third tile sleeps until the study's Practice section is
+# on screen; a tap while asleep says how to wake it. Scrolled to Practice it wakes (and the bars come
+# back), and the sheet shares a note with the person's group. Then the share shows in the group's
+# Discussion as a card, the count shows beside the streak on Home and in Profile, and the two
+# switches show in Group info and Profile → Notifications. A fresh account with its own new group,
+# so the seed groups' Discussions that other flows check stay as they were (the group is deleted at
+# the end). Every seed study uses the sample study page: needs internet on the emulator.
+appId: ${APP_ID}
+name: I did it
+tags:
+  - practice
+  - reader
+  - groups
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# A group of their own to share with.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-new
+    timeout: 15000
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-screen
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: Practice Partners
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 20000
+    label: The new group's home
+- back
+- extendedWaitUntil:
+    visible: Practice Partners
+    timeout: 15000
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-card-0
+    timeout: 30000
+    label: Today's study is showing
+# No "I did it" yet, so no count beside the streak.
+- assertNotVisible:
+    id: practice-chip
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+# Adobe's page shows its own loader for a moment after the first content (as in reader.yaml).
+- extendedWaitUntil:
+    notVisible:
+      id: study-reader-loading
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+# The bars slide away 5 s after the page opens, and tapping the Home card alone can take Maestro
+# that long, so bring them back before checking the three tiles.
+- runFlow: subflows/show-reader-bars.yaml
+- assertVisible:
+    id: reader-did-it
+    label: The bar has three tiles
+- assertVisible:
+    id: reader-journal
+- assertVisible:
+    id: reader-bookmark
+- takeScreenshot: screens/practice-bar-asleep-light
+
+# Asleep: a tap explains, and nothing opens. (Straight after the bars come back: they leave 5 s
+# after the last touch, and Maestro's steps on this page are slow.)
+- runFlow: subflows/show-reader-bars.yaml
+- tapOn:
+    id: reader-did-it
+    waitToSettleTimeoutMs: 200
+# The hint shows for 3 s, less than Maestro takes to read this page's tree, so the screenshot is
+# the proof here (the unit tests check its words and timing).
+- takeScreenshot: screens/practice-locked-hint-light
+- assertNotVisible:
+    id: did-it-sheet
+
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- runFlow: subflows/show-reader-bars.yaml
+- takeScreenshot: screens/practice-bar-asleep-dark
+- setDarkMode: disabled
+
+# Scroll the page down to Practice with short, slow swipes (a fast one flings past it), stopping when
+# Adobe's Practice heading shows: the bars slide away while swiping, so the tile can't be watched.
+- repeat:
+    times: 40
+    while:
+      notVisible:
+        id: page-content-practice-heading-text
+    commands:
+      - swipe:
+          start: 50%, 62%
+          end: 50%, 42%
+          duration: 900
+# The heading can first show near the bottom edge; Practice counts once its heading is above the
+# bottom fifth (SECTION_SCRIPT), so one more gentle swipe brings it up into the band.
+- swipe:
+    start: 50%, 62%
+    end: 50%, 42%
+    duration: 900
+- runFlow: subflows/show-reader-bars.yaml
+- assertVisible:
+    id: reader-did-it-awake
+- runFlow: subflows/show-reader-bars.yaml
+- takeScreenshot: screens/practice-bar-awake-light
+- runFlow: subflows/show-reader-bars.yaml
+- tapOn:
+    id: reader-did-it
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible:
+      id: did-it-note
+    timeout: 10000
+    label: The "I did it" sheet opens
+- takeScreenshot: screens/practice-sheet-light
+- tapOn:
+    id: did-it-note
+- inputText: I thanked my neighbour instead of complaining.
+- hideKeyboard
+# Their one group starts ticked.
+- assertVisible: Share with 1 group
+- tapOn:
+    id: did-it-share
+- extendedWaitUntil:
+    visible:
+      id: did-it-done
+    timeout: 10000
+    label: Shared, with the new count
+- assertVisible: Shared with 1 group
+- assertVisible: That’s your first time putting a study into practice.
+- takeScreenshot: screens/practice-done-light
+- tapOn: Done
+- assertVisible:
+    id: study-reader-webview
+
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- runFlow: subflows/show-reader-bars.yaml
+- takeScreenshot: screens/practice-bar-awake-dark
+- runFlow: subflows/show-reader-bars.yaml
+- tapOn:
+    id: reader-did-it
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible:
+      id: did-it-note
+    timeout: 10000
+- takeScreenshot: screens/practice-sheet-dark
+- tapOn: Cancel
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Home: the count, left of the streak.
+- back
+- extendedWaitUntil:
+    visible:
+      id: practice-chip
+    timeout: 15000
+    label: The count shows beside the streak
+- assertVisible: 'You’ve put 1 study into practice'
+- takeScreenshot: screens/practice-home-chip-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-home-chip-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# The group's Discussion: the share as a card.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Practice Partners
+    timeout: 15000
+- tapOn: Practice Partners
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-practice
+    timeout: 20000
+    label: The share is a card in Discussion
+- assertVisible: '.* put today’s study into practice'
+- assertVisible: I thanked my neighbour instead of complaining.
+- takeScreenshot: screens/practice-group-card-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-group-card-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Group info: this group's "I did it" switch, on.
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-info-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: group-practice-notify
+- assertVisible:
+    id: group-practice-notify
+    checked: true
+- takeScreenshot: screens/practice-group-switch-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-group-switch-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Delete the group (the owner's danger zone), so nothing is left behind.
+- scrollUntilVisible:
+    element:
+      id: group-delete
+- tapOn:
+    id: group-delete
+- extendedWaitUntil:
+    visible: Delete Practice Partners?
+    timeout: 5000
+- tapOn:
+    id: confirm-dialog-confirm
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+- tapOn: Home
+
+# Profile: the count with the streak numbers, and the "I did it" switch in Notifications.
+- runFlow: subflows/open-profile.yaml
+- extendedWaitUntil:
+    visible:
+      id: profile-practice
+    timeout: 15000
+- assertVisible: 1 time
+- takeScreenshot: screens/practice-profile-light
+- scrollUntilVisible:
+    element:
+      id: profile-notifications
+- tapOn:
+    id: profile-notifications
+- scrollUntilVisible:
+    element:
+      id: notifications-group-practice
+- assertVisible:
+    id: notifications-group-practice
+    checked: true
+- takeScreenshot: screens/practice-notifications-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-notifications-dark
+- setDarkMode: disabled

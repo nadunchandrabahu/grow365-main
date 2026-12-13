@@ -19,8 +19,9 @@ import {
   useUserId,
   type GroupRole,
 } from '@/features/groups/api/groups';
-import type { PostKind } from '@/features/groups/lib/postKind';
+import { kindsInTab, type AnyPostKind, type PostKind } from '@/features/groups/lib/postKind';
 import { libraryKeys } from '@/features/library/api/library';
+import { practiceKeys } from '@/features/practice/api/practice';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
 /**
@@ -30,6 +31,8 @@ import type { AppSupabaseClient } from '@/lib/supabase';
  * The discussion has three tabs, one per kind of top-level post (2026-12-02): messages
  * (Discussion), questions and prayer requests. Replies are messages, read with their parent.
  * Prayer requests carry an "I prayed" count (prayer_counts / set_prayed; never who prayed).
+ * Discussion also shows "I did it" shares (6.1f, R13) with the day and title of their study
+ * (practice_post_studies: members can't read studies themselves).
  */
 
 /** Top-level posts per page; their replies come with them. */
@@ -143,7 +146,7 @@ const postRow = z.object({
   id: z.string().uuid(),
   group_id: z.string().uuid(),
   author_id: z.string().uuid(),
-  kind: z.enum(['message', 'question', 'prayer']),
+  kind: z.enum(['message', 'question', 'prayer', 'practice']),
   study_id: z.string().uuid().nullable(),
   parent_id: z.string().uuid().nullable(),
   body: z.string(),
@@ -153,12 +156,17 @@ const postRow = z.object({
   removed_at: z.string().nullable().optional(),
 });
 
-export { POST_KINDS, postKindParam, type PostKind } from '@/features/groups/lib/postKind';
+export {
+  POST_KINDS,
+  postKindParam,
+  type AnyPostKind,
+  type PostKind,
+} from '@/features/groups/lib/postKind';
 export type GroupPost = {
   id: string;
   groupId: string;
   authorId: string;
-  kind: PostKind;
+  kind: AnyPostKind;
   studyId: string | null;
   parentId: string | null;
   body: string;
@@ -172,11 +180,18 @@ export type GroupPost = {
 };
 /** "I prayed" on a prayer request: how many prayed, and whether the caller did. */
 export type Prayed = { count: number; mine: boolean };
+/** The study an "I did it" is about: its day ('YYYY-MM-DD') and title. */
+export type PracticeStudy = { studyId: string; date: string; title: string };
 /**
  * A top-level post with its replies, oldest reply first (one level deep, R6). Prayer requests
- * also carry their "I prayed" count (null for other kinds, or if the server left it out).
+ * also carry their "I prayed" count, and "I did it" shares their study (null for other kinds, or
+ * if the server left it out).
  */
-export type Thread = GroupPost & { replies: GroupPost[]; prayed: Prayed | null };
+export type Thread = GroupPost & {
+  replies: GroupPost[];
+  prayed: Prayed | null;
+  practice: PracticeStudy | null;
+};
 export type FeedPage = { threads: Thread[]; nextBefore: string | null };
 
 export function toPosts(rows: unknown): GroupPost[] {
@@ -202,6 +217,7 @@ export function toThreads(
   parents: GroupPost[],
   replies: GroupPost[],
   prayed: Map<string, Prayed> = new Map(),
+  practice: Map<string, PracticeStudy> = new Map(),
 ): Thread[] {
   return parents.map((parent) => ({
     ...parent,
@@ -209,7 +225,27 @@ export function toThreads(
       .filter((reply) => reply.parentId === parent.id)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
     prayed: prayed.get(parent.id) ?? null,
+    practice: practice.get(parent.id) ?? null,
   }));
+}
+
+const practiceStudyRow = z.object({
+  post_id: z.string().uuid(),
+  study_id: z.string().uuid(),
+  study_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  title: z.string(),
+});
+
+export function toPracticeStudies(rows: unknown): Map<string, PracticeStudy> {
+  return new Map(
+    z
+      .array(practiceStudyRow)
+      .parse(rows)
+      .map((row) => [
+        row.post_id,
+        { studyId: row.study_id, date: row.study_date, title: row.title },
+      ]),
+  );
 }
 
 const prayedRow = z.object({
@@ -254,7 +290,7 @@ async function fetchFeedPage(
     .from('group_posts')
     .select(POST_COLUMNS)
     .eq('group_id', groupId)
-    .eq('kind', kind)
+    .in('kind', kindsInTab(kind))
     .is('parent_id', null);
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query
@@ -279,8 +315,15 @@ async function fetchFeedPage(
     if (counts.error) throw counts.error;
     prayed = toPrayed(counts.data);
   }
+  let practice = new Map<string, PracticeStudy>();
+  const shares = parents.filter((p) => p.kind === 'practice').map((p) => p.id);
+  if (shares.length > 0) {
+    const studies = await client.rpc('practice_post_studies', { p_post_ids: shares });
+    if (studies.error) throw studies.error;
+    practice = toPracticeStudies(studies.data);
+  }
   return {
-    threads: toThreads(parents, toPosts(replies.data), prayed),
+    threads: toThreads(parents, toPosts(replies.data), prayed, practice),
     nextBefore:
       parents.length < FEED_PAGE_SIZE ? null : (parents[parents.length - 1]?.createdAt ?? null),
   };
@@ -350,9 +393,13 @@ export function useGroupPost(postId: string | null) {
   });
 }
 
-/** Posts linked to a study are interactions (R2), so My Studies changes with them. */
+/**
+ * Posts linked to a study are interactions (R2), so My Studies changes with them; deleting an
+ * "I did it" changes the count too (6.1f).
+ */
 function invalidatePosts(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+  void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
   return invalidateGroups(queryClient);
 }
 
@@ -457,6 +504,7 @@ export function withRemoved(
       threads: page.threads.map((thread) => ({
         ...removed(thread),
         prayed: thread.id === postId ? null : thread.prayed,
+        practice: thread.id === postId ? null : thread.practice,
         replies: thread.replies.map(removed),
       })),
     })),
@@ -568,25 +616,23 @@ export function useSetBlocked() {
 
 // ---- Mute (R9; task 5.3) -----------------------------------------------------------------------
 
-/**
- * Whether the caller has muted this group's notifications: their own `group_members.muted`
- * (RLS shows members of the caller's groups; the filter keeps their own row). Null when they
- * aren't a member.
- */
-export function useMyGroupMute(groupId: string, enabled = true) {
+/** The caller's own switches on their membership row (only these columns are granted). */
+type MemberFlag = 'muted' | 'notify_practice';
+
+function useMemberFlag(groupId: string, column: MemberFlag, enabled: boolean) {
   const { client } = useAuth();
   const userId = useUserId();
   return useQuery({
-    queryKey: groupsKeys.muted(userId, groupId),
+    queryKey: groupsKeys.memberFlag(userId, groupId, column),
     queryFn: async (): Promise<boolean | null> => {
       const { data, error } = await client
         .from('group_members')
-        .select('muted')
+        .select(column)
         .eq('group_id', groupId)
         .eq('user_id', userId)
         .maybeSingle();
       if (error) throw error;
-      return data === null ? null : z.object({ muted: z.boolean() }).parse(data).muted;
+      return data === null ? null : (z.record(z.string(), z.boolean()).parse(data)[column] ?? null);
     },
     enabled,
     retry: shouldRetryGroups,
@@ -602,40 +648,69 @@ export class MuteNotSavedError extends Error {
 }
 
 /**
- * Mutes or unmutes a group for the caller (only their own flag may change, by RLS and the column
- * grant). Shows the change at once and goes back if the save fails.
+ * Sets one of the caller's own switches for a group (only their own row may change, by RLS and
+ * the column grants). Shows the change at once and goes back if the save fails.
  */
-export function useSetGroupMute(groupId: string) {
+function useSetMemberFlag(groupId: string, column: MemberFlag) {
   const { client } = useAuth();
   const userId = useUserId();
   const queryClient = useQueryClient();
-  const key = groupsKeys.muted(userId, groupId);
+  const key = groupsKeys.memberFlag(userId, groupId, column);
   return useMutation({
-    mutationFn: async (muted: boolean): Promise<boolean> => {
+    mutationFn: async (value: boolean): Promise<boolean> => {
       const { data, error } = await client
         .from('group_members')
-        .update({ muted })
+        .update(column === 'muted' ? { muted: value } : { notify_practice: value })
         .eq('group_id', groupId)
         .eq('user_id', userId)
-        .select('muted')
+        .select(column)
         .maybeSingle();
       if (error) throw error;
       if (data === null) throw new MuteNotSavedError();
-      return z.object({ muted: z.boolean() }).parse(data).muted;
+      const saved = z.record(z.string(), z.boolean()).parse(data)[column];
+      if (saved === undefined) throw new MuteNotSavedError();
+      return saved;
     },
-    scope: { id: `group-mute-${groupId}` },
-    onMutate: async (muted) => {
+    scope: { id: `group-${column}-${groupId}` },
+    onMutate: async (value) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<boolean | null>(key);
-      queryClient.setQueryData(key, muted);
+      queryClient.setQueryData(key, value);
       return { previous };
     },
-    onError: (_error, _muted, context) => {
+    onError: (_error, _value, context) => {
       queryClient.setQueryData(key, context?.previous ?? null);
       void queryClient.invalidateQueries({ queryKey: key });
     },
-    onSuccess: (muted) => queryClient.setQueryData(key, muted),
+    onSuccess: (value) => queryClient.setQueryData(key, value),
   });
+}
+
+/**
+ * Whether the caller has muted this group's notifications: their own `group_members.muted`
+ * (RLS shows members of the caller's groups; the filter keeps their own row). Null when they
+ * aren't a member.
+ */
+export function useMyGroupMute(groupId: string, enabled = true) {
+  return useMemberFlag(groupId, 'muted', enabled);
+}
+
+/** Mutes or unmutes a group for the caller. */
+export function useSetGroupMute(groupId: string) {
+  return useSetMemberFlag(groupId, 'muted');
+}
+
+/**
+ * Whether the caller hears about "I did it" shares in this group (6.1f, R13): their own
+ * `group_members.notify_practice`, on by default. Null when they aren't a member.
+ */
+export function useMyGroupPracticeNotify(groupId: string, enabled = true) {
+  return useMemberFlag(groupId, 'notify_practice', enabled);
+}
+
+/** Turns "I did it" notifications for a group on or off, for the caller. */
+export function useSetGroupPracticeNotify(groupId: string) {
+  return useSetMemberFlag(groupId, 'notify_practice');
 }
 
 // ---- Membership and owner tools (R5) ---------------------------------------------------------

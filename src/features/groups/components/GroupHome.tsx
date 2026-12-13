@@ -147,6 +147,7 @@ export function GroupHome({
       key={post.id}
       post={post}
       prayed={!reply && post.kind === 'prayer' && 'prayed' in post ? post.prayed : null}
+      practice={!reply && 'practice' in post ? post.practice : null}
       onPray={
         !reply && post.kind === 'prayer' && post.removedAt === null
           ? (prayed: boolean) => setPrayed.mutate({ postId: post.id, prayed })

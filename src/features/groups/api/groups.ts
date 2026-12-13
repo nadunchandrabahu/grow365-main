@@ -34,6 +34,11 @@ export const groupsKeys = {
   // Task 5.3: whether the caller has muted this group's notifications.
   muted: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'muted', userId, groupId] as const,
+  // 6.1f: one of the caller's own switches on their membership row (muted, notify_practice).
+  memberFlag: (userId: string, groupId: string, column: string) =>
+    column === 'muted'
+      ? groupsKeys.muted(userId, groupId)
+      : ([...groupsKeys.all, 'member-flag', column, userId, groupId] as const),
 };
 
 /** R5 limits. The server checks every one of them too (SPEC §6). */

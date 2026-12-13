@@ -276,6 +276,23 @@ export function postErrorMessage(error: unknown): string {
   return 'We couldn’t send your post. Try again.';
 }
 
+/** record_practice ("I did it", task 6.1f, R13). */
+export function practiceErrorMessage(error: unknown): string {
+  if (isOfflineError(error))
+    return 'You’re offline. Your note is still here. Share it when you’re connected.';
+  const message = rpcMessage(error);
+  if (message === 'I_DID_IT_LIMIT')
+    return 'You’ve shared 10 times in the last hour. Wait a little, then share this one.';
+  if (message === 'BLOCKED_CONTENT')
+    return 'Your note includes words this community doesn’t allow. Change them and try again.';
+  if (message === 'NOT_MEMBER')
+    return 'You’re no longer in one of these groups. Close this and open it again to see your groups.';
+  if (message === 'STUDY_NOT_ACCESSIBLE') return 'This study can’t be shared now.';
+  if (message === 'INVALID_INPUT')
+    return 'Say how you put it into practice, in up to 1,000 characters.';
+  return 'We couldn’t share it. Try again.';
+}
+
 /** set_prayed ("I prayed" on a prayer request). */
 export function prayedErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;

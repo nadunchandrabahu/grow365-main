@@ -5,6 +5,7 @@ import { brandHeroBackground, HeroStatusBar } from '@/components/BrandHero';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
+import { usePracticeCount } from '@/features/practice/api/practice';
 import { useMyProfile } from '@/features/profile/api/profile';
 import { useStreak } from '@/features/streak/api/streak';
 import { formatMemberSince } from '@/lib/dates';
@@ -19,6 +20,11 @@ const STATS_OVERLAP = 44;
 /** "1 day", "12 days". */
 export function daysLabel(count: number): string {
   return count === 1 ? '1 day' : `${count} days`;
+}
+
+/** "1 time", "3 times": how often the person has put a study into practice (6.1f). */
+export function timesLabel(count: number): string {
+  return count === 1 ? '1 time' : `${count} times`;
 }
 
 /**
@@ -155,9 +161,17 @@ export function ProfileHeader() {
 function StreakStats() {
   const { colors, spacing, radii, typography, scheme } = useTheme();
   const streak = useStreak();
+  const practice = usePracticeCount();
+  const days = (count: number | undefined) => (count === undefined ? null : daysLabel(count));
+  // The "I did it" count sits with the streak numbers (6.1f, R13).
   const stats = [
-    { key: 'current', label: 'Current streak', value: streak.data?.current },
-    { key: 'longest', label: 'Longest streak', value: streak.data?.longest },
+    { key: 'streak-current', label: 'Current streak', value: days(streak.data?.current) },
+    { key: 'streak-longest', label: 'Longest streak', value: days(streak.data?.longest) },
+    {
+      key: 'practice',
+      label: 'Put into practice',
+      value: practice.data === undefined ? null : timesLabel(practice.data),
+    },
   ] as const;
 
   return (
@@ -176,11 +190,11 @@ function StreakStats() {
       ]}
     >
       {stats.map((stat, index) => {
-        const value = stat.value === undefined ? null : daysLabel(stat.value);
+        const value = stat.value;
         return (
           <View
             key={stat.key}
-            testID={`profile-streak-${stat.key}`}
+            testID={`profile-${stat.key}`}
             accessible
             accessibilityLabel={
               value === null ? `${stat.label}, not loaded` : `${stat.label}, ${value}`

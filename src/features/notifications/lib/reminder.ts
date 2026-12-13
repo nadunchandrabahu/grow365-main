@@ -19,6 +19,8 @@ export const CHANNELS = {
   groupMessages: 'group-messages',
   groupQuestions: 'group-questions',
   groupPrayer: 'group-prayer',
+  // 6.1f: "I did it" shares (notify-group-post's channel for kind 'practice').
+  groupPractice: 'group-practice',
 } as const;
 
 const CHANNEL_SETTINGS = [
@@ -44,6 +46,12 @@ const CHANNEL_SETTINGS = [
     id: CHANNELS.groupPrayer,
     name: 'Group prayer requests',
     description: 'New prayer requests in your groups.',
+    importance: AndroidImportance.DEFAULT,
+  },
+  {
+    id: CHANNELS.groupPractice,
+    name: 'Group “I did it”',
+    description: 'When someone in your groups shares how they put a study into practice.',
     importance: AndroidImportance.DEFAULT,
   },
 ] as const;

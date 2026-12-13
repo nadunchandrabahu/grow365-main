@@ -13,6 +13,7 @@ import { ReminderOffer } from '@/features/notifications/components/ReminderOffer
 import { useMyProfile } from '@/features/profile/api/profile';
 import { PROFILE_HREF } from '@/features/profile/routes';
 import { useStreak } from '@/features/streak/api/streak';
+import { PracticeChip } from '@/features/practice/components/PracticeChip';
 import { StreakChip } from '@/features/streak/components/StreakChip';
 import { deviceTimeZone, greetingFor, now } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
@@ -119,6 +120,7 @@ function HomeHeader() {
   // little, then ends in "…", instead of breaking mid-name. Read out as one line.
   return (
     <View
+      testID="home-header"
       style={[
         styles.header,
         {
@@ -174,7 +176,11 @@ function HomeHeader() {
           </Text>
         )}
       </View>
-      <StreakChip />
+      {/* The "I did it" count (6.1f), then the streak: a pair, closer together than the rest. */}
+      <View style={[styles.chips, { gap: spacing.xs }]}>
+        <PracticeChip />
+        <StreakChip />
+      </View>
       <Pressable
         testID="home-profile-link"
         accessibilityRole="link"
@@ -289,6 +295,7 @@ function Message({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  chips: { flexDirection: 'row', alignItems: 'center' },
   grow: { flexGrow: 1 },
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },

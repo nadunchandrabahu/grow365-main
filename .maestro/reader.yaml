@@ -28,7 +28,7 @@ env:
 - takeScreenshot: screens/reader-opening-light
 - assertVisible:
     id: study-reader-webview
-# The reading bar: Bookmark and Write in journal at the foot, usable while the page loads.
+# The reading bar: Journal, Bookmark and I did it at the foot, usable while the page loads.
 - extendedWaitUntil:
     visible:
       id: reader-journal

@@ -335,7 +335,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - E. Handover to 6.4/6.5 (recorded, not done here): export-compliance answer (the session store uses the app's own AES-256-GCM, not only Apple's HTTPS, so `ios.config.usesNonExemptEncryption` is a legal statement for the ministry to make, not a default; unset, App Store Connect asks on each build); real app icon, App Store Connect app record, privacy manifest check, App Privacy labels, age rating, screenshots, legal pages (1.6), demo account, Expo project to the ministry organisation, prod build, TestFlight.
   - Proof: per stage, as above.
 
-- [ ] **6.1f "I did it"** `[plan-first]` `[human]` (asked for by the human on 2026-12-13; plan shown the same day, decisions below; waiting for the go-ahead to start step 1)
+- [x] **6.1f "I did it"** `[plan-first]` `[human]` (asked for by the human on 2026-12-13; plan shown and approved the same day, decisions below)
   - Why: lets people say they put a study's Practice section into practice, share it with their groups, and see their own count grow.
   - The human's decisions (2026-12-13): shared to all the person's groups by default, any of which they can untick in the sheet; **unlimited** per study (the counter counts every share); on any study the person can open (R1/R2); with no group, it still counts and the note is kept privately.
   - Acceptance:
@@ -347,6 +347,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - Server: new migration (`practice_reports`, post kind `practice`, the two switches, RPCs to record, count and delete, and the per-group switch); access, membership and length checked in Postgres; a rate limit (proposed: 10 per person per hour, `I_DID_IT_LIMIT`), since shares are unlimited. The on-screen gate is client-side only (the server can't see the screen). SPEC: new rule R13, §6 codes, RLS matrix and test rows.
   - Steps: (1) check the Practice detection on the emulator with the sample study in page mode, and stop and report if it can't be made reliable; (2) migration and pgTAP; (3) push function and Deno tests; (4) reader button and sheet; (5) group card; (6) Home and Profile count; (7) the two switches; (8) Maestro flow `practice`, the full suite, light and dark screenshots, then the Pixel check (detection feel, haptic, a real push).
   - Proof: pgTAP for every policy and function with negative cases, Deno tests, Jest, the Maestro flow plus the full suite, screenshots checked in light and dark, and the human's device check.
+  - Status (2026-12-14): `DONE`. Jest 1348, pgTAP 1245, Deno 175, all 27 Maestro flows, and the human's Pixel check (all five steps passed). Evidence: PROGRESS 2026-12-14.
 
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.

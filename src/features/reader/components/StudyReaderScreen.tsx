@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -38,6 +39,7 @@ import { useAuth } from '@/features/auth/components/AuthProvider';
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
+import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
 import { useFullScreenHint, useImmersive } from '@/features/reader/hooks/useImmersive';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
@@ -67,6 +69,8 @@ const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 const BARS_HIDE_MS = 340;
 const BARS_SHOW_MS = 280;
+/** How long "I did it"'s locked explanation stays above the bar. */
+export const LOCKED_HINT_MS = 3000;
 
 /** The logo settles in as the study opens (once per opening): a slight rise in scale, no bounce. */
 const LOGO_ENTER = new Keyframe({
@@ -124,6 +128,7 @@ export function StudyReaderScreen() {
   const immersive = useImmersive(study.data !== undefined && pageStatus === 'ready' && focused);
   const hint = useFullScreenHint(immersive.hidden);
   const bars = useBarsMotion(immersive.hidden);
+  const practice = usePracticeSection(immersive.show);
 
   return (
     <View
@@ -137,7 +142,12 @@ export function StudyReaderScreen() {
           again); the header and bar float over it and slide off for full-screen reading. */}
       <View style={StyleSheet.absoluteFill}>
         {study.data ? (
-          <StudyPage study={study.data} onStatus={setPageStatus} onTap={immersive.toggle} />
+          <StudyPage
+            study={study.data}
+            onStatus={setPageStatus}
+            onTap={immersive.toggle}
+            onSection={practice.onSection}
+          />
         ) : study.isError ? (
           <StudyError error={study.error} onRetry={() => void study.refetch()} />
         ) : null}
@@ -174,11 +184,33 @@ export function StudyReaderScreen() {
           motion={bars.bar}
           onLayout={bars.measureBar}
           onTouch={immersive.restartCountdown}
+          atPractice={!opening && practice.onScreen}
         />
       ) : null}
       {hint ? <FullScreenHint /> : null}
     </View>
   );
+}
+
+/**
+ * Whether the study's Practice section is on screen (task 6.1f), from the page's `section`
+ * messages (SECTION_SCRIPT). The first time it arrives in an opening, the bars come back so the
+ * person sees "I did it" wake, with one light tap of the haptics: their scroll caused it.
+ */
+function usePracticeSection(showBars: () => void) {
+  const [onScreen, setOnScreen] = useState(false);
+  const woke = useRef(false);
+  const onSection = useCallback(
+    (practice: boolean) => {
+      setOnScreen(practice);
+      if (!practice || woke.current) return;
+      woke.current = true;
+      showBars();
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    },
+    [showBars],
+  );
+  return { onScreen, onSection };
 }
 
 /**
@@ -365,10 +397,12 @@ function FullScreenHint() {
 }
 
 /**
- * The reading bar: the study's two actions at the foot of the screen, where the thumb rests and
+ * The reading bar: the study's actions at the foot of the screen, where the thumb rests and
  * where they never crowd the title. It rises in once the server has opened the study, already
  * usable while the page loads: in the opening screen's dark colours then, turning to the theme's
  * as the page appears (the same 260 ms as the opening screen's fade).
+ * Task 6.1f: three equal tiles in one row, each an icon over a short word (three labelled pills
+ * don't fit a 360 dp phone): Journal, Bookmark and I did it, which wakes at the Practice section.
  */
 function ReadingBar({
   study,
@@ -378,6 +412,7 @@ function ReadingBar({
   motion,
   onLayout,
   onTouch,
+  atPractice,
 }: {
   study: ReaderStudy;
   dark: boolean;
@@ -386,9 +421,19 @@ function ReadingBar({
   motion: ReturnType<typeof useBarsMotion>['bar'];
   onLayout: (event: LayoutChangeEvent) => void;
   onTouch: () => void;
+  /** The Practice section is on screen: "I did it" is awake. */
+  atPractice: boolean;
 }) {
   const { colors, spacing } = useTheme();
   const insets = useSafeAreaInsets();
+  const [lockedHint, setLockedHint] = useState(0);
+  useEffect(() => {
+    if (lockedHint === 0) return;
+    const timer = setTimeout(() => setLockedHint(0), LOCKED_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [lockedHint]);
+  // Waking makes the explanation moot (React's "adjust state when a prop changes" pattern).
+  if (atPractice && lockedHint !== 0) setLockedHint(0);
   return (
     // The slide (outer) and the rise on arrival and colour change (inner) are separate layers.
     <Animated.View
@@ -398,6 +443,7 @@ function ReadingBar({
       onTouchStart={onTouch}
       style={[styles.barDock, motion]}
     >
+      {lockedHint !== 0 && !hidden ? <LockedHint key={lockedHint} /> : null}
       <Animated.View
         testID="reader-bar"
         entering={FadeInDown.duration(280).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
@@ -407,24 +453,33 @@ function ReadingBar({
             backgroundColor: dark ? darkBackground : colors.background,
             borderTopColor: dark ? withAlpha(colors.onScrim, 0.12) : colors.border,
             paddingHorizontal: spacing.lg,
-            paddingTop: spacing.md,
-            paddingBottom: Math.max(insets.bottom, spacing.md),
-            gap: spacing.md,
+            paddingTop: spacing.sm,
+            paddingBottom: Math.max(insets.bottom, spacing.sm),
+            gap: spacing.sm,
             transitionProperty: ['backgroundColor', 'borderTopColor'],
             transitionDuration: 260,
             transitionTimingFunction: CSS_EASE_OUT,
           },
         ]}
       >
-        {/* Write in journal first, Bookmark on the right (human's choice, 2026-12-03). */}
+        {/* Journal first, then Bookmark (human's choice, 2026-12-03), then I did it (6.1f). */}
         <JournalButton studyId={study.id} dark={dark} />
         <BookmarkButton study={study} dark={dark} onActivity={onTouch} />
+        <DidItButton
+          studyId={study.id}
+          dark={dark}
+          awake={atPractice}
+          onLocked={() => setLockedHint((n) => n + 1)}
+        />
       </Animated.View>
     </Animated.View>
   );
 }
 
-/** A pill in the reading bar, with press feedback on the UI thread (a 200 ms settle). */
+/**
+ * A tile in the reading bar: the icon over a short word, all three the same width so the icons
+ * line up in one row. Press feedback runs on the UI thread (a 200 ms settle).
+ */
 function BarButton({
   testID,
   label,
@@ -433,8 +488,9 @@ function BarButton({
   hidden = false,
   onPress,
   background,
-  grow,
-  children,
+  icon,
+  word,
+  ink,
 }: {
   testID: string;
   label: string;
@@ -444,10 +500,11 @@ function BarButton({
   hidden?: boolean;
   onPress: () => void;
   background: string;
-  grow: number;
-  children: ReactNode;
+  icon: ReactNode;
+  word: string;
+  ink: string;
 }) {
-  const { minTouchTarget, radii, spacing } = useTheme();
+  const { minTouchTarget, radii, spacing, typography } = useTheme();
   const reduceMotion = useReducedMotion();
   return (
     <Pressable
@@ -461,17 +518,18 @@ function BarButton({
       disabled={hidden}
       onPress={onPress}
       pressRetentionOffset={16}
-      style={[{ flexGrow: grow, flexBasis: 0 }, hidden ? styles.invisible : null]}
+      style={[styles.tileSlot, hidden ? styles.invisible : null]}
     >
       {({ pressed }) => (
         <Animated.View
           style={[
             styles.barButton,
             {
-              minHeight: minTouchTarget,
-              borderRadius: radii.pill,
-              paddingHorizontal: spacing.lg,
-              gap: spacing.sm,
+              minHeight: minTouchTarget + spacing.md,
+              borderRadius: radii.lg,
+              paddingHorizontal: spacing.xs,
+              paddingVertical: spacing.sm,
+              gap: spacing.xxs,
               backgroundColor: background,
               transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }],
               opacity: pressed ? 0.88 : 1,
@@ -481,7 +539,16 @@ function BarButton({
             },
           ]}
         >
-          {children}
+          <View style={styles.tileIcon}>{icon}</View>
+          <Text
+            style={[typography.label, styles.tileWord, { color: ink }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={1.3}
+          >
+            {word}
+          </Text>
         </Animated.View>
       )}
     </Pressable>
@@ -503,7 +570,7 @@ function BookmarkButton({
   /** Restarts full-screen reading's 5 s, so the bar stays to show what changed. */
   onActivity: () => void;
 }) {
-  const { colors, typography } = useTheme();
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const library = useMyLibrary();
   const home = useHomePages();
@@ -575,32 +642,27 @@ function BookmarkButton({
         hidden={!loaded}
         onPress={onPress}
         background={wash}
-        grow={1}
-      >
-        <Animated.View
-          key={bookmarked ? 'on' : 'off'}
-          entering={reduceMotion || !loaded ? undefined : ICON_CATCH}
-        >
-          <Icon
-            testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
-            name={
-              bookmarked
-                ? { ios: 'bookmark.fill', android: 'bookmark_added' }
-                : { ios: 'bookmark', android: 'bookmark_add' }
-            }
-            size={22}
-            tintColor={tint}
-            fallback={null}
-          />
-        </Animated.View>
-        <Text
-          style={[typography.label, { color: tint }]}
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.4}
-        >
-          {bookmarked ? 'Bookmarked' : 'Bookmark'}
-        </Text>
-      </BarButton>
+        ink={tint}
+        word={bookmarked ? 'Bookmarked' : 'Bookmark'}
+        icon={
+          <Animated.View
+            key={bookmarked ? 'on' : 'off'}
+            entering={reduceMotion || !loaded ? undefined : ICON_CATCH}
+          >
+            <Icon
+              testID={bookmarked ? 'reader-bookmark-on' : 'reader-bookmark-off'}
+              name={
+                bookmarked
+                  ? { ios: 'bookmark.fill', android: 'bookmark_added' }
+                  : { ios: 'bookmark', android: 'bookmark_add' }
+              }
+              size={22}
+              tintColor={tint}
+              fallback={null}
+            />
+          </Animated.View>
+        }
+      />
     </>
   );
 }
@@ -609,8 +671,8 @@ const BOOKMARK_ICON = { ios: 'bookmark', android: 'bookmark' } as const;
 
 /** Opens a new journal entry about this study (task 3.2): the bar's main action. */
 function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
-  const { colors, typography } = useTheme();
-  // Over the dark opening screen a cream pill; then the theme's primary.
+  const { colors } = useTheme();
+  // Over the dark opening screen a cream tile; then the theme's primary.
   const ink = dark ? colors.scrim : colors.onPrimary;
   const router = useRouter();
   return (
@@ -619,22 +681,112 @@ function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
       label="Write a journal entry about this study"
       onPress={() => router.push({ pathname: '/journal/[id]', params: { id: 'new', studyId } })}
       background={dark ? colors.onScrim : colors.primary}
-      grow={1.35}
+      ink={ink}
+      word="Journal"
+      icon={
+        <Icon
+          name={{ ios: 'square.and.pencil', android: 'edit_note' }}
+          size={22}
+          tintColor={ink}
+          fallback={null}
+        />
+      }
+    />
+  );
+}
+
+/**
+ * "I did it" (task 6.1f, R13): asleep (dimmed) until the study's Practice section is on screen,
+ * then the brand orange with its head, heart and hands lighting up one after another. Awake, it
+ * opens the sheet; asleep, a tap says how to wake it, so it stays pressable (and its hint says
+ * so to a screen reader; a disabled state would stop the tap). The server can't see the screen,
+ * so this gate is the app's alone (R13).
+ */
+function DidItButton({
+  studyId,
+  dark,
+  awake,
+  onLocked,
+}: {
+  studyId: string;
+  dark: boolean;
+  awake: boolean;
+  onLocked: () => void;
+}) {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const ink = awake ? colors.onAccent : dark ? withAlpha(colors.onScrim, 0.7) : colors.textMuted;
+  const background = awake
+    ? colors.accent
+    : dark
+      ? withAlpha(colors.onScrim, 0.14)
+      : colors.surface;
+  return (
+    <BarButton
+      testID="reader-did-it"
+      label="I did it"
+      hint={
+        awake
+          ? 'Tell your groups how you put this study into practice'
+          : 'Wakes up when you reach the Practice section'
+      }
+      onPress={() =>
+        awake
+          ? router.push({ pathname: '/study/did-it/[id]', params: { id: studyId } })
+          : onLocked()
+      }
+      background={background}
+      ink={ink}
+      word="I did it"
+      icon={
+        // The state's testID sits on this plain wrapper: the mark itself is hidden from
+        // accessibility (the tile's label speaks for it), and Maestro can't see hidden views.
+        <View
+          testID={awake ? 'reader-did-it-awake' : 'reader-did-it-asleep'}
+          style={awake ? null : styles.asleep}
+        >
+          <PracticeMark size={16} gap={1} color={ink} lit={awake} />
+        </View>
+      }
+    />
+  );
+}
+
+/** Above the bar for a moment when "I did it" is tapped asleep: how to wake it. */
+function LockedHint() {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <Animated.View
+      testID="reader-did-it-locked"
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      entering={FadeInDown.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
+      exiting={FadeOut.duration(180)}
+      style={[styles.lockedWrap, { marginBottom: spacing.sm }]}
     >
-      <Icon
-        name={{ ios: 'square.and.pencil', android: 'edit_note' }}
-        size={22}
-        tintColor={ink}
-        fallback={null}
-      />
-      <Text
-        style={[typography.label, { color: ink }]}
-        numberOfLines={1}
-        maxFontSizeMultiplier={1.4}
+      <View
+        style={[
+          styles.hint,
+          {
+            gap: spacing.sm,
+            borderRadius: radii.pill,
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.sm,
+            backgroundColor: withAlpha(colors.scrim, 0.9),
+          },
+        ]}
       >
-        Write in journal
-      </Text>
-    </BarButton>
+        <Icon
+          name={{ ios: 'arrow.down', android: 'arrow_downward' }}
+          size={16}
+          tintColor={colors.onScrim}
+          fallback={null}
+        />
+        <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
+          Scroll down to Practice to say you did it
+        </Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -642,12 +794,15 @@ function StudyPage({
   study,
   onStatus,
   onTap,
+  onSection,
 }: {
   study: ReaderStudy;
   /** Tells the screen when the page has painted (or failed), so the opening screen can leave. */
   onStatus: (kind: ReaderStatus['kind']) => void;
   /** The reader tapped the page itself (TAP_SCRIPT): show or hide the bars. */
   onTap: () => void;
+  /** Whether the Practice section is on screen (SECTION_SCRIPT, task 6.1f). */
+  onSection: (practice: boolean) => void;
 }) {
   const { colors } = useTheme();
   const { client } = useAuth();
@@ -690,6 +845,7 @@ function StudyPage({
 
   function retry() {
     injectedEarly.current = false;
+    onSection(false);
     dispatch({ type: 'retry' });
     setAttempt((n) => n + 1);
   }
@@ -720,6 +876,7 @@ function StudyPage({
             const message = parseReaderMessage(nativeEvent.data);
             if (message?.type === 'content') dispatch({ type: 'content' });
             if (message?.type === 'tap') onTap();
+            if (message?.type === 'section') onSection(message.practice);
           }}
           onLoadEnd={() => dispatch({ type: 'load-end' })}
           onError={({ nativeEvent }) =>
@@ -986,5 +1143,10 @@ const styles = StyleSheet.create({
   },
   hintWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center' },
-  barButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  tileSlot: { flex: 1 },
+  barButton: { alignItems: 'center', justifyContent: 'center' },
+  tileIcon: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  tileWord: { textAlign: 'center', alignSelf: 'stretch' },
+  asleep: { opacity: 0.6 },
+  lockedWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center' },
 });

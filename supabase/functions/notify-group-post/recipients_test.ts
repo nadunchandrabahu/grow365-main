@@ -5,6 +5,8 @@ import {
   recipientTokens,
   recipientUserIds,
   type RecipientInput,
+  shareAudience,
+  threadTab,
 } from './recipients.ts';
 
 // R9 recipient rules (task 5.4): author excluded, muted groups, the toggle for the post's kind
@@ -89,4 +91,77 @@ Deno.test('tokens of people outside the group, or repeated, are not used twice',
 
 Deno.test('a group of one (only the author) tells nobody', () => {
   assertEquals(recipientTokens({ ...base, members: [{ userId: 'author', muted: false }] }), []);
+});
+
+// 6.1f "I did it" (R13): the 'practice' kind has its own switch in the settings and a switch per
+// group; one share reaches each person once, however many of the chosen groups they share.
+
+Deno.test('an "I did it" follows the practice switch, and the group\'s own switch', () => {
+  const input: RecipientInput = {
+    ...base,
+    kind: 'practice',
+    members: [
+      { userId: 'author', muted: false, notifyPractice: true },
+      { userId: 'amy', muted: false, notifyPractice: true },
+      { userId: 'ben', muted: false, notifyPractice: false },
+      { userId: 'cat', muted: false },
+      { userId: 'dan', muted: false, notifyPractice: true },
+    ],
+    prefs: [
+      {
+        userId: 'amy',
+        groupMessages: false,
+        groupQuestions: false,
+        groupPrayer: false,
+        groupPractice: true,
+      },
+      {
+        userId: 'dan',
+        groupMessages: true,
+        groupQuestions: true,
+        groupPrayer: true,
+        groupPractice: false,
+      },
+    ],
+  };
+  // ben turned it off for this group; dan everywhere; cat has nothing saved (on).
+  assertEquals(recipientUserIds(input).sort(), ['amy', 'cat']);
+});
+
+Deno.test('the other kinds ignore the practice switches', () => {
+  const input: RecipientInput = {
+    ...base,
+    members: [{ userId: 'amy', muted: false, notifyPractice: false }],
+    prefs: [
+      {
+        userId: 'amy',
+        groupMessages: true,
+        groupQuestions: true,
+        groupPrayer: true,
+        groupPractice: false,
+      },
+    ],
+  };
+  assertEquals(recipientUserIds(input), ['amy']);
+});
+
+Deno.test('reads "practice" from the database, and opens it on the Discussion tab', () => {
+  assertEquals(asPostKind('practice'), 'practice');
+  assertEquals(threadTab('practice'), 'message');
+  assertEquals(threadTab('question'), 'question');
+  assertEquals(threadTab('prayer'), 'prayer');
+  assertEquals(threadTab('message'), 'message');
+});
+
+Deno.test('a share reaches each person once, from the first of their groups', () => {
+  const audience = shareAudience([
+    { postId: 'p1', userIds: ['amy', 'ben'] },
+    { postId: 'p2', userIds: ['ben', 'cat'] },
+    { postId: 'p3', userIds: ['amy'] },
+  ]);
+  assertEquals(audience, [
+    { postId: 'p1', userIds: ['amy', 'ben'] },
+    { postId: 'p2', userIds: ['cat'] },
+    { postId: 'p3', userIds: [] },
+  ]);
 });

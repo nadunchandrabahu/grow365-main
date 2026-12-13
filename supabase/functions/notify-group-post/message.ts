@@ -4,19 +4,21 @@
 // opens its parent's tab). Android puts it on the channel for its kind, so people can silence
 // messages, questions or prayer requests in the phone's settings too.
 
-import type { PostKind } from './recipients.ts';
+import type { PostKind, Tab } from './recipients.ts';
 
 export const BODY_CHARACTERS = 80;
 export const CHANNELS: Record<PostKind, string> = {
   message: 'group-messages',
   question: 'group-questions',
   prayer: 'group-prayer',
+  // 6.1f "I did it": its own channel, so people can silence it in the phone's settings too.
+  practice: 'group-practice',
 };
 
 export type PushContent = {
   title: string;
   body: string;
-  data: { kind: 'group-post'; groupId: string; postId: string; tab: PostKind };
+  data: { kind: 'group-post'; groupId: string; postId: string; tab: Tab };
   channelId: string;
 };
 
@@ -35,13 +37,15 @@ export function composePush(post: {
   authorName: string;
   kind: PostKind;
   /** The kind of the thread (the parent's, for a reply): the tab the tap opens. */
-  tab: PostKind;
+  tab: Tab;
   body: string;
 }): PushContent {
   const author = post.authorName.trim() || 'Someone';
+  // An "I did it" (6.1f) says so: "Amy did it: I called my sister…".
+  const lead = post.kind === 'practice' ? `${author} did it` : author;
   return {
     title: post.groupName.trim() || 'Grow365',
-    body: `${author}: ${snippet(post.body)}`,
+    body: `${lead}: ${snippet(post.body)}`,
     data: { kind: 'group-post', groupId: post.groupId, postId: post.id, tab: post.tab },
     channelId: CHANNELS[post.kind],
   };

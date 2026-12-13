@@ -15,6 +15,9 @@ const readerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('content') }),
   // 2026-12-04: the reader tapped the page (TAP_SCRIPT), to show or hide the header and bar.
   z.object({ type: z.literal('tap') }),
+  // 6.1f: whether the study's Practice section is on screen (SECTION_SCRIPT), which wakes the
+  // bar's "I did it" button.
+  z.object({ type: z.literal('section'), practice: z.boolean() }),
 ]);
 
 export type ReaderMessage = z.infer<typeof readerMessage>;
