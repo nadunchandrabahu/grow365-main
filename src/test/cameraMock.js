@@ -7,7 +7,12 @@
 const React = require('react');
 const { View } = require('react-native');
 
-const state = { status: 'undetermined', canAskAgain: true, answer: 'granted', listeners: new Set() };
+const state = {
+  status: 'undetermined',
+  canAskAgain: true,
+  answer: 'granted',
+  listeners: new Set(),
+};
 
 function response() {
   return {

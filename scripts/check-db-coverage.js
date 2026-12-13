@@ -48,7 +48,10 @@ function findUncovered(objects, testSources) {
     const pattern =
       object.kind === 'bucket'
         ? new RegExp(`'${escapeRegExp(object.name)}'`)
-        : new RegExp(`(^|[^A-Za-z0-9_.])${escapeRegExp(object.schema)}\\.${escapeRegExp(object.name)}(?![A-Za-z0-9_])`, 'i');
+        : new RegExp(
+            `(^|[^A-Za-z0-9_.])${escapeRegExp(object.schema)}\\.${escapeRegExp(object.name)}(?![A-Za-z0-9_])`,
+            'i',
+          );
     return !pattern.test(code);
   });
 }
@@ -63,7 +66,18 @@ function readProjectId() {
 function readObjects() {
   const output = execFileSync(
     'docker',
-    ['exec', `supabase_db_${readProjectId()}`, 'psql', '-U', 'postgres', '-At', '-F', '|', '-c', OBJECTS_SQL],
+    [
+      'exec',
+      `supabase_db_${readProjectId()}`,
+      'psql',
+      '-U',
+      'postgres',
+      '-At',
+      '-F',
+      '|',
+      '-c',
+      OBJECTS_SQL,
+    ],
     { encoding: 'utf8' },
   );
   return output
@@ -90,9 +104,13 @@ function main() {
     return 0;
   }
   for (const object of uncovered) {
-    console.log(`MISSING ${object.kind} ${object.kind === 'bucket' ? object.name : `${object.schema}.${object.name}`}`);
+    console.log(
+      `MISSING ${object.kind} ${object.kind === 'bucket' ? object.name : `${object.schema}.${object.name}`}`,
+    );
   }
-  console.log(`${uncovered.length} of ${objects.length} objects are not named in any pgTAP test (${counts}).`);
+  console.log(
+    `${uncovered.length} of ${objects.length} objects are not named in any pgTAP test (${counts}).`,
+  );
   return 1;
 }
 

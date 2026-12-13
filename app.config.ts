@@ -166,6 +166,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       'expo-router',
       'expo-dev-client',
+      // expo-status-bar 58.0.6 ships a config plugin (start style and visibility). No options:
+      // the app sets the style at runtime from the theme. Listed because `expo install --fix`
+      // can't edit this TypeScript config itself.
+      'expo-status-bar',
       // Keeps SecureStore (the session key) out of Android Auto Backup. No biometrics are
       // used, so no Face ID usage text is added to iOS.
       ['expo-secure-store', { faceIDPermission: false }],
