@@ -89,8 +89,6 @@ export default function AppLayout() {
         />
         <Stack.Screen name="report" options={sheetOptions} />
         <Stack.Screen name="moderation" options={headerOptions} />
-        {/* The Phase 0 reader spike (development only). Declared so the guard covers it too. */}
-        <Stack.Screen name="spike-reader" />
       </Stack.Protected>
     </ThemedStack>
   );

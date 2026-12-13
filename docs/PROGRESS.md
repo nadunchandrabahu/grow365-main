@@ -18,6 +18,29 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-13 · Review follow-ups: Expo packages, deno.lock, Prettier, reader spike removed · DONE (Android emulator); Pixel dev build needs a rebuild
+Human: "fix the deno.lock, prettier and expo package issues. also let's remove the reader experiment, we don't need it anymore" (findings 3, 4, 5 and 8 of the review below).
+Changed:
+- `npx expo install --fix`: expo 58.1.0 → ~58.1.3, react-native 0.88.1 → 0.88.2, expo-router ~58.0.33 → ~58.1.0, @expo/ui ~58.0.30 → ~58.1.2, react-native-screens ~4.30.1 → ~4.31.0, expo-camera, expo-dev-client, expo-notifications, expo-secure-store and expo-status-bar patches. expo-status-bar 58.0.6 brings a config plugin that `expo install` can't add to a TypeScript config, so `app.config.ts` lists `'expo-status-bar'` (no options; the app sets the style at runtime; Expo docs checked).
+- `deno.lock`: back in step with `package.json` (it was missing `@sentry/react-native` since 6.3, and now has the new versions), so `npm run verify` no longer dirties the tree.
+- Prettier: `scripts/check-db-coverage.js`, `src/__tests__/check-db-coverage-script.test.ts`, `src/features/journal/__tests__/journalLogic.test.ts`, `src/test/cameraMock.js` reformatted (layout only).
+- Reader spike (task 0.7) removed: `src/app/(app)/spike-reader.tsx`, `src/features/reader/spike/`, its test, `.maestro/spike-reader.yaml`, the route in `(app)/_layout.tsx`, Profile → Developer's "Open the reader spike" row and icon, and the spike-only `scroll` and `metrics` messages in `src/features/reader/lib/messages.ts` (the reader now accepts only `content` and `tap`, a narrower surface for the untrusted page). Tests: the parser now ignores `scroll` and `metrics` (written first; they failed before the change), Profile asserts the spike link is gone, and the root layout's signed-out check uses `/moderation` in place of `/spike-reader`. PLAN 0.7 has a status line: the iPhone check moves to the real reader in 6.1e stage D.
+- `.claude/rules/reader.md`: path `src/app/study/**` corrected to `src/app/(app)/study/**` (the old path never matched, so the rules didn't load for the route file); the spike path dropped; the message example now names `content` and `tap`.
+Proof:
+- `npx expo install --check` → "Dependencies are up to date"; `npx expo-doctor` → 20/20 checks passed.
+- `npx prettier --check .` → exit 0.
+- `npm run verify` → exit 0: Jest 78 suites / 1298 passed (was 79 / 1304: the spike's test file had 1 test; the parser lost 2 accept tests and 5 scroll/metrics rows and gained 2 "ignores" rows), pgTAP 29 files / 1179 passed, Deno 166 passed. `git status` afterwards: `deno.lock` changed only by the intended sync.
+- `npm audit`: 24 moderate, the same set as after 6.3 (the review's 22 was with `--omit=dev`); nothing new.
+- New dev build: `npx expo prebuild -p android --no-install`, then `npx expo run:android -d emulator-5554 --no-bundler` → BUILD SUCCESSFUL in 10m 22s, installed 13:49.
+- Full Maestro suite (Pixel_10_Pro emulator, fresh `npx supabase db reset`, local Metro on 8082 because the human's cloud Metro held 8081) → **24/26**. Re-run alone: Bookmarks and My Studies (`--include-tags library`) → 1/1 passed (it had timed out waiting for `reader-bookmark-on`; the flow's own comment notes the reader bars can hide before Maestro looks); Groups picture → passed (the fresh-emulator photo-indexing delay, as in the review run). So 26/26 on the new packages.
+Device check (human):
+1. Rebuild the Pixel's dev build before using the cloud Metro with this code: `npx expo run:android -d 57021FDCH0031G --no-bundler` (the JS now expects React Native 0.88.2 and the new native modules). Then open a study, a group and Profile → Notifications → expected all work as before.   [ ] Android
+2. iPhone: nothing to do now; the next TestFlight build carries the update.   [ ] iPhone
+Not verified / risks: iOS (no device); the next Preview APK and TestFlight builds include the update and need their usual checks.
+Next: the human's "I did it" feature (plan first).
+
+---
+
 ### 2026-12-13 · Whole-project review (code at 7de7cfb) · DONE (review only; findings below are notes for later, nothing fixed)
 Human: "do a complete code review of the project so far. just make sure everything is working as expected, note it for later if there are any errors."
 Changed: this entry only. No code changed.

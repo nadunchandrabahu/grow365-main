@@ -82,6 +82,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Proof: findings table in PROGRESS.md; Maestro screenshots of both modes (Android); a recommended mode written into DECISIONS.md D4 with the completion-tracking approach (timer only, or timer plus scroll depth in static mode).
   - Human: try both modes on the iPhone and the Android phone and pick one. **Gate:** Phase 2 doesn't start until this is signed off.
   - Status (2026-11-22): Android `DONE`. The human checked the Pixel and chose **page mode** (D4 updated; `reader_mode` is already `"page"`). iOS `BLOCKED: Apple Developer account` (around 2026-12-05): repeat the check on the iPhone, then delete the spike screen and tick this task. The human decided (2026-11-22) that **Android sign-off is enough to open the Phase 2 gate for now**; the iPhone check still happens when the account arrives. Everything must keep working on iOS meanwhile: no Android-only APIs without an iOS path, and the iOS-specific settings from SPEC §7 stay in place.
+  - Status (2026-12-13): the spike screen, its Profile link, its Maestro flow and its `scroll`/`metrics` messages were removed at the human's request ("we don't need it anymore"). The iPhone check now uses the real reader (task 2.5) in 6.1e stage D, which ticks this task when it passes.
 
 **Phase 0 gate:** `/phase-gate`. The Android half of 0.3 and the 0.7 sign-off are required; the iOS half of 0.3 may stay BLOCKED only while the Apple account is pending, with an expected date.
 

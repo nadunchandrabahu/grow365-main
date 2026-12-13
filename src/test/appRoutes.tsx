@@ -58,7 +58,6 @@ export const APP_ROUTES = {
   '(app)/report': ReportRoute,
   '(app)/finish-sign-up': FinishSignUpRoute,
   '(app)/moderation': ModerationRoute,
-  '(app)/spike-reader': () => null,
   '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/edit': EditProfileRoute,
   '(app)/profile/appearance': AppearanceRoute,

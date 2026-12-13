@@ -155,7 +155,7 @@ describe('root layout: signed out', () => {
     expect(screen).toHavePathname('/');
   });
 
-  it.each(['/spike-reader', '/profile', '/profile/change-password'])(
+  it.each(['/moderation', '/profile', '/profile/change-password'])(
     'keeps signed-out users out of other app screens too (%s)',
     async (url) => {
       await renderRouter(ROUTES, { initialUrl: url });

@@ -132,11 +132,12 @@ describe('profile', () => {
     expect(screen.getByRole('link', { name: 'Edit profile' })).not.toHaveProp('accessibilityHint');
   });
 
-  it('shows the developer tools outside production: server check and reader spike', async () => {
+  it('shows the developer tools outside production: the server check', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     expect(await screen.findByText('Connected to the local server')).toBeOnTheScreen();
     expect(fake.rpc).toHaveBeenCalledWith('health');
-    expect(screen.getByRole('link', { name: 'Open the reader spike' })).toBeOnTheScreen();
+    // The Phase 0 reader spike and its link were removed on 2026-12-13.
+    expect(screen.queryByTestId('profile-spike-reader-link')).toBeNull();
   });
 
   it('hides the developer tools in production', async () => {

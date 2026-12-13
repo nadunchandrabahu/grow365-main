@@ -159,19 +159,9 @@ export function ProfileScreen() {
           </View>
 
           {appEnv !== 'prod' ? (
-            // Developer tools (not in production builds): which server this build talks to, and
-            // the reader spike until 2.5 replaces it.
+            // Developer tools (not in production builds): which server this build talks to.
             <Section title="Developer">
               <ServerStatus client={client} appEnv={appEnv} />
-              <InfoCard>
-                <ProfileRow
-                  testID="profile-spike-reader-link"
-                  icon={PROFILE_ICONS.spike}
-                  label="Open the reader spike"
-                  kind="screen"
-                  onPress={() => router.push('/spike-reader')}
-                />
-              </InfoCard>
             </Section>
           ) : null}
 
@@ -254,7 +244,6 @@ const PROFILE_ICONS = {
   help: { ios: 'questionmark.circle', android: 'help' },
   signOut: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   deleteAccount: { ios: 'person.crop.circle.badge.xmark', android: 'person_remove' },
-  spike: { ios: 'hammer', android: 'build' },
 } as const satisfies Record<string, RowIcon>;
 
 /** A titled group of rows (redesign, 2026-12-03): Account, Settings, About. */

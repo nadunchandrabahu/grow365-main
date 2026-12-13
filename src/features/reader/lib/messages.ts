@@ -8,24 +8,13 @@ import { z } from 'zod';
 
 export const MAX_MESSAGE_LENGTH = 1024;
 
-const millis = z.number().finite().nonnegative().nullable();
-
+// The spike's 'scroll' and 'metrics' messages went with the Phase 0 reader spike (2026-12-13).
 const readerMessage = z.discriminatedUnion('type', [
   // Task 2.5: the page has painted its first content (FIRST_CONTENT_SCRIPT), so the reader can
   // reveal it.
   z.object({ type: z.literal('content') }),
   // 2026-12-04: the reader tapped the page (TAP_SCRIPT), to show or hide the header and bar.
   z.object({ type: z.literal('tap') }),
-  // Static mode: how far down the document the reader has scrolled, 0..1.
-  z.object({ type: z.literal('scroll'), depth: z.number().finite().min(0).max(1) }),
-  // Spike 0.7: page performance as the page itself measured it. Null when unavailable.
-  z.object({
-    type: z.literal('metrics'),
-    firstContentMs: millis.default(null),
-    largestContentMs: millis.default(null),
-    transferBytes: z.number().int().nonnegative().nullable().default(null),
-    resourceCount: z.number().int().nonnegative().nullable().default(null),
-  }),
 ]);
 
 export type ReaderMessage = z.infer<typeof readerMessage>;

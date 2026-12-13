@@ -1,8 +1,7 @@
 ---
 paths:
   - "src/features/reader/**"
-  - "src/app/study/**"
-  - "src/app/spike-reader.tsx"
+  - "src/app/(app)/study/**"
 ---
 
 # Study reader rules (react-native-webview)
@@ -20,7 +19,7 @@ Navigation
 Safety
 - `originWhitelist={['*']}` (all navigations must reach the allowlist; react-native-webview opens anything outside the whitelist itself), use `READER_WEBVIEW_PROPS` from `src/features/reader/lib/webviewProps.ts`. `mixedContentMode="never"`, `allowFileAccess={false}`, `allowsLinkPreview={false}`.
 - Never inject tokens, user data or Supabase details into the page, and never expose functions to it.
-- `onMessage`: parse with zod against the one or two message shapes we inject (for example `{ type: 'scroll', depth: number }`); ignore anything else silently.
+- `onMessage`: parse with zod against the one or two message shapes we inject (today `{ type: 'content' }` and `{ type: 'tap' }`); ignore anything else silently.
 - `webviewDebuggingEnabled` only in development builds.
 
 Behaviour
