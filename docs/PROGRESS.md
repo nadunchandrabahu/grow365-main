@@ -18,6 +18,34 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-13 · Whole-project review (code at 7de7cfb) · DONE (review only; findings below are notes for later, nothing fixed)
+Human: "do a complete code review of the project so far. just make sure everything is working as expected, note it for later if there are any errors."
+Changed: this entry only. No code changed.
+Proof:
+- `npm run verify` → exit 0: typecheck clean, lint clean, Jest 79 suites / 1304 passed, pgTAP 29 files / 1179 passed (`check:db-coverage` OK), Deno 166 passed / 0 failed.
+- `npx jest --ci --detectOpenHandles --runInBand` → 1304 passed, no open handles reported.
+- Full Maestro suite on the `Pixel_10_Pro` emulator (local stack after `npx supabase db reset`, local Metro on 8082, `-e METRO_URL=http://10.0.2.2:8082` because the human's cloud Metro held 8081) → **26/27**. Delete account failed at `"Photo taken on.*" is visible` (the known fresh-emulator photo-indexing issue); run alone afterwards → passed. Screenshots in `artifacts/screens/` (checked `theme-system-light-home.png` and `theme-system-dark-home.png`: contrast fine, orange only behind dark text, nothing clipped).
+- Local Security Advisor: only INFO "RLS enabled, no policy" on the 8 server-only tables (checked: anon and authenticated have no table privileges on any of them) and WARN mutable search_path on `tests.*`/`test_overrides.*` helpers (local test schemas only). Performance Advisor: 2 unused indexes (INFO; tables are empty locally).
+- Database rules checked live: no SECURITY DEFINER function outside `private`, all with `search_path=''`; anon can execute only `public.health` (intended, `health.test.sql`). Generated types match `src/types/database.types.ts`. All 25 migrations applied and none edited after its first commit.
+- Code read: session encryption (`src/lib/auth/*`), the Supabase client, `src/lib/dates.ts`, the reader's WebView props, navigation allowlist, message parser and wiring, route guards, sign-out cache clearing, journal drafts, Sentry setup, every Edge Function's caller check (`sameSecret`, HMAC, `createSupabaseContext`), ingest-study's fetch guards, Apps Script's secret handling. Sweeps: no `new Date()`/`Date.now()` in app code (two inside the injected page script, which is fine), no hex colours outside `src/theme/`, no `any`, no `console.*`, no secrets in tracked files, no TODO/FIXME, no `.only`/`.skip`.
+
+Findings (notes for later, most important first):
+1. **Sentry isn't in the privacy paperwork** (before 6.4). Nothing in `docs/STORE_COMPLIANCE.md`, `docs/SPEC.md`, `docs/DECISIONS.md` or the `docs/legal/` privacy policy drafts mentions Sentry. The App Store privacy label ("Crash Data"/"Diagnostics"), the Play Data safety form and the privacy policy need to name crash reporting by a third party. A DECISIONS entry should record the human's 2026-12-12 choice.
+2. **Native crashes skip the scrubbing.** `beforeSend` only runs for JavaScript errors; Android and iOS native crash events don't pass through it (Sentry docs, checked through Context7). The risk is small: `sendDefaultPii` is off, `enableMemoryIntrospection` is off by default, and breadcrumbs are scrubbed in JS before they reach the native side. But the comment in `src/lib/crashReporting.ts` ("Every string in a report passes through scrubText") is not true for native crashes. Correct the comment and the privacy wording to match.
+3. **`deno.lock` is out of date.** The 6.3 commit added `@sentry/react-native` to `package.json` without updating `deno.lock`, so every `npm run verify` (`deno test`) rewrites it and leaves the tree dirty. Commit the one-line lock update. (Restored after this review.)
+4. **Expo packages are a patch behind SDK 58.** `npm run doctor` fails: 10 packages, e.g. expo 58.1.0 → ~58.1.3, react-native 0.88.1 → 0.88.2, expo-camera, expo-dev-client, expo-notifications, expo-secure-store, expo-status-bar, expo-router. Fix with `npx expo install --fix`; this changes native code, so rebuild the dev builds and run the full e2e suite.
+5. **Prettier fails on 4 files:** `scripts/check-db-coverage.js`, `src/__tests__/check-db-coverage-script.test.ts`, `src/features/journal/__tests__/journalLogic.test.ts`, `src/test/cameraMock.js`. `format:check` isn't part of `verify`, so it slipped through; consider adding it to `verify:fast`.
+6. **A temporary SecureStore error signs the person out.** In `src/lib/auth/encryptedStorage.ts` `getItem`, a key read that throws is handled like a missing key: the session and key are wiped. Rare, but a thrown read could return null without clearing, so a later read can succeed.
+7. **ingest-study image fetch (low).** `og.ts` rejects IP literals, localhost and single-label names, and redirects are refused, but a public hostname that resolves to a private address would still be fetched. Only a Grow365 editor can choose the page, so the risk is low. Restricting cover downloads to Adobe's image hosts would close it.
+8. **The Phase 0 reader spike is still in the app.** `src/app/(app)/spike-reader.tsx` redirects in prod builds but ships in dev and Preview builds. It's safe (fixed sample URL, same WebView props); remove it before 6.4.
+9. **Delete account e2e is timing-sensitive** on a freshly booted emulator (photo picker not indexed yet). Consider waiting for the picker to show the photo in `subflows/set-avatar.yaml` instead of asserting once.
+10. Minor: Jest sometimes prints "A worker process has failed to exit gracefully" in parallel runs (none found serially); Supabase CLI 3.2.0 → 3.6.0 is available; `npm audit` is still the 22 moderate build-tool advisories accepted in 6.2.
+
+Not verified: iPhone (no device), real push delivery, and the cloud dev project (nothing was run against it).
+Next: the human decides which findings to fix and when. 1, 2 and 8 belong with 6.4; 3–5 are quick fixes.
+
+---
+
 ### 2026-12-12 · Test build 1.6.0 (versionCode 4): APK and TestFlight build 9 · DONE (built and uploaded); Apple processing and the human's export-compliance answer pending
 Human: "google button is back now, can we build the new version of the preview apps on android and apple", then "yes ok" to the EAS iOS build and the TestFlight submit. Recipe and log: `docs/TEST_BUILDS.md`.
 Context: the Pixel dev build had no Google button because `npx expo run:android` (my 6.3 checklist line, missing `--no-bundler`) started a second Metro on 8082 with `.env`. I pointed the Pixel back at the human's cloud Metro (8081, `adb reverse` and the dev-client link) and corrected the 6.3 line; the human confirmed the Google button is back.
