@@ -4,8 +4,14 @@ import { QueryClient } from '@tanstack/react-query';
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      // One quick retry covers a dropped request without leaving the user waiting.
-      queries: { retry: 1 },
+      queries: {
+        // One quick retry covers a dropped request without leaving the user waiting.
+        retry: 1,
+        // A screen reuses what was fetched in the last 30 s instead of refetching everything each
+        // time it opens. Changes the app makes invalidate their queries, so those still refresh
+        // at once; changes made elsewhere (other members, the day rolling over) show within 30 s.
+        staleTime: 30_000,
+      },
     },
   });
 }

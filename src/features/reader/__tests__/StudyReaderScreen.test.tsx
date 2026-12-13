@@ -2,8 +2,11 @@ import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testi
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo, Linking } from 'react-native';
+import { QueryClient } from '@tanstack/react-query';
 
+import { groupsKeys } from '@/features/groups/api/groups';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
+import { streakKeys } from '@/features/streak/api/streak';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -180,6 +183,37 @@ describe('StudyReaderScreen', () => {
         'due',
       ),
     );
+  });
+
+  it('refreshes the streak and the groups’ “read today” once a study is finished (R4, R5)', async () => {
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    fake.rpcResults.record_study_view = {
+      data: [{ completed: true, current_streak: 1 }],
+      error: null,
+    };
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: groupsKeys.allToday() }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: streakKeys.all });
+  });
+
+  it('doesn’t refresh the streak or groups for reading that hasn’t finished a study', async () => {
+    const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
+    jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await act(async () => jest.advanceTimersByTime(15_000));
+    await waitFor(() =>
+      expect(fake.rpc).toHaveBeenCalledWith('record_study_view', expect.anything()),
+    );
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: groupsKeys.allToday() });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: streakKeys.all });
   });
 
   it('doesn’t offer the reminder for reading that hasn’t finished a study', async () => {

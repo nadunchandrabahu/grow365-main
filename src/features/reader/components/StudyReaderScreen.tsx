@@ -36,6 +36,7 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { groupsKeys } from '@/features/groups/api/groups';
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
@@ -824,6 +825,8 @@ function StudyPage({
           if (!completed || streakRefreshed.current) return;
           streakRefreshed.current = true;
           void queryClient.invalidateQueries({ queryKey: streakKeys.all });
+          // R5: and adds the user to their groups' "read today".
+          void queryClient.invalidateQueries({ queryKey: groupsKeys.allToday() });
           // R9: a finished study is when Home may offer the daily reminder (once).
           offerReminder();
         })

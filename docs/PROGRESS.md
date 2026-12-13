@@ -18,6 +18,21 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-14 · App feels slow on the Pixel (investigation, data reuse fix) · DONE (feel check on the Pixel open)
+Human: "the app is slow, check for any issues?"
+Found (Pixel 10 Pro, dev build `net.grow365.app.dev` on the cloud Metro):
+- Drawing is healthy: `dumpsys gfxinfo` → 17,447 frames, 1.76% janky, 50th/90th/99th percentile 7/10/38 ms. The slowness is on the JavaScript side, not the screen.
+- Debug JavaScript costs a lot: with the reader open the app used 856 MB (PSS; native heap 442 MB, one WebView). Reloaded with production-mode JavaScript (`npm run start:cloud -- --port 8081 --no-dev --minify`) it used 391 MB on Home (native heap 205 MB, no WebView); not yet compared by feel.
+- The study page itself is heavy: Adobe's page loads editor code ("EditorServices", add-ons panel), ad trackers and logs "tile memory limits exceeded" in the WebView renderer (≈360 MB). Not our code; `reader_mode = static` may be lighter (not measured).
+- Another app (Kayo Sports) was on top with a picture-in-picture video while testing, competing for the phone.
+- Code: TanStack Query uses the default `staleTime: 0` (every screen mount refetches its queries); one Realtime channel per open group (expected); Metro warns that `Protected`'s `redirectTo="/"` is a link (deprecated; "the protected screen shows empty until the redirect runs").
+Human: "make the two code fixes".
+- Fix 1 (kept): `createQueryClient` sets `staleTime: 30_000` (screens reuse data fetched in the last 30 s; invalidations still refetch at once). Finishing a study now also invalidates every group's "read today" (`groupsKeys.allToday()`), since that no longer refreshes on reopening. Tests first: `src/lib/__tests__/queryClient.test.ts` (4) and 2 reader tests, failing before, passing after. `npm run verify:fast` → 81 suites, 1354 passed.
+- Fix 2 (undone): `redirectTo="(auth)"` / `"(app)"` (route names, as the SDK 58 docs recommend) broke sign-in and sign-out on the emulator: the full Maestro run failed its first 6 flows (Auth session: no Welcome after signing out; the others: still on Sign in after signing in, as the (auth) group came back with its old history). Stopped the run and reverted `src/app/_layout.tsx`; the deprecated links stay (a development-only warning). Unit tests hadn't caught it (expo-router's test renderer).
+The human chose to keep the Pixel on production-mode JavaScript.
+- With fix 1 only, full Maestro suite on a fresh `db reset` → **27/27 passed** (1h 35m).
+Next: the human compares the feel with production-mode JavaScript (or the Preview 1.6.0 release app on the same phone). If it's still slow there, profile the specific screens they name, and consider a `staleTime` default and the `redirectTo` fix.
+
 ### 2026-12-14 · Task 6.1f "I did it" · DONE (steps 1–8; Pixel check passed)
 Human: "restart the metro server, and let's go with the bar layout - ideally all icons are on one row", then (Pixel unplugged) "can you run everything all the way up to step 8 without my pixel?". The cloud Metro was restarted on 8081 with a cleared cache (2026-12-13); the Pixel wasn't visible to adb afterwards.
 Changed:

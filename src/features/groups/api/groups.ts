@@ -25,6 +25,8 @@ export const groupsKeys = {
     [...groupsKeys.all, 'members', userId, groupId] as const,
   today: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'today', userId, groupId] as const,
+  // Every group's "read today", for when the user finishes a study.
+  allToday: () => [...groupsKeys.all, 'today'] as const,
   feed: (userId: string, groupId: string) => [...groupsKeys.all, 'feed', userId, groupId] as const,
   // One tab of the feed (Discussion, Questions, Prayer); under `feed`, so a change refreshes all.
   feedTab: (userId: string, groupId: string, kind: string) =>
