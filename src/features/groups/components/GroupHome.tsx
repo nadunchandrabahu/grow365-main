@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Icon } from '@/components/Icon';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cubicBezier,
@@ -33,10 +33,12 @@ import {
 import {
   GROUP_LIMITS,
   memberCountLabel,
+  useMayPostUpdates,
   useUserId,
   type Group,
   type GroupRole,
 } from '@/features/groups/api/groups';
+import { useMarkGroupRead, useOneGroupUnread } from '@/features/groups/api/unread';
 import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
@@ -73,6 +75,9 @@ const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
  * width that drifts a little slower than the page as it scrolls; under it the name and one line
  * of facts, with the members' faces opening Group info; today's study is a compact row with a
  * small thumbnail; the write prompt shows the person's own photo.
+ *
+ * Lou's updates (6.1l, R16), the group every account is in, is read only: one feed of updates, no
+ * today card, tabs or replies; the write prompt only for its posters; no member faces.
  */
 export function GroupHome({
   group,
@@ -88,10 +93,14 @@ export function GroupHome({
   const me = useUserId();
   const members = useGroupMembers(group.id);
   const today = useGroupToday(group.id);
-  const [tab, setTab] = useState<PostKind>(initialTab);
-  const feed = useGroupFeed(group.id, tab);
+  const updates = group.everyone;
+  const mayPost = useMayPostUpdates(group.id, updates).data === true;
+  const [tab, setTab] = useState<PostKind>(updates ? 'message' : initialTab);
+  const unread = useOneGroupUnread(group.id);
+  const feed = useGroupFeed(group.id, tab, true, (unread?.counts[tab] ?? 0) > 0);
   const setPrayed = useSetPrayed(group.id);
   useGroupFeedLive(group.id, true);
+  useMarkTabsRead(group.id, tab, feed.isSuccess, feed.dataUpdatedAt);
   const titles = useStudyTitles();
   const [refreshing, setRefreshing] = useState(false);
   const scrollY = useSharedValue(0);
@@ -166,7 +175,11 @@ export function GroupHome({
       }
       onAuthor={() => openPerson(post.authorId)}
       onStudy={() => post.studyId && openStudy(post.studyId)}
-      onReply={reply || post.removedAt !== null ? undefined : () => compose({ parentId: post.id })}
+      onReply={
+        reply || updates || post.removedAt !== null
+          ? undefined
+          : () => compose({ parentId: post.id })
+      }
       onEdit={() => compose({ postId: post.id })}
       onMore={() => openMore(post)}
     />
@@ -187,23 +200,35 @@ export function GroupHome({
           <GroupCover url={group.imageUrl} testID="group-cover" bleed scrollY={scrollY} />
         </View>
       ) : null}
-      <HomeHeader group={group} role={role} members={members.data ?? []} onOpenInfo={openInfo} />
+      {updates ? (
+        <UpdatesHeader group={group} mayPost={mayPost} />
+      ) : (
+        <HomeHeader group={group} role={role} members={members.data ?? []} onOpenInfo={openInfo} />
+      )}
       {/* Once, the first time this person is in a group (task 5.4, R9). */}
       <GroupPushOffer />
-      <TodayCard
-        today={today}
-        members={byId}
-        coverUrl={today.data?.study ? (titles.cover(today.data.study.id) ?? null) : null}
-        onOpen={(id) => openStudy(id)}
-      />
-      <GroupTabs
-        value={tab}
-        onChange={(next) => {
-          setTab(next);
-          setPrayed.reset();
-        }}
-      />
-      <WritePrompt kind={tab} onPress={() => compose({ kind: tab })} />
+      {updates ? null : (
+        <>
+          <TodayCard
+            today={today}
+            members={byId}
+            coverUrl={today.data?.study ? (titles.cover(today.data.study.id) ?? null) : null}
+            onOpen={(id) => openStudy(id)}
+          />
+          <GroupTabs
+            unread={unread?.counts ?? null}
+            muted={unread?.muted ?? false}
+            value={tab}
+            onChange={(next) => {
+              setTab(next);
+              setPrayed.reset();
+            }}
+          />
+        </>
+      )}
+      {!updates || mayPost ? (
+        <WritePrompt kind={tab} updates={updates} onPress={() => compose({ kind: tab })} />
+      ) : null}
       {setPrayed.isError ? <Notice text={prayedErrorMessage(setPrayed.error)} /> : null}
       {refreshFailed ? (
         <Notice
@@ -231,7 +256,11 @@ export function GroupHome({
               testID="group-info"
               accessibilityRole="link"
               label="Group info"
-              accessibilityLabel={`Group info for ${group.name}: members and settings`}
+              accessibilityLabel={
+                updates
+                  ? `Group info for ${group.name}: notifications`
+                  : `Group info for ${group.name}: members and settings`
+              }
               icon={{ ios: 'info.circle', android: 'info' }}
               iconPlacement="leading"
               onPress={openInfo}
@@ -270,6 +299,7 @@ export function GroupHome({
         ListEmptyComponent={
           <FeedEmpty
             kind={tab}
+            updates={updates}
             pending={feed.isPending}
             error={feed.isError && feed.data === undefined ? feed.error : null}
             onRetry={() => void feed.refetch()}
@@ -384,6 +414,36 @@ function HomeHeader({
                 : 'You’re in this group'}
           </Text>
         </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Lou's updates' header (6.1l): its name and description, and that everyone's in it. No faces or
+ * member list: it holds every account.
+ */
+function UpdatesHeader({ group, mayPost }: { group: Group; mayPost: boolean }) {
+  const { colors, spacing, typography } = useTheme();
+  const description = group.description.trim();
+  return (
+    <View testID="group-updates-header" style={{ gap: spacing.xs }}>
+      <Text accessibilityRole="header" style={[typography.title, { color: colors.heading }]}>
+        {group.name}
+      </Text>
+      {description !== '' ? (
+        <Text style={[typography.body, { color: colors.text }]}>{description}</Text>
+      ) : null}
+      <View style={[styles.inline, { gap: spacing.xs, paddingTop: spacing.xxs }]}>
+        <Icon
+          name={{ ios: 'person.3.fill', android: 'groups' }}
+          size={16}
+          tintColor={colors.textMuted}
+          fallback={null}
+        />
+        <Text testID="group-member" style={[typography.caption, { color: colors.textMuted }]}>
+          {mayPost ? 'Everyone’s in this group. You can post updates.' : 'Everyone’s in this group'}
+        </Text>
       </View>
     </View>
   );
@@ -545,6 +605,13 @@ const WRITE_PROMPTS: Record<PostKind, { text: string; a11y: string }> = {
   prayer: { text: 'Share a prayer request…', a11y: 'Write to the group: a prayer request' },
 };
 
+/** Lou's updates (6.1l): what its posters see, and what everyone sees before the first update. */
+const UPDATE_PROMPT = { text: 'Post an update…', a11y: 'Post an update for everyone' };
+const UPDATES_EMPTY = {
+  title: 'No updates yet',
+  text: 'They’ll appear here as soon as they’re posted.',
+};
+
 const EMPTY_TAB_ICONS: Record<PostKind, RowIcon> = {
   message: EMPTY_ICONS.messages,
   question: EMPTY_ICONS.question,
@@ -570,14 +637,24 @@ const EMPTY_TABS: Record<PostKind, { title: string; text: string }> = {
  * The way into the composer, shaped like the field it opens, worded for the tab, with the
  * person's own photo beside it (redesign, 2026-12-02) so it reads as "you, writing here".
  */
-function WritePrompt({ kind, onPress }: { kind: PostKind; onPress: () => void }) {
+function WritePrompt({
+  kind,
+  updates,
+  onPress,
+}: {
+  kind: PostKind;
+  /** In Lou's updates (6.1l), where only its posters write. */
+  updates: boolean;
+  onPress: () => void;
+}) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const profile = useMyProfile();
+  const prompt = updates ? UPDATE_PROMPT : WRITE_PROMPTS[kind];
   return (
     <Pressable
       testID="group-write"
       accessibilityRole="button"
-      accessibilityLabel={WRITE_PROMPTS[kind].a11y}
+      accessibilityLabel={prompt.a11y}
       onPress={onPress}
       style={[styles.inline, { gap: spacing.md }]}
     >
@@ -601,9 +678,7 @@ function WritePrompt({ kind, onPress }: { kind: PostKind; onPress: () => void })
               },
             ]}
           >
-            <Text style={[typography.body, { color: colors.textMuted }]}>
-              {WRITE_PROMPTS[kind].text}
-            </Text>
+            <Text style={[typography.body, { color: colors.textMuted }]}>{prompt.text}</Text>
           </View>
         </>
       )}
@@ -613,11 +688,13 @@ function WritePrompt({ kind, onPress }: { kind: PostKind; onPress: () => void })
 
 function FeedEmpty({
   kind,
+  updates,
   pending,
   error,
   onRetry,
 }: {
   kind: PostKind;
+  updates: boolean;
   pending: boolean;
   error: unknown;
   onRetry: () => void;
@@ -658,8 +735,12 @@ function FeedEmpty({
     >
       <EmptyMark icon={EMPTY_TAB_ICONS[kind]} size={48} />
       <View style={[styles.shrink, { gap: spacing.xs }]}>
-        <Text style={[typography.label, { color: colors.heading }]}>{EMPTY_TABS[kind].title}</Text>
-        <Text style={[typography.body, { color: colors.textMuted }]}>{EMPTY_TABS[kind].text}</Text>
+        <Text style={[typography.label, { color: colors.heading }]}>
+          {(updates ? UPDATES_EMPTY : EMPTY_TABS[kind]).title}
+        </Text>
+        <Text style={[typography.body, { color: colors.textMuted }]}>
+          {(updates ? UPDATES_EMPTY : EMPTY_TABS[kind]).text}
+        </Text>
       </View>
     </View>
   );
@@ -686,3 +767,27 @@ const styles = StyleSheet.create({
   prompt: { borderWidth: 1, justifyContent: 'center' },
   separator: { height: StyleSheet.hairlineWidth },
 });
+
+/**
+ * 6.1i: the tab on screen is read. It's marked once its posts have loaded and each time they
+ * refresh (Realtime brings new ones in) while the group is in front, and once more when the
+ * person leaves the tab or the group, for anything that arrived meanwhile. Nothing is marked while
+ * a tab hasn't loaded (an error or offline screen shows no posts).
+ */
+function useMarkTabsRead(groupId: string, tab: PostKind, loaded: boolean, updatedAt: number) {
+  const { mutate: markTab } = useMarkGroupRead(groupId);
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  useEffect(() => {
+    if (focused && loaded) markTab(tab);
+  }, [focused, loaded, tab, updatedAt, markTab]);
+  useEffect(() => {
+    if (!focused || !loaded) return;
+    return () => markTab(tab);
+  }, [focused, loaded, tab, markTab]);
+}

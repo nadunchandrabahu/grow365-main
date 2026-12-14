@@ -20,13 +20,17 @@ env:
       id: home-screen
     timeout: 30000
 
-# The tab bar: Groups. A new account is in no groups yet.
+# The tab bar: Groups. A new account is only in Lou's updates (6.1l), first, with the invite to
+# find or start a group under it.
 - tapOn: Groups
 - extendedWaitUntil:
     visible:
       id: groups-mine-empty
     timeout: 15000
-    label: A new account has no groups
+    label: A new account is in no group of its own yet
+- assertVisible:
+    id: groups-mine-0
+    text: "Lou's updates.*"
 - takeScreenshot: screens/groups-empty-light
 
 # New group: the form checks the name and the password before sending.
@@ -105,12 +109,12 @@ env:
 - back
 - extendedWaitUntil:
     visible:
-      id: groups-mine-0
+      id: groups-mine-1
     timeout: 15000
-    label: The new group is in My groups
+    label: The new group is in My groups, after Lou's updates
 - assertVisible: Evening Gospel Readers
 - assertVisible:
-    id: groups-mine-0-joined
+    id: groups-mine-1-joined
     text: You started this group
 - takeScreenshot: screens/groups-mine-light
 
@@ -136,11 +140,11 @@ env:
     id: groups-segment-mine
 - extendedWaitUntil:
     visible:
-      id: groups-mine-0
+      id: groups-mine-1
       text: '.*Evening Gospel Readers.*'
     timeout: 15000
 - tapOn:
-    id: groups-mine-0
+    id: groups-mine-1
 - extendedWaitUntil:
     visible:
       id: group-info

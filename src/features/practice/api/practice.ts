@@ -4,12 +4,19 @@ import { z } from 'zod';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { invalidateGroups, shouldRetryGroups, useUserId } from '@/features/groups/api/groups';
 import { libraryKeys } from '@/features/library/api/library';
+import { deviceTimeZone, localDate, now } from '@/lib/dates';
 
 /** One query-key factory per feature (CLAUDE.md). */
 export const practiceKeys = {
   all: ['practice'] as const,
-  count: (userId: string) => [...practiceKeys.all, 'count', userId] as const,
+  /** Per local day, so a new day asks the server again whether today's is done (6.1h). */
+  status: (userId: string, day: string) => [...practiceKeys.all, 'status', userId, day] as const,
 };
+
+/** The phone's local day, the status's key. */
+function today(): string {
+  return localDate(now(), deviceTimeZone());
+}
 
 /** The note's limits, as the server checks them (private.valid_practice_note, R13). */
 export const PRACTICE_NOTE_MAX = 1000;
@@ -26,19 +33,66 @@ export const practiceNoteSchema = z
 
 const countResult = z.number().int().nonnegative();
 
-/** How many times the caller has said "I did it" (practice_count, R13). */
-export function usePracticeCount() {
+const statusResult = z
+  .array(
+    z.object({
+      practice_count: countResult,
+      done_today: z.boolean(),
+      today_study_id: z.string().uuid().nullable(),
+    }),
+  )
+  .length(1);
+
+/**
+ * The caller's "I did it" count, whether today's is done (practice_status, R13, 6.1h), and the
+ * study it was for (6.1k; null when none is done, or its study has gone).
+ */
+export type PracticeStatus = { count: number; doneToday: boolean; todayStudyId: string | null };
+
+/**
+ * Where one study's "I did it" stands once today's is done (6.1k): `done` for the study it was
+ * for ("Done today" with a tick), `used` for every other one (greyed out), null while it isn't.
+ */
+export function doneTodayFor(
+  status: PracticeStatus | undefined,
+  studyId: string,
+): 'done' | 'used' | null {
+  if (!status?.doneToday) return null;
+  return status.todayStudyId === studyId ? 'done' : 'used';
+}
+
+function usePracticeStatusQuery<T>(select: (status: PracticeStatus) => T) {
   const { client } = useAuth();
   const userId = useUserId();
   return useQuery({
-    queryKey: practiceKeys.count(userId),
-    queryFn: async () => {
-      const { data, error } = await client.rpc('practice_count');
+    queryKey: practiceKeys.status(userId, today()),
+    queryFn: async (): Promise<PracticeStatus> => {
+      const { data, error } = await client.rpc('practice_status');
       if (error) throw error;
-      return countResult.parse(data);
+      const [row] = statusResult.parse(data);
+      if (!row) throw new Error('practice_status returned no row');
+      return {
+        count: row.practice_count,
+        doneToday: row.done_today,
+        todayStudyId: row.today_study_id,
+      };
     },
+    select,
     retry: shouldRetryGroups,
   });
+}
+
+const whole = (status: PracticeStatus) => status;
+const countOf = (status: PracticeStatus) => status.count;
+
+/** The count and whether today's "I did it" is done: one a day (6.1h). */
+export function usePracticeStatus() {
+  return usePracticeStatusQuery(whole);
+}
+
+/** How many times the caller has said "I did it" (R13). */
+export function usePracticeCount() {
+  return usePracticeStatusQuery(countOf);
 }
 
 export type NewPractice = { studyId: string; note: string; groupIds: string[] };
@@ -69,9 +123,14 @@ export function useRecordPractice() {
       if (!row) throw new Error('record_practice returned no row');
       return { practiceId: row.practice_id, count: row.practice_count };
     },
-    onSuccess: ({ count }) => {
-      // The answer is the new count, so it shows at once; the refetch confirms it.
-      queryClient.setQueryData(practiceKeys.count(userId), count);
+    onSuccess: ({ count }, { studyId }) => {
+      // The answer is the new count, and today's is now done, so both show at once; the
+      // refetch confirms them.
+      queryClient.setQueryData<PracticeStatus>(practiceKeys.status(userId, today()), {
+        count,
+        doneToday: true,
+        todayStudyId: studyId,
+      });
       void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
       void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
       return invalidateGroups(queryClient);

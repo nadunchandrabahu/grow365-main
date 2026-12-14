@@ -31,6 +31,7 @@ import {
 // rules mirroring R5 and the server checks, and the words for each SPEC §6 error.
 
 const ID = '00000000-0000-4000-8000-000000000001';
+const ID2 = '00000000-0000-4000-8000-000000000002';
 const GROUP = {
   id: ID,
   name: 'Morning Psalms',
@@ -53,6 +54,7 @@ describe('rows from the server', () => {
         memberCount: 3,
         imagePath: null,
         imageUrl: null,
+        everyone: false,
       },
     ]);
     expect(
@@ -69,6 +71,22 @@ describe('rows from the server', () => {
       'member',
     );
     expect(() => toMyGroups([{ role: 'member', joined_at: 'x', group: null }], url)).toThrow();
+  });
+
+  it('reads the everyone’s group, and lists it first in My groups (6.1l)', () => {
+    const LOU = { ...GROUP, id: '00000000-0000-4000-8000-00000000a000', everyone: true };
+    expect(toGroups([LOU], url)[0]?.everyone).toBe(true);
+    // A server without the column reads as an ordinary group.
+    expect(toGroups([GROUP], url)[0]?.everyone).toBe(false);
+    const mine = toMyGroups(
+      [
+        { role: 'owner', joined_at: '2026-12-01T08:00:00Z', group: GROUP },
+        { role: 'member', joined_at: '2026-11-01T08:00:00Z', group: LOU },
+        { role: 'member', joined_at: '2026-10-01T08:00:00Z', group: { ...GROUP, id: ID2 } },
+      ],
+      url,
+    );
+    expect(mine.map((group) => group.id)).toEqual([LOU.id, ID, ID2]);
   });
 
   it('gives a group with a picture its public URL, and one without none (6.1c)', () => {

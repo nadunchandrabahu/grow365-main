@@ -9,8 +9,10 @@ import {
   authErrorMessage,
   changePasswordErrorMessage,
   deleteAccountErrorMessage,
+  groupActionErrorMessage,
   isNetworkError,
   isOfflineError,
+  postErrorMessage,
   practiceErrorMessage,
   socialSignInMessage,
   studyErrorMessage,
@@ -292,6 +294,9 @@ describe('practiceErrorMessage ("I did it", task 6.1f)', () => {
   const server = (message: string) => ({ message, code: 'P0001' });
   it('explains each refusal the server gives, offline, and anything else', () => {
     expect(practiceErrorMessage(server('I_DID_IT_LIMIT'))).toMatch(/10 times in the last hour/);
+    expect(practiceErrorMessage(server('I_DID_IT_TODAY'))).toBe(
+      'You’ve already said “I did it” today. You can share your next one tomorrow.',
+    );
     expect(practiceErrorMessage(server('BLOCKED_CONTENT'))).toMatch(/words this community/);
     expect(practiceErrorMessage(server('NOT_MEMBER'))).toMatch(/no longer in one of these groups/);
     expect(practiceErrorMessage(server('STUDY_NOT_ACCESSIBLE'))).toBe(
@@ -303,6 +308,21 @@ describe('practiceErrorMessage ("I did it", task 6.1f)', () => {
     ).toMatch(/You’re offline. Your note is still here/);
     expect(practiceErrorMessage(server('raw text alice@test.local'))).toBe(
       'We couldn’t share it. Try again.',
+    );
+  });
+});
+
+describe('Lou’s updates refusals (6.1l)', () => {
+  const server = (message: string) => ({ message, code: 'P0001' });
+  it('explains READ_ONLY_GROUP and CANT_LEAVE', () => {
+    expect(postErrorMessage(server('READ_ONLY_GROUP'))).toBe(
+      'Only updates are posted in this group.',
+    );
+    expect(practiceErrorMessage(server('READ_ONLY_GROUP'))).toBe(
+      'Only updates are posted in this group.',
+    );
+    expect(groupActionErrorMessage(server('CANT_LEAVE'))).toBe(
+      'Everyone who uses Grow365 is in this group, so it can’t be left. You can mute it.',
     );
   });
 });

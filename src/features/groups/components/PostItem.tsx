@@ -50,7 +50,7 @@ type Props = {
  * rule. Plain rows rather than cards, so a long conversation reads like a conversation.
  * A post deleted by an admin keeps its place, author and time, with a muted line instead of its
  * words and no actions (6.1b); its replies stay under it.
- * An "I did it" share (6.1f, R13) is the one post that sits in a card: the head, heart and hands
+ * An "I did it" share (6.1f, R13) is the one post that sits in a card: the bolt (6.1h)
  * mark, "Amy put yesterday’s study into practice", the note and the study, so it stands out from
  * the conversation around it as something someone did, not something they said.
  */
@@ -276,7 +276,7 @@ function PracticeCard({
             },
           ]}
         >
-          <PracticeMark size={14} gap={1} color={colors.onAccent} />
+          <PracticeMark size={14} color={colors.onAccent} />
         </View>
         <Text style={[typography.label, styles.shrink, { color: colors.text }]}>
           {practiceHeadline(name, study)}

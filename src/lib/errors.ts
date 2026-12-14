@@ -208,9 +208,9 @@ export function journalErrorMessage(error: unknown): string {
   return JOURNAL_FAILED;
 }
 
-const BOOKMARK_OFFLINE = 'You’re offline. Connect to the internet to change the bookmark.';
-const BOOKMARK_NOT_ACCESSIBLE = 'This study can’t be bookmarked now.';
-const BOOKMARK_FAILED = 'We couldn’t change the bookmark. Try again.';
+const BOOKMARK_OFFLINE = 'You’re offline. Connect to the internet to change what’s saved.';
+const BOOKMARK_NOT_ACCESSIBLE = 'This study can’t be saved now.';
+const BOOKMARK_FAILED = 'We couldn’t change what’s saved. Try again.';
 
 /** add_bookmark / bookmark delete failures (task 3.3, SPEC §6). */
 export function bookmarkErrorMessage(error: unknown): string {
@@ -261,6 +261,9 @@ const NOT_IN_GROUP = 'You’re no longer in this group.';
 const BLOCKED_CONTENT =
   'Your post includes words this community doesn’t allow. Change them and try again.';
 
+/** Lou's updates (6.1l): only the people who post its updates can write there. */
+const READ_ONLY_GROUP = 'Only updates are posted in this group.';
+
 /** create_group_post and edit_group_post. */
 export function postErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;
@@ -272,6 +275,7 @@ export function postErrorMessage(error: unknown): string {
     return 'That study can’t be linked now. Choose another study or remove the link.';
   if (message === 'NOT_MEMBER') return NOT_IN_GROUP;
   if (message === 'NOT_FOUND') return 'That post has been removed.';
+  if (message === 'READ_ONLY_GROUP') return READ_ONLY_GROUP;
   if (message === 'INVALID_INPUT') return 'Write something first, in up to 2,000 characters.';
   return 'We couldn’t send your post. Try again.';
 }
@@ -281,6 +285,8 @@ export function practiceErrorMessage(error: unknown): string {
   if (isOfflineError(error))
     return 'You’re offline. Your note is still here. Share it when you’re connected.';
   const message = rpcMessage(error);
+  if (message === 'I_DID_IT_TODAY')
+    return 'You’ve already said “I did it” today. You can share your next one tomorrow.';
   if (message === 'I_DID_IT_LIMIT')
     return 'You’ve shared 10 times in the last hour. Wait a little, then share this one.';
   if (message === 'BLOCKED_CONTENT')
@@ -288,6 +294,7 @@ export function practiceErrorMessage(error: unknown): string {
   if (message === 'NOT_MEMBER')
     return 'You’re no longer in one of these groups. Close this and open it again to see your groups.';
   if (message === 'STUDY_NOT_ACCESSIBLE') return 'This study can’t be shared now.';
+  if (message === 'READ_ONLY_GROUP') return READ_ONLY_GROUP;
   if (message === 'INVALID_INPUT')
     return 'Say how you put it into practice, in up to 1,000 characters.';
   return 'We couldn’t share it. Try again.';
@@ -306,6 +313,8 @@ export function groupActionErrorMessage(error: unknown): string {
   const message = rpcMessage(error);
   if (message === 'OWNER_MUST_TRANSFER')
     return 'You started this group. Make another member the owner before you leave.';
+  if (message === 'CANT_LEAVE')
+    return 'Everyone who uses Grow365 is in this group, so it can’t be left. You can mute it.';
   if (message === 'NOT_OWNER') return 'Only the group’s owner can do that.';
   if (message === 'NOT_GROUP_ADMIN') return 'Only the group’s owner and admins can do that.';
   if (message === 'NOT_MEMBER') return 'They’re no longer in this group.';

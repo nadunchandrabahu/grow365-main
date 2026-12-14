@@ -6,7 +6,7 @@ import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated
 import { brandHeroBackground, HeroMonogram } from '@/components/BrandHero';
 import { memberCountLabel, type Group } from '@/features/groups/api/groups';
 import { LockMark } from '@/features/groups/components/GroupRow';
-import { panelAngle } from '@/features/groups/components/GroupTile';
+import { EVERYONE_FACT, panelAngle } from '@/features/groups/components/GroupTile';
 import { initialOf } from '@/features/groups/lib/initial';
 import { useTheme } from '@/theme';
 
@@ -19,11 +19,23 @@ export function GroupFactChips({
   lockTestID,
   accessTestID,
 }: {
-  group: Pick<Group, 'memberCount' | 'hasPassword'>;
+  group: Pick<Group, 'memberCount' | 'hasPassword' | 'everyone'>;
   lockTestID?: string;
   accessTestID?: string;
 }) {
   const { spacing } = useTheme();
+  if (group.everyone) {
+    // Lou's updates (6.1l): nobody joins it, everyone's in it.
+    return (
+      <View style={[styles.line, { gap: spacing.sm }]}>
+        <FactChip
+          icon={<ChipSymbol kind="members" />}
+          label={EVERYONE_FACT}
+          testID={accessTestID}
+        />
+      </View>
+    );
+  }
   return (
     <View style={[styles.line, { gap: spacing.sm }]}>
       <FactChip icon={<ChipSymbol kind="members" />} label={memberCountLabel(group.memberCount)} />

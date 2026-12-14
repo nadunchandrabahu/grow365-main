@@ -1,6 +1,9 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { unreadBadgeText } from '@/features/groups/api/unread';
+import { GroupsUnreadWatcher } from '@/features/groups/components/GroupsUnreadWatcher';
 import { InviteOpener } from '@/features/groups/components/InviteOpener';
+import { useTabBarUnreadStore } from '@/features/groups/lib/tabBarUnread';
 import { fontFamilies, useTheme } from '@/theme';
 
 /**
@@ -8,18 +11,24 @@ import { fontFamilies, useTheme } from '@/theme';
  * 2026-11-29): Material 3 on Android, the system bar on iOS (Liquid Glass on iOS 26, which
  * draws its own background). Brand colours and Lexend where the platform allows them.
  * InviteOpener (task 6.1d) opens a group invite link once the tabs are up.
+ * Groups carries a red count of new posts in groups that aren't muted (6.1i), "99+" past 99,
+ * and nothing at all at zero.
  */
 export default function TabsLayout() {
   const { colors } = useTheme();
   const contentStyle = { backgroundColor: colors.background };
+  const unreadTotal = useTabBarUnreadStore((state) => state.total);
   return (
     <>
       <InviteOpener />
+      <GroupsUnreadWatcher />
       <NativeTabs
         backgroundColor={colors.background}
         tintColor={colors.link}
         iconColor={{ default: colors.textMuted, selected: colors.link }}
         indicatorColor={colors.surface}
+        badgeBackgroundColor={colors.badge}
+        badgeTextColor={colors.onBadge}
         // Four tabs: Material would otherwise label only the selected one (Android).
         labelVisibilityMode="labeled"
         labelStyle={{
@@ -37,6 +46,11 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="groups" contentStyle={contentStyle}>
           <NativeTabs.Trigger.Label>Groups</NativeTabs.Trigger.Label>
+          {/* Left out at zero: expo-router ignores `hidden` once a badge has text, so a hidden "0"
+              still showed. */}
+          {unreadTotal > 0 ? (
+            <NativeTabs.Trigger.Badge>{unreadBadgeText(unreadTotal)}</NativeTabs.Trigger.Badge>
+          ) : null}
           <NativeTabs.Trigger.Icon
             sf={{ default: 'person.3', selected: 'person.3.fill' }}
             md="groups"

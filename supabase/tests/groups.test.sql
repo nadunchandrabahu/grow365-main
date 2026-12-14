@@ -6,6 +6,8 @@
 begin;
 select plan(147);
 
+-- The local seed makes Bob a poster in Lou's updates (6.1l), whose row every member would see.
+delete from public.group_posters;
 select tests.create_grow365_user('olive', 'Olive', 'UTC');
 select tests.create_grow365_user('mia', 'Mia', 'UTC');
 select tests.create_grow365_user('nate', 'Nate', 'UTC');
@@ -306,7 +308,8 @@ select is((select count(*)::int from public.group_members where group_id = (sele
   'a member reads her group''s members');
 select is((select count(*)::int from public.group_members where group_id = (select id from g where name = 'locked')), 0,
   'she can''t read another group''s members');
-select is((select count(*)::int from public.group_members), 5, 'only her groups'' members are visible at all');
+-- 5 in her group, and in Lou's updates (6.1l, every account is in it) only her own row.
+select is((select count(*)::int from public.group_members), 6, 'only her groups'' members are visible at all');
 select ok(private.is_group_member((select id from g where name = 'open')), 'the policy helper says she''s a member of open');
 select ok(not private.is_group_member((select id from g where name = 'locked')), 'and not of locked');
 update public.group_members set muted = true where group_id = (select id from g where name = 'open') and user_id = (select auth.uid());
@@ -394,12 +397,12 @@ insert into g values ('today', private.create_group(pg_temp.u('olive'), 'Daily R
 select private.join_group(pg_temp.u('mia'), pg_temp.gid('today'), null, '2026-11-18 08:01Z');
 select private.join_group(pg_temp.u('kiri'), pg_temp.gid('today'), null, '2026-11-18 08:02Z');
 select private.join_group(pg_temp.u('pat'), pg_temp.gid('today'), null, '2026-11-18 08:03Z');
-insert into public.study_views (user_id, study_id, total_seconds, completed, completed_at) values
-  (pg_temp.u('olive'), (select id from public.studies where study_date = '2026-11-18'), 30, true, '2026-11-18 09:00Z'),
-  (pg_temp.u('mia'), (select id from public.studies where study_date = '2026-11-17'), 30, true, '2026-11-17 09:00Z'),
-  (pg_temp.u('mia'), (select id from public.studies where study_date = '2026-11-18'), 10, false, null),
-  (pg_temp.u('kiri'), (select id from public.studies where study_date = '2026-11-19'), 30, true, '2026-11-18 10:00Z'),
-  (pg_temp.u('pat'), (select id from public.studies where study_date = '2026-11-19'), 30, true, '2026-11-18 10:00Z');
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed, completed_at) values
+  (pg_temp.u('olive'), (select id from public.studies where study_date = '2026-11-18'), '2026-11-18', 30, true, '2026-11-18 09:00Z'),
+  (pg_temp.u('mia'), (select id from public.studies where study_date = '2026-11-17'), '2026-11-17', 30, true, '2026-11-17 09:00Z'),
+  (pg_temp.u('mia'), (select id from public.studies where study_date = '2026-11-18'), '2026-11-18', 10, false, null),
+  (pg_temp.u('kiri'), (select id from public.studies where study_date = '2026-11-19'), '2026-11-19', 30, true, '2026-11-18 10:00Z'),
+  (pg_temp.u('pat'), (select id from public.studies where study_date = '2026-11-19'), '2026-11-19', 30, true, '2026-11-18 10:00Z');
 
 select results_eq(
   $$ select title, member_count, completed_count, completed_user_ids

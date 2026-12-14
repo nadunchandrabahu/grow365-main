@@ -1,10 +1,11 @@
 -- "I did it" (6.1f, SPEC R13, §5, §6; the human's request and decisions, 2026-12-13):
 -- practice_reports (server only, counted through practice_count), the 'practice' post kind
--- written only by record_practice, edits and deletes that keep a share together, the 10-an-hour
--- limit, one push call per share, and the two push switches.
+-- written only by record_practice, edits and deletes that keep a share together, one a day on the
+-- person's local day (6.1h, practice_status), the 10-an-hour limit, one push call per share, and
+-- the two push switches.
 -- RPC bodies run as the server at T = 2026-11-18 13:30 UTC. Rolled back at the end.
 begin;
-select plan(66);
+select plan(87);
 
 delete from vault.secrets where name in ('notify_group_post_url', 'notify_group_post_secret');
 
@@ -13,10 +14,14 @@ select tests.create_grow365_user('mia', 'Mia', 'UTC');
 select tests.create_grow365_user('nate', 'Nate', 'UTC');
 select tests.create_grow365_user('rae', 'Rae', 'UTC');
 select tests.create_grow365_user('sam', 'Sam', 'UTC');
+select tests.create_grow365_user('kai', 'Kai', 'Pacific/Kiritimati');
+select tests.create_grow365_user('hal', 'Hal', 'Pacific/Honolulu');
+select tests.create_grow365_user('dee', 'Dee', 'America/New_York');
 
 delete from public.studies;
 insert into public.studies (study_date, title, express_url) values
   ('2026-11-18', 'Today', 'https://new.express.adobe.com/webpage/p18'),
+  ('2026-11-01', 'DST Sunday', 'https://new.express.adobe.com/webpage/p01n'),
   ('2026-10-01', 'Long ago', 'https://new.express.adobe.com/webpage/p01');
 insert into public.blocked_terms (term) values ('badword') on conflict do nothing;
 
@@ -86,13 +91,13 @@ select is(private.practice_count(pg_temp.u('olive')), 1, 'the count is 1');
 
 select results_eq(
   $$ select practice_count from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'),
-       'Did it again, just for me.', '{}', '2026-11-18 13:31Z') $$,
+       'Did it again, just for me.', '{}', '2026-11-19 13:31Z') $$,
   $$ values (2) $$,
-  'with no group it still counts (the same study again: unlimited)');
+  'with no group it still counts (the same study again, the next day)');
 select is((select count(*)::int from public.group_posts p join public.practice_reports r on r.id = p.practice_id
             where r.note = 'Did it again, just for me.'), 0, '... and posts nothing');
 insert into s select 'twice', practice_id from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'),
-  'Twice in the list.', array[pg_temp.gid('g1'), pg_temp.gid('g1')], '2026-11-18 13:32Z');
+  'Twice in the list.', array[pg_temp.gid('g1'), pg_temp.gid('g1')], '2026-11-17 13:32Z');
 select is((select count(*)::int from public.group_posts p where p.practice_id = pg_temp.sid('twice')),
   1, 'a group named twice gets one post');
 
@@ -114,9 +119,50 @@ select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg
   'P0001', 'NOT_MEMBER', 'a group the person isn''t in is refused');
 select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg_temp.study('Long ago'), 'Old one', '{}', '2026-11-18 13:33Z') $$,
   'P0001', 'STUDY_NOT_ACCESSIBLE', 'a study the person can''t open is refused (R1/R2)');
-select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'), 'That was a badword moment', '{}', '2026-11-18 13:33Z') $$,
+select throws_ok($$ select * from private.record_practice(pg_temp.u('nate'), pg_temp.study('Today'), 'That was a badword moment', '{}', '2026-11-18 13:33Z') $$,
   'P0001', 'BLOCKED_CONTENT', 'a note with a blocked term is refused, even with no group');
 select is(private.practice_count(pg_temp.u('olive')), 3, 'refused shares saved nothing');
+
+-- One a day, on the person's local day (6.1h) --------------------------------------------------------
+select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'), 'Again today',
+    array[pg_temp.gid('g1')], '2026-11-19 20:00Z') $$,
+  'P0001', 'I_DID_IT_TODAY', 'a second share on the same local day is refused (I_DID_IT_TODAY)');
+select is(private.practice_count(pg_temp.u('olive')), 3, '... and saves nothing');
+select is((select practice_count from private.record_practice(pg_temp.u('mia'), pg_temp.study('Today'), 'Mine too.', '{}', '2026-11-18 13:40Z')),
+  1, 'another person''s share that day doesn''t block');
+-- UTC+14: local midnight is 10:00 UTC the day before.
+select is((select practice_count from private.record_practice(pg_temp.u('kai'), pg_temp.study('Today'), 'Late night.', '{}', '2026-11-17 09:59Z')),
+  1, 'UTC+14: a share at 23:59 local');
+select is((select practice_count from private.record_practice(pg_temp.u('kai'), pg_temp.study('Today'), 'New day.', '{}', '2026-11-17 10:00Z')),
+  2, 'UTC+14: one minute later it''s the next local day, so it''s allowed');
+select throws_ok($$ select * from private.record_practice(pg_temp.u('kai'), pg_temp.study('Today'), 'Same day.', '{}', '2026-11-18 09:59Z') $$,
+  'P0001', 'I_DID_IT_TODAY', 'UTC+14: refused again until 23:59 local that day');
+-- UTC-10: local midnight is 10:00 UTC the same day.
+select is((select practice_count from private.record_practice(pg_temp.u('hal'), pg_temp.study('Today'), 'Early.', '{}', '2026-11-18 10:00Z')),
+  1, 'UTC-10: a share at 00:00 local');
+select throws_ok($$ select * from private.record_practice(pg_temp.u('hal'), pg_temp.study('Today'), 'Late.', '{}', '2026-11-19 09:59Z') $$,
+  'P0001', 'I_DID_IT_TODAY', 'UTC-10: 09:59 UTC the next day is still the same local day');
+select is((select practice_count from private.record_practice(pg_temp.u('hal'), pg_temp.study('Today'), 'Next.', '{}', '2026-11-19 10:00Z')),
+  2, 'UTC-10: allowed from local midnight');
+-- New York leaves daylight saving at 02:00 on 1 November 2026 (UTC-4, then UTC-5).
+select is((select practice_count from private.record_practice(pg_temp.u('dee'), pg_temp.study('DST Sunday'), 'Before.', '{}', '2026-11-01 04:30Z')),
+  1, 'DST: a share at 00:30 local (UTC-4)');
+select throws_ok($$ select * from private.record_practice(pg_temp.u('dee'), pg_temp.study('DST Sunday'), 'After.', '{}', '2026-11-02 04:30Z') $$,
+  'P0001', 'I_DID_IT_TODAY', 'DST: 04:30 UTC the next day is 23:30 local (UTC-5), the same day');
+select is((select practice_count from private.record_practice(pg_temp.u('dee'), pg_temp.study('DST Sunday'), 'Monday.', '{}', '2026-11-02 05:00Z')),
+  2, 'DST: allowed from local midnight (UTC-5)');
+select results_eq($$ select * from private.practice_status(pg_temp.u('kai'), '2026-11-18 09:00Z') $$,
+  $$ values (2, true, pg_temp.study('Today')) $$, 'practice_status: the count, done today on the local day, and the study it was for (6.1k)');
+select results_eq($$ select * from private.practice_status(pg_temp.u('kai'), '2026-11-18 10:00Z') $$,
+  $$ values (2, false, null::uuid) $$, 'practice_status: not done once the next local day starts, and no study');
+select results_eq($$ select * from private.practice_status(pg_temp.u('dee'), '2026-11-02 06:00Z') $$,
+  $$ values (2, true, pg_temp.study('DST Sunday')) $$, 'practice_status: the study is the one shared that day (6.1k)');
+update public.practice_reports set study_id = null
+ where user_id = pg_temp.u('hal') and created_at = '2026-11-19 10:00Z';
+select results_eq($$ select * from private.practice_status(pg_temp.u('hal'), '2026-11-19 12:00Z') $$,
+  $$ values (2, true, null::uuid) $$, 'practice_status: done, with no study once the share''s study is gone (6.1k)');
+select results_eq($$ select * from private.practice_status(pg_temp.u('hal'), '2026-11-18 12:00Z') $$,
+  $$ values (2, true, pg_temp.study('Today')) $$, 'practice_status: an earlier day gives that day''s study (6.1k)');
 
 select throws_ok($$ select private.create_group_post(pg_temp.u('olive'), pg_temp.gid('g1'), 'practice', 'Sneaky',
     pg_temp.study('Today'), null, '2026-11-18 13:34Z') $$,
@@ -132,6 +178,10 @@ select results_eq(
   $$ select practice_count from public.record_practice(pg_temp.study('Today'), 'Through the app.', array[pg_temp.gid('g1')]) $$,
   $$ values (4) $$,
   'record_practice() shares as the caller and returns the new count');
+select results_eq($$ select * from public.practice_status() $$, $$ values (4, true, pg_temp.study('Today')) $$,
+  'practice_status() gives the caller''s count, that today''s is done and its study');
+select throws_ok($$ select * from public.record_practice(pg_temp.study('Today'), 'Again through the app.', '{}') $$,
+  'P0001', 'I_DID_IT_TODAY', 'record_practice() refuses a second share today');
 select throws_ok($$ select * from public.practice_reports $$, '42501', null,
   'the caller can''t read practice_reports directly');
 select tests.clear_authentication();
@@ -139,10 +189,15 @@ reset role;
 select tests.authenticate_as('mia');
 select throws_ok($$ select private.practice_count(pg_temp.u('olive')) $$, 'P0001', 'NOT_ALLOWED',
   'nobody can read someone else''s count');
+select throws_ok($$ select * from private.practice_status(pg_temp.u('olive'), now()) $$, 'P0001', 'NOT_ALLOWED',
+  'nobody can read someone else''s status');
+select results_eq($$ select * from public.practice_status() $$, $$ values (1, false, null::uuid) $$,
+  'practice_status() is per caller: Mia hasn''t shared today');
 select tests.clear_authentication();
 reset role;
 set local role anon;
 select throws_ok($$ select public.practice_count() $$, '42501', null, 'anon can''t call practice_count');
+select throws_ok($$ select * from public.practice_status() $$, '42501', null, 'anon can''t call practice_status');
 reset role;
 
 -- Who sees the posts (the same read policy as every post) ------------------------------------------
@@ -250,24 +305,28 @@ select tests.clear_authentication();
 reset role;
 
 -- The limit: 10 shares an hour, deleted ones included --------------------------------------------------
-select private.record_practice(pg_temp.u('rae'), pg_temp.study('Today'), 'Share ' || n, '{}', '2026-11-18 15:00Z'::timestamptz + n * interval '1 minute')
-  from generate_series(0, 9) as n;
-select is(private.practice_shares_last_hour(pg_temp.u('rae'), '2026-11-18 15:30Z'), 10,
-  'practice_shares_last_hour counts the shares of the past hour');
+-- Deleting frees the day (6.1h), so share-and-delete is the one way to reach it.
+do $$
+begin
+  for n in 0..9 loop
+    perform private.delete_practice(pg_temp.u('sam'),
+      (select practice_id from private.record_practice(pg_temp.u('sam'), pg_temp.study('Today'), 'Group share ' || n,
+         array[pg_temp.gid('g1')], '2026-11-18 15:00Z'::timestamptz + n * interval '1 minute')),
+      '2026-11-18 15:00:30Z'::timestamptz + n * interval '1 minute');
+  end loop;
+end $$;
+select is(private.practice_shares_last_hour(pg_temp.u('sam'), '2026-11-18 15:30Z'), 10,
+  'deleting frees the day, and practice_shares_last_hour still counts the deleted shares of the past hour');
 select ok(
   not has_function_privilege('authenticated', 'private.practice_shares_last_hour(uuid, timestamptz)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'private.practice_reports_check_terms()', 'EXECUTE')
-  and not has_function_privilege('authenticated', 'private.valid_practice_note(text)', 'EXECUTE'),
+  and not has_function_privilege('authenticated', 'private.valid_practice_note(text)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.practice_done_today(uuid, timestamptz)', 'EXECUTE'),
   'the helpers stay server-only');
-select throws_ok($$ select * from private.record_practice(pg_temp.u('rae'), pg_temp.study('Today'), 'Eleventh', '{}', '2026-11-18 15:30Z') $$,
-  'P0001', 'I_DID_IT_LIMIT', 'the 11th share within an hour is refused (I_DID_IT_LIMIT)');
-select is((select practice_count from private.record_practice(pg_temp.u('rae'), pg_temp.study('Today'), 'An hour on', '{}', '2026-11-18 16:00:30Z')),
-  11, 'once the first slides out of the hour, sharing works again');
-select private.record_practice(pg_temp.u('sam'), pg_temp.study('Today'), 'Group share ' || n, array[pg_temp.gid('g1')], '2026-11-18 15:00Z'::timestamptz + n * interval '1 minute')
-  from generate_series(0, 9) as n;
-select private.delete_practice(pg_temp.u('sam'), r.id, '2026-11-18 15:20Z') from public.practice_reports r where r.user_id = pg_temp.u('sam');
 select throws_ok($$ select * from private.record_practice(pg_temp.u('sam'), pg_temp.study('Today'), 'Again', array[pg_temp.gid('g1')], '2026-11-18 15:30Z') $$,
-  'P0001', 'I_DID_IT_LIMIT', 'deleting shares doesn''t reset the hour (no flood of pushes)');
+  'P0001', 'I_DID_IT_LIMIT', 'the 11th share within an hour is refused, deleted ones included (no flood of pushes)');
+select is((select practice_count from private.record_practice(pg_temp.u('sam'), pg_temp.study('Today'), 'An hour on', array[pg_temp.gid('g1')], '2026-11-18 16:00:30Z')),
+  1, 'once the first slides out of the hour, sharing works again');
 
 -- One push call per share ---------------------------------------------------------------------------
 select vault.create_secret('http://notify.test/functions/v1/notify-group-post', 'notify_group_post_url');
@@ -279,7 +338,7 @@ select is(pg_temp.queued(), (select n from q) + 1, 'a share to two groups queues
 select is((select convert_from(body, 'utf8')::jsonb from net.http_request_queue order by id desc limit 1),
   pg_catalog.jsonb_build_object('practice_id', pg_temp.sid('olive-3')),
   'the call carries only the share''s id (notify_new_group_post skips practice posts)');
-select private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'), 'Just for me.', '{}', '2026-11-18 16:01Z');
+select private.record_practice(pg_temp.u('nate'), pg_temp.study('Today'), 'Just for me.', '{}', '2026-11-19 16:01Z');
 select is(pg_temp.queued(), (select n from q) + 1, 'a share with no group queues nothing');
 
 -- The switches ------------------------------------------------------------------------------------------

@@ -68,7 +68,10 @@ beforeEach(() => {
     data: [{ practice_id: PRACTICE_ID, practice_count: 5 }],
     error: null,
   };
-  fake.rpcResults.practice_count = { data: 5, error: null };
+  fake.rpcResults.practice_status = {
+    data: [{ practice_count: 5, done_today: false, today_study_id: null }],
+    error: null,
+  };
   jest.mocked(getSupabase).mockReturnValue(fake.client);
 });
 
@@ -113,6 +116,28 @@ describe('DidItSheet', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen).toHavePathname('/'));
+  });
+
+  it('never offers Lou’s updates, which is read only (6.1l)', async () => {
+    memberships = [
+      {
+        role: 'member',
+        joined_at: '2026-11-01T08:00:00+00:00',
+        group: {
+          id: '00000000-0000-4000-8000-00000000a000',
+          name: "Lou's updates",
+          description: 'Updates by Lucien Fortier',
+          has_password: false,
+          member_count: 1240,
+          everyone: true,
+        },
+      } as ReturnType<typeof group>,
+      ...memberships,
+    ];
+    await openSheet();
+    expect(await screen.findByRole('checkbox', { name: 'Share with Family Study' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: "Share with Lou's updates" })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share with 2 groups' })).toBeOnTheScreen();
   });
 
   it('leaves out a group that is tapped, and keeps it private when none are left', async () => {
@@ -164,6 +189,7 @@ describe('DidItSheet', () => {
 
   it.each([
     [serverError('I_DID_IT_LIMIT'), /10 times in the last hour/],
+    [serverError('I_DID_IT_TODAY'), /already said “I did it” today/],
     [serverError('BLOCKED_CONTENT'), /words this community doesn’t allow/],
     [OFFLINE, /You’re offline. Your note is still here/],
   ])('keeps the note and explains a refusal (%#)', async (error, message) => {

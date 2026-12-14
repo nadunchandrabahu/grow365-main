@@ -1,7 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
+import { AccessibilityInfo } from 'react-native';
 import { renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
 import * as dates from '@/lib/dates';
+import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
@@ -30,6 +33,7 @@ const VALID_ENV: EnvResult = {
     sentryDsn: null,
   },
 };
+const ALICE_ID = fakeSession().user.id;
 const SERVER_ERROR = { message: 'boom', code: 'XX000', details: '', hint: '' };
 
 let fake: ReturnType<typeof createFakeSupabase>;
@@ -45,7 +49,10 @@ beforeEach(async () => {
     data: [{ current: 2, longest: 5, today_completed: false }],
     error: null,
   };
-  fake.rpcResults.practice_count = { data: 3, error: null };
+  fake.rpcResults.practice_status = {
+    data: [{ practice_count: 3, done_today: false, today_study_id: null }],
+    error: null,
+  };
   jest.mocked(getSupabase).mockReturnValue(fake.client);
 });
 
@@ -72,25 +79,93 @@ describe('Home: the "I did it" chip', () => {
   });
 
   it('says "1 study" for the first one', async () => {
-    fake.rpcResults.practice_count = { data: 1, error: null };
+    fake.rpcResults.practice_status = {
+      data: [{ practice_count: 1, done_today: false, today_study_id: null }],
+      error: null,
+    };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     expect(await screen.findByLabelText('You’ve put 1 study into practice')).toHaveTextContent('1');
   });
 
   it('stays hidden at 0', async () => {
-    fake.rpcResults.practice_count = { data: 0, error: null };
+    fake.rpcResults.practice_status = {
+      data: [{ practice_count: 0, done_today: false, today_study_id: null }],
+      error: null,
+    };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     expect(await screen.findByTestId('streak-chip')).toBeOnTheScreen();
-    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_count'));
+    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_status'));
     expect(screen.queryByTestId('practice-chip')).toBeNull();
   });
 
   it('stays hidden when the count can’t load', async () => {
-    fake.rpcResults.practice_count = { data: null, error: SERVER_ERROR };
+    fake.rpcResults.practice_status = { data: null, error: SERVER_ERROR };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     expect(await screen.findByTestId('streak-chip')).toBeOnTheScreen();
-    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_count'));
+    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_status'));
     expect(screen.queryByTestId('practice-chip')).toBeNull();
+  });
+});
+
+/** Real time passing (the burst waits CELEBRATE_AFTER_MS before it plays). */
+async function waitPast(ms: number) {
+  const start = Date.now();
+  await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(ms), {
+    timeout: ms + 1000,
+  });
+}
+
+describe('Home: the "I did it" chip bursts when the count goes up (6.1h)', () => {
+  const seenKey = (userId: string) => `grow365-practice-seen-${userId}`;
+  const status = (count: number, doneToday = false) => ({
+    data: [{ practice_count: count, done_today: doneToday, today_study_id: null }],
+    error: null,
+  });
+
+  beforeEach(() => {
+    jest.mocked(Haptics.notificationAsync).mockClear();
+  });
+
+  it('shows the bolt and the count', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    const chip = await screen.findByTestId('practice-chip');
+    expect(
+      within(chip).getByTestId('practice-chip-bolt', { includeHiddenElements: true }),
+    ).toBeOnTheScreen();
+  });
+
+  it('bursts once, with a haptic and an announcement, for a share made while Home was away', async () => {
+    const userId = ALICE_ID;
+    await AsyncStorage.setItem(seenKey(userId), '2');
+    fake.rpcResults.practice_status = status(3, true);
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByLabelText('You’ve put 3 studies into practice');
+    await waitFor(() => expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1));
+    expect(Haptics.notificationAsync).toHaveBeenCalledWith(
+      Haptics.NotificationFeedbackType.Success,
+    );
+    expect(announce).toHaveBeenCalledWith('You’ve put 3 studies into practice.');
+    await waitFor(() => expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenKey(userId), '3'));
+  });
+
+  it('doesn’t burst on a first open on this device, and remembers what it showed', async () => {
+    const userId = ALICE_ID;
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByLabelText('You’ve put 3 studies into practice');
+    await waitFor(() => expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenKey(userId), '3'));
+    await waitPast(CELEBRATE_AFTER_MS + 100);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t burst when the count went down (a share deleted)', async () => {
+    const userId = ALICE_ID;
+    await AsyncStorage.setItem(seenKey(userId), '5');
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByLabelText('You’ve put 3 studies into practice');
+    await waitFor(() => expect(AsyncStorage.setItem).toHaveBeenCalledWith(seenKey(userId), '3'));
+    await waitPast(CELEBRATE_AFTER_MS + 100);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
   });
 });
 
@@ -112,7 +187,10 @@ describe('Profile: the "I did it" count', () => {
   });
 
   it('says "1 time" for the first one', async () => {
-    fake.rpcResults.practice_count = { data: 1, error: null };
+    fake.rpcResults.practice_status = {
+      data: [{ practice_count: 1, done_today: false, today_study_id: null }],
+      error: null,
+    };
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     expect(
       within(await statSays('Put into practice, 1 time')).getByText('1 time'),
@@ -120,7 +198,7 @@ describe('Profile: the "I did it" count', () => {
   });
 
   it('shows a dash while it can’t load', async () => {
-    fake.rpcResults.practice_count = { data: null, error: SERVER_ERROR };
+    fake.rpcResults.practice_status = { data: null, error: SERVER_ERROR };
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     expect(
       within(await statSays('Put into practice, not loaded')).getByText('–'),

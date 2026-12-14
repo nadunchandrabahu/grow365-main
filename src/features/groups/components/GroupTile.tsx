@@ -10,6 +10,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { memberCountLabel, type Group, type GroupRole } from '@/features/groups/api/groups';
+import { unreadLabel, type GroupUnread } from '@/features/groups/api/unread';
+import { UnreadBadge } from '@/features/groups/components/UnreadBadge';
 import { initialOf } from '@/features/groups/lib/initial';
 import { useTheme, withAlpha } from '@/theme';
 
@@ -44,7 +46,8 @@ export function panelAngle(id: string): number {
  * One group in the My groups and Discover grids (redesign, 2026-12-03): a card with the group's
  * picture on top (or its first letter on a brand-blue panel), then the name, the opening of the
  * description, how many people are in it and the person's place in it. A lock on the picture marks
- * groups that ask for a password. Press feedback is a small settle (UI thread); tiles rise in one
+ * groups that ask for a password (top left, since 6.1i). In My groups, a red count on the card's
+ * top-right corner says how many posts are new (6.1i; grey for a muted group). Press feedback is a small settle (UI thread); tiles rise in one
  * after another when the list appears (first screenful only; a fade alone with Reduce Motion).
  */
 export function GroupTile({
@@ -53,6 +56,7 @@ export function GroupTile({
   role,
   index,
   width,
+  unread = null,
   onPress,
 }: {
   group: Group;
@@ -62,6 +66,8 @@ export function GroupTile({
   /** Position in the list, for the entrance's order. */
   index: number;
   width: number;
+  /** New posts in the group (My groups only); nothing shows at zero or while they load. */
+  unread?: GroupUnread | null;
   onPress: () => void;
 }) {
   const { colors, spacing, typography, radii } = useTheme();
@@ -70,10 +76,14 @@ export function GroupTile({
   // (2026-12-04), so only a special place in the group is said.
   const standing =
     role === 'owner' ? 'You started this group' : role === 'admin' ? 'You’re an admin' : null;
+  const unreadTotal = unread?.total ?? 0;
+  // The everyone's group (6.1l) says so instead of a count: every account is in it.
+  const membersFact = group.everyone ? EVERYONE_FACT : memberCountLabel(group.memberCount);
   const label = [
     group.name,
+    unreadTotal > 0 ? unreadLabel(unreadTotal) : null,
     group.hasPassword ? 'Asks for a password' : null,
-    memberCountLabel(group.memberCount),
+    membersFact,
     standing,
   ]
     .filter(Boolean)
@@ -93,12 +103,15 @@ export function GroupTile({
       >
         {({ pressed }) => (
           <Animated.View
+            testID={`${testID}-card`}
             style={[
               styles.card,
               {
                 borderRadius: radii.lg,
                 backgroundColor: colors.surface,
-                borderColor: colors.border,
+                // The everyone's group is outlined in the brand blue (6.1l, the human's request).
+                borderColor: group.everyone ? colors.link : colors.border,
+                borderWidth: group.everyone ? 2 : StyleSheet.hairlineWidth,
                 opacity: pressed ? 0.9 : 1,
                 transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }],
                 transitionProperty: ['transform', 'opacity'],
@@ -134,10 +147,10 @@ export function GroupTile({
                     tintColor={colors.textMuted}
                   />
                   <Text
-                    style={[typography.caption, { color: colors.textMuted }]}
+                    style={[typography.caption, styles.factText, { color: colors.textMuted }]}
                     maxFontSizeMultiplier={1.6}
                   >
-                    {memberCountLabel(group.memberCount)}
+                    {membersFact}
                   </Text>
                 </View>
                 {standing ? (
@@ -154,9 +167,19 @@ export function GroupTile({
           </Animated.View>
         )}
       </Pressable>
+      <UnreadBadge
+        testID={`${testID}-unread`}
+        total={unreadTotal}
+        muted={unread?.muted ?? false}
+        ring
+        style={styles.unread}
+      />
     </Animated.View>
   );
 }
+
+/** What the everyone's group's tile says in place of its member count (6.1l). */
+export const EVERYONE_FACT = 'Everyone’s in this group';
 
 /** The tile's picture, or the group's first letter on a brand-blue panel; a lock if it asks. */
 function TileMedia({ group, testID }: { group: Group; testID: string }) {
@@ -201,7 +224,7 @@ function TileMedia({ group, testID }: { group: Group; testID: string }) {
             styles.lock,
             {
               top: spacing.sm,
-              right: spacing.sm,
+              left: spacing.sm,
               backgroundColor: withAlpha(colors.scrim, 0.72),
             },
           ]}
@@ -248,7 +271,11 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   facts: { marginTop: 'auto' },
   fact: { flexDirection: 'row', alignItems: 'center' },
+  // Wraps inside the tile ("Everyone’s in this group" is wider than a half-width tile).
+  factText: { flexShrink: 1 },
   standing: { flexShrink: 1 },
+  // Over the card's top-right corner, like a phone's app badge.
+  unread: { position: 'absolute', top: -6, right: -6 },
   lock: {
     position: 'absolute',
     width: 28,

@@ -168,12 +168,12 @@ env:
 - takeScreenshot: screens/group-locked-joined-light
 - back
 
-# Both are in My groups.
+# Both are in My groups, after Lou's updates (6.1l).
 - tapOn:
     id: groups-segment-mine
 - extendedWaitUntil:
     visible:
-      id: groups-mine-1
+      id: groups-mine-2
     timeout: 15000
 - assertVisible: Morning Psalms
 - assertVisible: Romans Reading Circle

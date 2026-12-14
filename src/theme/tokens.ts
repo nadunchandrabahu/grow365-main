@@ -30,6 +30,10 @@ export const palette = {
   orangeText: '#9A5200',
   dangerLight: '#A12B2B', // 6.4:1 on cream
   dangerDark: '#FF8A80', // 6.4:1 on navy800
+  // Unread badges (6.1i): the usual red count in every theme, white on it 5.0:1; grey when the
+  // group is muted (white on it 5.4:1).
+  badgeRed: '#D32F2F',
+  badgeGray: '#5F6B7A',
 
   // Olive theme (2026-12-04): sage paper, deep olive ink and buttons, the brand orange as its
   // accent. "I am like a green olive tree in the house of God" (Psalm 52:8).

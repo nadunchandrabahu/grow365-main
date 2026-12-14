@@ -68,15 +68,15 @@ update public.app_config set value = '"two weeks"' where key = 'special_window_d
 select is(private.special_window_days(), 14, 'a value that isn''t a number falls back to 14');
 update public.app_config set value = '14' where key = 'special_window_days';
 
--- 3. study_in_window ------------------------------------------------------------------------------
+-- 3. study_open (6.1m replaced study_in_window; yearly repeats are in yearly_studies.test.sql) ----
 select results_eq(
-  $$ select private.study_in_window(d::date, l, t::date)
-       from (values ('2026-12-25', null, '2026-12-24'), ('2026-12-25', null, '2026-12-27'),
-                    ('2026-12-25', 'Christmas', '2026-12-11'), ('2026-12-25', 'Christmas', '2026-12-10'),
-                    ('2026-12-25', 'Christmas', '2027-01-08'), ('2026-12-25', 'Christmas', '2027-01-09'),
-                    (null, 'Christmas', '2026-12-25')) v(d, l, t) $$,
+  $$ select private.study_open(pg_temp.sid(t), d::date)
+       from (values ('Daily for Christmas Day', '2026-12-24'), ('Daily for Christmas Day', '2026-12-27'),
+                    ('The Word became flesh', '2026-12-11'), ('The Word became flesh', '2026-12-10'),
+                    ('The Word became flesh', '2027-01-08'), ('The Word became flesh', '2027-01-09'),
+                    ('No such study', '2026-12-25')) v(t, d) $$,
   $$ values (true), (false), (true), (false), (true), (false), (false) $$,
-  'study_in_window: daily ±1 day; special 14 days each side, inclusive; no date → closed');
+  'study_open: daily ±1 day; special 14 days each side, inclusive; no study → closed');
 
 -- 4. can_access_study (R14) -----------------------------------------------------------------------
 select ok(private.can_access_study(pg_temp.u('ann'), pg_temp.sid('The Word became flesh'), '2026-12-11 12:00Z'),
@@ -115,14 +115,14 @@ select results_eq(
   $$ values ('Daily for Christmas Eve'::text, -1), ('Daily for Christmas Day'::text, 0) $$,
   'home_studies shows the daily studies only, not the special on the same date');
 
-insert into public.study_views (user_id, study_id, total_seconds, completed, completed_at)
-  values (pg_temp.u('bo'), pg_temp.sid('The Word became flesh'), 60, true, '2026-12-25 09:00Z');
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed, completed_at)
+  values (pg_temp.u('bo'), pg_temp.sid('The Word became flesh'), '2026-12-25', 60, true, '2026-12-25 09:00Z');
 select results_eq(
   $$ select current, today_completed from private.streak(pg_temp.u('bo'), '2026-12-25 12:00Z') $$,
   $$ values (0, false) $$,
   'R4: finishing only the Christmas special doesn''t count for the streak');
-insert into public.study_views (user_id, study_id, total_seconds, completed, completed_at)
-  values (pg_temp.u('bo'), pg_temp.sid('Daily for Christmas Day'), 60, true, '2026-12-25 10:00Z');
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed, completed_at)
+  values (pg_temp.u('bo'), pg_temp.sid('Daily for Christmas Day'), '2026-12-25', 60, true, '2026-12-25 10:00Z');
 select results_eq(
   $$ select current, today_completed from private.streak(pg_temp.u('bo'), '2026-12-25 12:00Z') $$,
   $$ values (1, true) $$,
@@ -131,8 +131,8 @@ select results_eq(
 create temp table g (id uuid);
 insert into g values (private.create_group(pg_temp.u('ann'), 'Advent Group', '', null, '2026-12-01 08:00Z'));
 insert into public.group_members (group_id, user_id, role) values ((select id from g), pg_temp.u('kiri'), 'member');
-insert into public.study_views (user_id, study_id, total_seconds, completed, completed_at)
-  values (pg_temp.u('ann'), pg_temp.sid('The Word became flesh'), 60, true, '2026-12-25 09:00Z');
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed, completed_at)
+  values (pg_temp.u('ann'), pg_temp.sid('The Word became flesh'), '2026-12-25', 60, true, '2026-12-25 09:00Z');
 select results_eq(
   $$ select study_id, title, completed_count from private.group_today(pg_temp.u('ann'), (select id from g), '2026-12-25 12:00Z') $$,
   $$ values (pg_temp.sid('Daily for Christmas Day'), 'Daily for Christmas Day'::text, 0) $$,
@@ -154,8 +154,10 @@ select results_eq(
   $$ select special_label, is_open from private.home_specials(pg_temp.u('ann'), '2026-11-01 12:00Z') $$,
   $$ values ('Christmas'::text, false) $$,
   'home_specials: none open yet, so just the next one (Christmas), closed');
-select is((select count(*)::integer from private.home_specials(pg_temp.u('ann'), '2027-05-01 12:00Z')), 0,
-  'home_specials: nothing open and nothing ahead → no rows (the empty card)');
+select results_eq(
+  $$ select special_label, study_date, is_open from private.home_specials(pg_temp.u('ann'), '2027-05-01 12:00Z') $$,
+  $$ values ('Christmas'::text, '2027-12-25'::date, false) $$,
+  'home_specials: after the last one, Christmas comes round again (6.1m: specials repeat yearly)');
 select ok(not exists (select 1 from private.home_specials(pg_temp.u('ann'), '2026-12-30 12:00Z') where title = 'Not ready yet'),
   'home_specials leaves out unpublished specials');
 select results_eq(
@@ -230,7 +232,7 @@ set local role anon;
 select throws_ok($$ select * from public.home_specials() $$, '42501', null, 'anon can''t call home_specials()');
 reset role;
 select ok(not has_function_privilege('authenticated', 'private.special_window_days()', 'execute')
-          and not has_function_privilege('authenticated', 'private.study_in_window(date, text, date)', 'execute'),
+          and not has_function_privilege('authenticated', 'private.study_open(uuid, date)', 'execute'),
   'the window helpers stay server-only');
 
 select * from finish();

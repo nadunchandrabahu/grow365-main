@@ -19,7 +19,7 @@ import { useTheme } from '@/theme';
 const DELETED_ITEMS = [
   'Your profile and photo',
   'Your journal entries',
-  'Your bookmarks and reading history, including your streak',
+  'Your saved studies and reading history, including your streak',
   'Your group memberships, messages and questions',
 ];
 

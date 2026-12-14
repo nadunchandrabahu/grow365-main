@@ -77,7 +77,9 @@ export function GroupInfoScreen() {
   const group = useGroup(groupId ?? '');
   const mine = useMyGroups();
   const role = mine.data?.find((g) => g.id === groupId)?.role ?? null;
-  const members = useGroupMembers(groupId ?? '', groupId !== null && role !== null);
+  const updates = group.data?.everyone ?? false;
+  // Lou's updates (6.1l) holds every account: no member list there.
+  const members = useGroupMembers(groupId ?? '', groupId !== null && role !== null && !updates);
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -155,16 +157,23 @@ export function GroupInfoScreen() {
           }}
         >
           <About group={group.data} />
-          {managesGroup(role) ? <InviteSection groupId={groupId} /> : null}
-          <MuteSection groupId={groupId} />
-          {role ? <GroupSettings group={group.data} role={role} /> : null}
-          <Members groupId={groupId} members={members} />
-          <LeaveSection
-            group={group.data}
-            role={role}
-            memberCount={members.data?.length ?? group.data.memberCount}
-            onGone={back}
-          />
+          {managesGroup(role) && !updates ? <InviteSection groupId={groupId} /> : null}
+          <MuteSection groupId={groupId} updates={updates} />
+          {updates ? (
+            // Read only, with no owner (6.1l): nothing to manage, nobody listed, no leaving.
+            <UpdatesSection group={group.data} />
+          ) : (
+            <>
+              {role ? <GroupSettings group={group.data} role={role} /> : null}
+              <Members groupId={groupId} members={members} />
+              <LeaveSection
+                group={group.data}
+                role={role}
+                memberCount={members.data?.length ?? group.data.memberCount}
+                onGone={back}
+              />
+            </>
+          )}
         </View>
       </Animated.ScrollView>
     </SafeAreaView>
@@ -217,7 +226,7 @@ function InviteSection({ groupId }: { groupId: string }) {
  * Under it, this group's "I did it" notifications (6.1f, R13), on by default; while the group is
  * muted it has no say, so it's shown greyed out.
  */
-function MuteSection({ groupId }: { groupId: string }) {
+function MuteSection({ groupId, updates }: { groupId: string; updates: boolean }) {
   const { colors, spacing, typography } = useTheme();
   const muted = useMyGroupMute(groupId);
   const setMuted = useSetGroupMute(groupId);
@@ -237,7 +246,8 @@ function MuteSection({ groupId }: { groupId: string }) {
             value={muted.data}
             onValueChange={(next) => setMuted.mutate(next)}
           />
-          {typeof practice.data === 'boolean' ? (
+          {/* No "I did it" is shared in Lou's updates (6.1l). */}
+          {typeof practice.data === 'boolean' && !updates ? (
             <SwitchRow
               testID="group-practice-notify"
               label="“I did it” notifications"
@@ -526,6 +536,40 @@ function Members({
  * unless they're the last one in it), Report group (everyone but the owner), and Delete group
  * (owner only). Each asks first.
  */
+/**
+ * Lou's updates (6.1l): why it can't be left, and Report group, as in every group. Muting is
+ * above, under Notifications.
+ */
+function UpdatesSection({ group }: { group: Group }) {
+  const { colors, spacing, typography } = useTheme();
+  const router = useRouter();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <InfoCard>
+        <InfoRow
+          testID="group-report"
+          icon={ICONS.report}
+          label="Report group"
+          accessibilityLabel={`Report ${group.name}`}
+          accessibilityRole="link"
+          onPress={() =>
+            router.push({
+              pathname: '/report',
+              params: { type: 'group', id: group.id, name: group.name },
+            })
+          }
+        />
+      </InfoCard>
+      <Text
+        testID="group-updates-note"
+        style={[typography.caption, styles.note, { color: colors.textMuted }]}
+      >
+        Everyone who uses Grow365 is in this group, so it can’t be left. You can mute it above.
+      </Text>
+    </View>
+  );
+}
+
 function LeaveSection({
   group,
   role,

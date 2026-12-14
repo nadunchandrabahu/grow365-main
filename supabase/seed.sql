@@ -135,3 +135,8 @@ update public.profiles set is_moderator = true where id = '00000000-0000-4000-80
 select vault.create_secret('http://supabase_kong_grow365:8000/functions/v1/notify-report',
                            'notify_report_url');
 select vault.create_secret('local-notify-report-secret', 'notify_report_secret');
+
+-- 6.1l: locally, Bob may post in Lou's updates (every seed user joined it at sign-up), so the
+-- groups-lou flow can show an update arrive. The cloud projects' posters are the human's to name.
+insert into public.group_posters (group_id, user_id)
+values ('00000000-0000-4000-8000-00000000a000', '00000000-0000-4000-8000-000000000b0b');

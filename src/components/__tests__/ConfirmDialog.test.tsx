@@ -109,7 +109,7 @@ describe('the confirmation dialog', () => {
     await fireEvent.press(dialog().getByRole('button', { name: 'Keep' }));
 
     await screen.unmount();
-    await setup({ title: 'Bookmark not changed', confirmLabel: 'OK', cancelLabel: null });
+    await setup({ title: 'Study not saved', confirmLabel: 'OK', cancelLabel: null });
     await open();
     expect(
       dialog()

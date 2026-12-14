@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -39,6 +40,14 @@ const VALID_ENV: EnvResult = {
   },
 };
 const TOKEN = 'ExponentPushToken[test-phone-token-1]';
+
+// renderRouter switches Jest's fake timers on, and each test's call installs a new clock.
+// TanStack Query hands its updates to screens on a zero-delay timer, so an update queued as a
+// sign-out test ended (the cache is cleared at sign-out) sat on the old clock for good, and the
+// next test's app never rendered (found in 6.1i, when the Groups tab's unread count added one more
+// such update). Here updates go out on a microtask, which fake timers don't hold back. Other files
+// keep the default: their tests watch loading states that the timer lets them see.
+notifyManager.setScheduler(queueMicrotask);
 
 type NotificationsMock = typeof Notifications & {
   __mock: {
@@ -135,6 +144,8 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
     phone.setPermission('granted');
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     await waitFor(async () => expect(await AsyncStorage.getItem('grow365-push-token')).toBe(TOKEN));
+    // Profile first, as a person sees it, so none of its loading runs on past the sign-out.
+    await screen.findByTestId('profile-screen');
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
 
     await waitFor(() =>
@@ -155,6 +166,8 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
     fake.deletes.mockResolvedValueOnce({
       error: { message: 'TypeError: Network request failed', code: '' },
     });
+    // Profile first, as a person sees it, so none of its loading runs on past the sign-out.
+    await screen.findByTestId('profile-screen');
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(fake.auth.signOut).toHaveBeenCalled());
     expect(await AsyncStorage.getItem('grow365-push-token')).toBe(TOKEN);
@@ -164,6 +177,8 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
 
   it('signs out normally on a phone that never registered', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    // Profile first, as a person sees it, so none of its loading runs on past the sign-out.
+    await screen.findByTestId('profile-screen');
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(fake.auth.signOut).toHaveBeenCalled());
     expect(fake.deletes).not.toHaveBeenCalledWith(

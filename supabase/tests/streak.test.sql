@@ -27,8 +27,8 @@ select tests.create_grow365_user('chi', 'Chi', 'America/Chicago');
 create function pg_temp.completed_on(p_user text, p_days integer[])
 returns void language sql as $$
   delete from public.study_views where user_id = tests.get_supabase_uid(p_user);
-  insert into public.study_views (user_id, study_id, first_viewed_at, last_viewed_at, total_seconds, completed, completed_at)
-    select tests.get_supabase_uid(p_user), s.id, '2026-11-18 08:00Z', '2026-11-18 08:00Z', 30, true, '2026-11-18 08:00Z'
+  insert into public.study_views (user_id, study_id, read_on, first_viewed_at, last_viewed_at, total_seconds, completed, completed_at)
+    select tests.get_supabase_uid(p_user), s.id, s.study_date, '2026-11-18 08:00Z', '2026-11-18 08:00Z', 30, true, '2026-11-18 08:00Z'
       from public.studies s
      where s.study_date in (select ('2026-11-01'::date + (day - 1)) from unnest(p_days) as day);
 $$;
@@ -115,16 +115,16 @@ select results_eq($$ select * from pg_temp.streak_at_t('hana') $$, $$ values (1,
 
 -- DST (SPEC §10.1): Chicago at 2026-11-02 05:30 UTC is still 1 Nov (a fixed −5 would give 2 Nov).
 delete from public.study_views where user_id = tests.get_supabase_uid('chi');
-insert into public.study_views (user_id, study_id, total_seconds, completed, completed_at)
-  select tests.get_supabase_uid('chi'), s.id, 30, true, '2026-11-01 12:00Z'
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed, completed_at)
+  select tests.get_supabase_uid('chi'), s.id, s.study_date, 30, true, '2026-11-01 12:00Z'
     from public.studies s where s.study_date in ('2026-10-31', '2026-11-01');
 select results_eq(
   $$ select * from private.get_my_streak(tests.get_supabase_uid('chi'), '2026-11-02 05:30Z') $$,
   $$ values (2, 2, true) $$, 'America/Chicago across the DST change: local 1 Nov, views 31 Oct and 1 Nov → true, 2');
 
 select pg_temp.completed_on('sam', array[17]);
-insert into public.study_views (user_id, study_id, total_seconds, completed)
-  select tests.get_supabase_uid('sam'), s.id, 10, false from public.studies s where s.study_date = '2026-11-18';
+insert into public.study_views (user_id, study_id, read_on, total_seconds, completed)
+  select tests.get_supabase_uid('sam'), s.id, s.study_date, 10, false from public.studies s where s.study_date = '2026-11-18';
 select results_eq($$ select * from pg_temp.streak_at_t('sam') $$, $$ values (1, 1, false) $$,
   'R3 a view that is not completed (10 s) does not count');
 

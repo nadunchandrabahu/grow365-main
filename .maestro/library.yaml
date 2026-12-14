@@ -5,7 +5,7 @@
 # Needs `npm run e2e` (it serves the date shift and undoes it at the end), the local stack, Metro
 # with the local .env, and internet on the emulator (Adobe's page).
 appId: ${APP_ID}
-name: Bookmarks and My Studies
+name: Saved studies and My Studies
 tags:
   - library
   - backend
@@ -34,7 +34,7 @@ onFlowComplete:
     visible:
       id: reader-bookmark-off
     timeout: 30000
-    label: The reader opened today's study, not bookmarked yet
+    label: The reader opened today's study, not saved yet
 - runFlow: subflows/show-reader-bars.yaml
 - tapOn:
     id: reader-bookmark
@@ -45,7 +45,7 @@ onFlowComplete:
     visible:
       id: reader-bookmark-on
     timeout: 15000
-    label: The study is bookmarked
+    label: The study is saved
 - takeScreenshot: screens/reader-bookmarked-light
 - back
 # Wait for Home: tapping "Journal" while the reader is still closing can match the reader's own
@@ -63,8 +63,8 @@ onFlowComplete:
     visible:
       id: library-study-0
     timeout: 15000
-    label: The bookmarked study is listed
-- assertVisible: Bookmarked
+    label: The saved study is listed
+- assertVisible: Saved
 - assertNotVisible:
     id: library-study-0-locked
 - takeScreenshot: screens/library-light
@@ -104,8 +104,8 @@ onFlowComplete:
     visible:
       id: library-study-0
     timeout: 15000
-    label: The old bookmarked study is still listed
-- assertVisible: Bookmarked
+    label: The old saved study is still listed
+- assertVisible: Saved
 - takeScreenshot: screens/library-after-10-days-light
 - tapOn:
     id: library-study-0
@@ -125,7 +125,7 @@ onFlowComplete:
     waitToSettleTimeoutMs: 300
 # The dialog's title (escaped: a bare "?" would also match the button's own label).
 - extendedWaitUntil:
-    visible: 'Remove bookmark\?'
+    visible: 'Remove from Saved\?'
     timeout: 10000
 - takeScreenshot: screens/reader-remove-bookmark-light
 - tapOn:
@@ -140,5 +140,5 @@ onFlowComplete:
     visible:
       id: library-empty
     timeout: 15000
-    label: The study left My Studies with its bookmark
+    label: The study left My Studies once removed from Saved
 - takeScreenshot: screens/library-empty-light

@@ -232,8 +232,8 @@ insert into public.studies (study_date, title, express_url) values
   ('2026-11-16', 'Mon', 'https://new.express.adobe.com/webpage/h16'),
   ('2026-11-17', 'Tue', 'https://new.express.adobe.com/webpage/h17'),
   ('2026-11-18', 'Wed', 'https://new.express.adobe.com/webpage/h18');
-insert into public.study_views (user_id, study_id, completed, completed_at)
-select pg_temp.u('ivy'), s.id, true, '2026-11-18 10:00Z' from public.studies s where s.study_date in ('2026-11-17', '2026-11-18');
+insert into public.study_views (user_id, study_id, read_on, completed, completed_at)
+select pg_temp.u('ivy'), s.id, s.study_date, true, '2026-11-18 10:00Z' from public.studies s where s.study_date in ('2026-11-17', '2026-11-18');
 select results_eq($$ select * from private.streak(pg_temp.u('ivy'), '2026-11-18 12:00Z') $$,
   $$ values (2, 2, true) $$, 'streak: yesterday and today done → current 2, longest 2, today done');
 select results_eq($$ select * from private.streak(pg_temp.u('ivy'), '2026-11-19 12:00Z') $$,

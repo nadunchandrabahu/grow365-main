@@ -11,6 +11,7 @@ import Animated, {
 import { PILL_HEIGHT, PillButton } from '@/components/PillButton';
 import type { HomeSpecial, NextSpecial } from '@/features/home/api/homeSpecials';
 import type { HomePage, HomeStudy } from '@/features/home/api/homeStudies';
+import { CardDidItButton } from '@/features/practice/components/CardDidItButton';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
 import { specialBadge, specialStudyName } from '@/lib/specials';
 import { spacing as SPACE, typography as TYPE, useTheme, withAlpha } from '@/theme';
@@ -291,7 +292,8 @@ function StudyCardBody({
               style={{
                 paddingHorizontal: spacing.lg,
                 paddingTop: spacing.md,
-                paddingBottom: study.summary && summaryCut ? 0 : spacing.lg,
+                // The row of buttons (I did it, Read more) sits right under it.
+                paddingBottom: 0,
                 gap: spacing.xs,
               }}
             >
@@ -330,15 +332,22 @@ function StudyCardBody({
           </Animated.View>
         )}
       </Pressable>
-      {study.summary && summaryCut ? (
-        // Its own button beside the card's, so a screen reader reaches both. Redesign
-        // (2026-12-04): a soft pill at the card's foot, on the right where the reading ends.
-        <View
-          style={[
-            styles.moreRow,
-            { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md },
-          ]}
-        >
+      {/* Their own buttons beside the card's, so a screen reader reaches each. "I did it" (6.1h)
+          on the left; Read more (2026-12-04, only when the summary is cut short) on the right,
+          where the reading ends. */}
+      <View
+        style={[
+          styles.moreRow,
+          {
+            gap: spacing.sm,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.sm,
+            paddingBottom: spacing.md,
+          },
+        ]}
+      >
+        <CardDidItButton testKey={testKey} studyId={study.id} name={content.name} />
+        {study.summary && summaryCut ? (
           <PillButton
             testID={`home-more-${testKey}`}
             label="Read more"
@@ -346,8 +355,8 @@ function StudyCardBody({
             icon={{ ios: 'chevron.right', android: 'chevron_right' }}
             onPress={() => router.push({ pathname: '/study/about/[id]', params: { id: study.id } })}
           />
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </>
   );
 }
@@ -494,5 +503,10 @@ const styles = StyleSheet.create({
   placeholder: { alignItems: 'center' },
   accentBar: { width: 40, height: ACCENT_BAR_HEIGHT, borderRadius: 2 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
-  moreRow: { alignItems: 'flex-end' },
+  moreRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
 });

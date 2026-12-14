@@ -1,6 +1,6 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Icon } from '@/components/Icon';
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -24,6 +24,7 @@ import {
   type GroupRole,
   type MyGroup,
 } from '@/features/groups/api/groups';
+import { useGroupUnread, useGroupUnreadLive, type GroupUnread } from '@/features/groups/api/unread';
 import { GroupTile, GroupTileSkeleton } from '@/features/groups/components/GroupTile';
 import { ICONS } from '@/features/groups/components/InfoList';
 import { useDebouncedValue } from '@/features/groups/hooks/useDebouncedValue';
@@ -134,11 +135,24 @@ function MyGroupsList({
   onCreate: () => void;
 }) {
   const mine = useMyGroups();
+  // 6.1i: what's new in each group. Asked again whenever the list comes back into view (from a
+  // group, another tab or another app) and live while it's on screen.
+  const unread = useGroupUnread();
+  const [focused, setFocused] = useState(false);
+  const { refetch: refetchUnread } = unread;
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      void refetchUnread();
+      return () => setFocused(false);
+    }, [refetchUnread]),
+  );
+  useGroupUnreadLive(focused);
   const offline = mine.isError && isOfflineError(mine.error);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
-    await mine.refetch();
+    await Promise.all([mine.refetch(), unread.refetch()]);
     setRefreshing(false);
   };
 
@@ -157,12 +171,26 @@ function MyGroupsList({
       />
     );
   }
+  const invite = (
+    <Empty
+      testID="groups-mine-empty"
+      title="Read along with others"
+      body="Join a group to talk about each day’s study with people reading it too, or start one for your church, family or friends."
+    >
+      <Button testID="groups-find" label="Find a group" onPress={onDiscover} />
+      <Button testID="groups-start" variant="secondary" label="Start a group" onPress={onCreate} />
+    </Empty>
+  );
+  // Everyone is in Lou's updates (6.1l): while it's someone's only group, the invite to find or
+  // start one stays under it.
+  const onlyUpdates = mine.data.length > 0 && mine.data.every((group) => group.everyone);
   return (
     <GroupList<MyGroup>
       testID="groups-mine-list"
       rowPrefix="groups-mine"
       groups={mine.data}
       roleOf={(group) => group.role}
+      unreadOf={(group) => unread.data?.[group.id] ?? null}
       onOpen={onOpen}
       notice={
         mine.isError
@@ -173,21 +201,8 @@ function MyGroupsList({
       }
       refreshing={refreshing}
       onRefresh={() => void refresh()}
-      empty={
-        <Empty
-          testID="groups-mine-empty"
-          title="Read along with others"
-          body="Join a group to talk about each day’s study with people reading it too, or start one for your church, family or friends."
-        >
-          <Button testID="groups-find" label="Find a group" onPress={onDiscover} />
-          <Button
-            testID="groups-start"
-            variant="secondary"
-            label="Start a group"
-            onPress={onCreate}
-          />
-        </Empty>
-      }
+      footer={onlyUpdates ? invite : null}
+      empty={invite}
     />
   );
 }
@@ -213,7 +228,8 @@ function DiscoverList({
     const joined = new Set((mine.data ?? []).map((group) => group.id));
     return (discover.data?.pages.flat() ?? []).filter((group) => !joined.has(group.id));
   }, [discover.data, mine.data]);
-  const inSomeGroup = (mine.data?.length ?? 0) > 0;
+  // Lou's updates (6.1l) doesn't count: everyone's in it.
+  const inSomeGroup = (mine.data ?? []).some((group) => !group.everyone);
   const refresh = async () => {
     setRefreshing(true);
     await Promise.all([discover.refetch(), mine.refetch()]);
@@ -388,6 +404,7 @@ function GroupList<T extends Group>({
   rowPrefix,
   groups,
   roleOf,
+  unreadOf,
   onOpen,
   notice,
   refreshing,
@@ -400,6 +417,8 @@ function GroupList<T extends Group>({
   rowPrefix: string;
   groups: T[];
   roleOf: (group: T) => GroupRole | null;
+  /** New posts per group (My groups only, 6.1i). */
+  unreadOf?: (group: T) => GroupUnread | null;
   onOpen: (id: string) => void;
   notice: string | null;
   refreshing: boolean;
@@ -432,6 +451,7 @@ function GroupList<T extends Group>({
           group={item}
           testID={`${rowPrefix}-${index}`}
           role={roleOf(item)}
+          unread={unreadOf?.(item) ?? null}
           index={index}
           width={tileWidth}
           onPress={() => onOpen(item.id)}

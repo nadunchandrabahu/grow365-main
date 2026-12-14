@@ -67,7 +67,8 @@ export function DidItSheet() {
   const note = useWatch({ control, name: 'note' });
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  const myGroups = groups.data ?? [];
+  // Lou's updates is read only (6.1l): no "I did it" is shared there.
+  const myGroups = (groups.data ?? []).filter((group) => !group.everyone);
   const chosen = myGroups.filter((group) => !unticked.has(group.id));
   const toggle = (groupId: string) =>
     setUnticked((now) => {
@@ -205,12 +206,7 @@ function MarkBadge({ celebrate = false }: { celebrate?: boolean }) {
         },
       ]}
     >
-      <PracticeMark
-        size={celebrate ? 28 : 20}
-        gap={celebrate ? 4 : 2}
-        color={colors.onAccent}
-        celebrate={celebrate}
-      />
+      <PracticeMark size={celebrate ? 28 : 20} color={colors.onAccent} celebrate={celebrate} />
     </View>
   );
 }

@@ -1,5 +1,8 @@
-import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { Dimensions, StyleSheet } from 'react-native';
+
+import { useTabBarUnreadStore } from '@/features/groups/lib/tabBarUnread';
+import { palette } from '@/theme/tokens';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -765,5 +768,211 @@ describe('group pictures (task 6.1c)', () => {
     // Its first letter on the brand hero instead, as on its Discover tile (UI refresh).
     const hero = screen.getByTestId('group-hero', { includeHiddenElements: true });
     expect(within(hero).getByText('M', { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+});
+
+// 6.1i (the human's request, 2026-12-14): a red count of new posts on each group's tile, grey for
+// a muted group, and the total of the groups that aren't muted on the Groups tab.
+/** The badge text the native tab bar gets for the Groups tab (undefined: no badge at all). */
+function groupsTabBadge(): string | undefined {
+  let badge: string | undefined;
+  const walk = (node: unknown): void => {
+    if (node === null || typeof node !== 'object') return;
+    const { props, children } = node as { props?: Record<string, unknown>; children?: unknown[] };
+    if (props?.title === 'Groups' && 'badgeValue' in props) {
+      badge = props.badgeValue as string | undefined;
+    }
+    (children ?? []).forEach(walk);
+  };
+  walk(screen.root);
+  return badge;
+}
+
+describe('Lou’s updates (6.1l)', () => {
+  const LOU = {
+    id: '00000000-0000-4000-8000-00000000a000',
+    name: "Lou's updates",
+    description: 'Updates by Lucien Fortier',
+    has_password: false,
+    member_count: 1240,
+    everyone: true,
+  };
+
+  it('lists it first, outlined in brand blue, saying everyone’s in it', async () => {
+    // The server lists newest joined first; Lou's updates was joined at sign-up.
+    memberships = [
+      { role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE },
+      { role: 'member', joined_at: '2026-11-01T08:00:00+00:00', group: LOU },
+    ];
+    const tab = within(await openGroups());
+    expect(await tab.findByTestId('groups-mine-0')).toHaveAccessibleName(
+      "Lou's updates. Everyone’s in this group",
+    );
+    expect(tab.getByTestId('groups-mine-1')).toHaveAccessibleName(
+      'Family Study. 1 member. You started this group',
+    );
+    expect(StyleSheet.flatten(tab.getByTestId('groups-mine-0-card').props.style)).toMatchObject({
+      borderWidth: 2,
+      borderColor: palette.brandBlue,
+    });
+    expect(StyleSheet.flatten(tab.getByTestId('groups-mine-1-card').props.style)).toMatchObject({
+      borderWidth: StyleSheet.hairlineWidth,
+    });
+    // The fact wraps inside the half-width tile instead of running past its edge.
+    const fact = within(tab.getByTestId('groups-mine-0')).getByText('Everyone’s in this group', {
+      includeHiddenElements: true,
+    });
+    expect(StyleSheet.flatten(fact.props.style)).toMatchObject({ flexShrink: 1 });
+    expect(tab.getByText('Everyone’s in this group')).toBeOnTheScreen();
+    expect(tab.queryByText('1,240 members')).toBeNull();
+    // In another group too, so no invite to find one.
+    expect(tab.queryByTestId('groups-mine-empty')).toBeNull();
+  });
+
+  it('keeps the invite to find or start a group under it while it’s the only one', async () => {
+    memberships = [{ role: 'member', joined_at: '2026-11-01T08:00:00+00:00', group: LOU }];
+    const tab = within(await openGroups());
+    expect(await tab.findByTestId('groups-mine-0')).toBeOnTheScreen();
+    expect(tab.getByTestId('groups-mine-empty')).toBeOnTheScreen();
+    expect(tab.getByRole('button', { name: 'Find a group' })).toBeOnTheScreen();
+  });
+});
+
+describe('unread counts (6.1i)', () => {
+  const counts = (
+    id: string,
+    discussion: number,
+    questions: number,
+    prayer: number,
+    muted = false,
+  ) => ({
+    group_id: id,
+    discussion,
+    questions,
+    prayer,
+    muted,
+  });
+  const unreadCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'group_unread_counts');
+
+  beforeEach(() => {
+    memberships = [
+      { role: 'member', joined_at: '2026-11-21T08:00:00+00:00', group: OPEN },
+      { role: 'owner', joined_at: '2026-11-20T08:00:00+00:00', group: MINE },
+    ];
+  });
+
+  it('puts the three tabs’ new posts, added up, in red on the tile’s corner, and says so', async () => {
+    fake.rpcResults.group_unread_counts = {
+      data: [counts(OPEN.id, 2, 1, 0), counts(MINE.id, 0, 0, 0)],
+      error: null,
+    };
+    const tab = within(await openGroups());
+    const badge = await tab.findByTestId('groups-mine-0-unread', { includeHiddenElements: true });
+    expect(within(badge).getByText('3', { includeHiddenElements: true })).toBeTruthy();
+    expect(StyleSheet.flatten(badge.props.style)).toMatchObject({
+      backgroundColor: palette.badgeRed,
+      position: 'absolute',
+      top: -6,
+      right: -6,
+    });
+    expect(tab.getByTestId('groups-mine-0')).toHaveAccessibleName(
+      'Morning Psalms. 3 unread. 2 members',
+    );
+    // Nothing new: no badge, and nothing said.
+    expect(tab.queryByTestId('groups-mine-1-unread', { includeHiddenElements: true })).toBeNull();
+    expect(tab.getByTestId('groups-mine-1')).toHaveAccessibleName(
+      'Family Study. 1 member. You started this group',
+    );
+  });
+
+  it('shows a muted group’s count in grey', async () => {
+    fake.rpcResults.group_unread_counts = {
+      data: [counts(OPEN.id, 1, 0, 0, true)],
+      error: null,
+    };
+    const tab = within(await openGroups());
+    const badge = await tab.findByTestId('groups-mine-0-unread', { includeHiddenElements: true });
+    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(palette.badgeGray);
+  });
+
+  it('stops at “99+”', async () => {
+    fake.rpcResults.group_unread_counts = {
+      data: [counts(OPEN.id, 100, 100, 0)],
+      error: null,
+    };
+    const tab = within(await openGroups());
+    const badge = await tab.findByTestId('groups-mine-0-unread', { includeHiddenElements: true });
+    expect(within(badge).getByText('99+', { includeHiddenElements: true })).toBeTruthy();
+    expect(tab.getByTestId('groups-mine-0')).toHaveAccessibleName(
+      'Morning Psalms. more than 99 unread. 2 members',
+    );
+  });
+
+  it('moves the lock to the picture’s top left, out of the count’s way', async () => {
+    memberships = [{ role: 'member', joined_at: '2026-11-21T08:00:00+00:00', group: LOCKED }];
+    const tab = within(await openGroups());
+    const lock = await tab.findByTestId('groups-mine-0-locked', { includeHiddenElements: true });
+    const style = StyleSheet.flatten(lock.props.style);
+    expect(style.left).toBe(8);
+    expect(style.right).toBeUndefined();
+  });
+
+  it('asks again when a new post arrives while the list is open', async () => {
+    fake.rpcResults.group_unread_counts = { data: [counts(OPEN.id, 0, 0, 0)], error: null };
+    const tab = within(await openGroups());
+    await tab.findByTestId('groups-mine-0');
+    await waitFor(() => expect(unreadCalls().length).toBeGreaterThan(0));
+    fake.rpcResults.group_unread_counts = { data: [counts(OPEN.id, 1, 0, 0)], error: null };
+    await act(async () => fake.realtime.emit('group_posts', { id: ID(90), group_id: OPEN.id }));
+    expect(
+      await tab.findByTestId('groups-mine-0-unread', { includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  it('asks again on pull to refresh', async () => {
+    fake.rpcResults.group_unread_counts = { data: [counts(OPEN.id, 0, 0, 0)], error: null };
+    const tab = within(await openGroups());
+    await tab.findByTestId('groups-mine-0');
+    // Nothing new: no badge on the tile at all, and no "0 unread" for screen readers.
+    await waitFor(() => expect(unreadCalls().length).toBeGreaterThan(0));
+    expect(tab.queryByTestId('groups-mine-0-unread', { includeHiddenElements: true })).toBeNull();
+    expect(tab.getByTestId('groups-mine-0').props.accessibilityLabel).not.toMatch(/unread/);
+    fake.rpcResults.group_unread_counts = { data: [counts(OPEN.id, 0, 4, 0)], error: null };
+    const list = tab.getByTestId('groups-mine-list');
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    const badge = await tab.findByTestId('groups-mine-0-unread', { includeHiddenElements: true });
+    expect(within(badge).getByText('4', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('gives the Groups tab the total of the groups that aren’t muted', async () => {
+    fake.rpcResults.group_unread_counts = {
+      data: [counts(OPEN.id, 2, 1, 0), counts(MINE.id, 5, 0, 0, true)],
+      error: null,
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByTestId('home-screen');
+    await waitFor(() => expect(useTabBarUnreadStore.getState().total).toBe(3));
+    await waitFor(() => expect(groupsTabBadge()).toBe('3'));
+  });
+
+  it('shows no count on the Groups tab when nothing is new', async () => {
+    fake.rpcResults.group_unread_counts = {
+      data: [counts(OPEN.id, 0, 0, 0), counts(MINE.id, 4, 0, 0, true)],
+      error: null,
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await screen.findByTestId('home-screen');
+    await waitFor(() => expect(unreadCalls().length).toBeGreaterThan(0));
+    expect(useTabBarUnreadStore.getState().total).toBe(0);
+    expect(groupsTabBadge()).toBeUndefined();
+  });
+
+  it('gives nothing to anyone in no group, and keeps the tiles quiet when counts fail', async () => {
+    fake.rpcResults.group_unread_counts = { data: null, error: OFFLINE };
+    const tab = within(await openGroups());
+    await tab.findByTestId('groups-mine-0');
+    await waitFor(() => expect(unreadCalls().length).toBeGreaterThan(0));
+    expect(tab.queryByTestId('groups-mine-0-unread', { includeHiddenElements: true })).toBeNull();
+    expect(useTabBarUnreadStore.getState().total).toBe(0);
   });
 });

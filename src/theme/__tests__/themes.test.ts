@@ -41,6 +41,8 @@ const REQUIREMENTS: { fg: ColorToken; bg: ColorToken; min: number; use: string }
   },
   // Scanners want strong contrast; 7:1 keeps a wide margin over what they need.
   { fg: 'qrCode', bg: 'qrBackground', min: 7, use: 'the invite QR code' },
+  { fg: 'onBadge', bg: 'badge', min: BODY_TEXT, use: 'unread counts (6.1i)' },
+  { fg: 'onBadgeMuted', bg: 'badgeMuted', min: BODY_TEXT, use: 'unread counts in muted groups' },
   ...BACKGROUNDS.map((bg) => ({
     fg: 'googleButtonOutline' as const,
     bg,

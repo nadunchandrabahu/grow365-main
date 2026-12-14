@@ -342,8 +342,13 @@ async function fetchFeedPage(
   };
 }
 
-/** One tab of the discussion, newest first, a page of top-level posts at a time with replies. */
-export function useGroupFeed(groupId: string, kind: PostKind, enabled = true) {
+/**
+ * One tab of the discussion, newest first, a page of top-level posts at a time with replies.
+ * While the tab has unread posts (`hasUnread`), what's kept is out of date whatever its age, so
+ * opening it fetches again instead of reusing the last 30 seconds' copy: a post can arrive while
+ * nothing listens live (another tab, the app in the background) and only the counts hear of it.
+ */
+export function useGroupFeed(groupId: string, kind: PostKind, enabled = true, hasUnread = false) {
   const { client } = useAuth();
   const userId = useUserId();
   return useInfiniteQuery({
@@ -352,6 +357,7 @@ export function useGroupFeed(groupId: string, kind: PostKind, enabled = true) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled,
+    ...(hasUnread ? { staleTime: 0 } : {}),
     retry: shouldRetryGroups,
   });
 }

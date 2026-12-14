@@ -37,6 +37,11 @@ export const groupsKeys = {
   muted: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'muted', userId, groupId] as const,
   // 6.1f: one of the caller's own switches on their membership row (muted, notify_practice).
+  // 6.1i: every group's unread counts, for the tiles, the tabs and the Groups tab's badge.
+  unread: (userId: string) => [...groupsKeys.all, 'unread', userId] as const,
+  // 6.1l: whether the caller may post in the everyone's group.
+  poster: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'poster', userId, groupId] as const,
   memberFlag: (userId: string, groupId: string, column: string) =>
     column === 'muted'
       ? groupsKeys.muted(userId, groupId)
@@ -60,7 +65,7 @@ export const GROUP_LIMITS = {
   editWindowMinutes: 15,
 } as const;
 export const DISCOVER_PAGE_SIZE = 30;
-const GROUP_COLUMNS = 'id, name, description, has_password, member_count, image_path';
+const GROUP_COLUMNS = 'id, name, description, has_password, member_count, image_path, everyone';
 
 const groupRow = z.object({
   id: z.string().uuid(),
@@ -70,6 +75,8 @@ const groupRow = z.object({
   member_count: z.number().int(),
   // 6.1c. Optional so a server without pictures yet still loads (read as no picture).
   image_path: z.string().nullable().optional(),
+  // 6.1l. Optional so a server without it still loads (read as an ordinary group).
+  everyone: z.boolean().optional(),
 });
 /**
  * Group roles (6.1b adds admin). A role this version doesn't know yet reads as a member, so a
@@ -93,6 +100,11 @@ export type Group = {
   imagePath: string | null;
   /** Public URL of the picture, or null: shown as a cover and as thumbnails. */
   imageUrl: string | null;
+  /**
+   * The group every account is in, "Lou's updates" (6.1l, SPEC R16): read only, can't be left or
+   * managed from the app, its members hidden. First in My groups, outlined.
+   */
+  everyone: boolean;
 };
 export type GroupRole = 'owner' | 'admin' | 'member';
 
@@ -115,6 +127,7 @@ function toGroup(row: z.infer<typeof groupRow>, imageUrl: ImageUrl): Group {
     memberCount: row.member_count,
     imagePath,
     imageUrl: imagePath ? imageUrl(imagePath) : null,
+    everyone: row.everyone ?? false,
   };
 }
 
@@ -126,10 +139,14 @@ export function toGroups(rows: unknown, imageUrl: ImageUrl): Group[] {
 }
 
 export function toMyGroups(rows: unknown, imageUrl: ImageUrl): MyGroup[] {
-  return z
-    .array(membershipRow)
-    .parse(rows)
-    .map((row) => ({ ...toGroup(row.group, imageUrl), role: row.role, joinedAt: row.joined_at }));
+  return (
+    z
+      .array(membershipRow)
+      .parse(rows)
+      .map((row) => ({ ...toGroup(row.group, imageUrl), role: row.role, joinedAt: row.joined_at }))
+      // The everyone's group first (6.1l); the rest keep the server's order (newest joined first).
+      .sort((a, b) => Number(b.everyone) - Number(a.everyone))
+  );
 }
 
 /** Public URL of a group picture. */
@@ -246,6 +263,30 @@ export function useGroup(groupId: string, enabled = true) {
   return useQuery({
     queryKey: groupsKeys.group(userId, groupId),
     queryFn: () => fetchGroup(client, groupId),
+    enabled,
+    retry: shouldRetryGroups,
+  });
+}
+
+/**
+ * Whether the caller may post updates in the everyone's group (6.1l): their own row in
+ * group_posters, the list the server checks. Asked only there; anywhere else every member posts.
+ */
+export function useMayPostUpdates(groupId: string, enabled: boolean) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: groupsKeys.poster(userId, groupId),
+    queryFn: async () => {
+      const { data, error } = await client
+        .from('group_posters')
+        .select('group_id')
+        .eq('group_id', groupId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data !== null;
+    },
     enabled,
     retry: shouldRetryGroups,
   });

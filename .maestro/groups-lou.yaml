@@ -1,0 +1,99 @@
+# 6.1l (SPEC R16): Lou's updates, the group every account is in. Alice finds it first in My groups,
+# outlined; its page is read only (no tabs, today card or write prompt); Bob (a poster in the
+# local seed) posts an update from the PC and it arrives live; Group info has Mute and Report
+# group and says it can't be left. Light and dark screenshots of the tile, the page and Group info.
+# Needs `npm run e2e` (it passes the local key for the PC-side post), the local stack with the seed
+# (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Lou's updates
+tags:
+  - groups
+  - lou
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+  GROUP_ID: 00000000-0000-4000-8000-00000000a000
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+# First in My groups, outlined.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-0
+      text: "Lou's updates.*"
+    timeout: 15000
+    label: Lou's updates is the first group
+- assertVisible: Everyone’s in this group
+- takeScreenshot: screens/groups-lou-tile-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-tile-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Its page: read only.
+- tapOn:
+    id: groups-mine-0
+- extendedWaitUntil:
+    visible:
+      id: group-updates-header
+    timeout: 15000
+- assertVisible: Updates by Lucien Fortier
+- assertNotVisible:
+    id: group-tabs
+- assertNotVisible:
+    id: group-today
+- assertNotVisible:
+    id: group-write
+
+# Bob posts an update from his phone; it arrives live.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: Welcome to Grow365. Thank you for reading with us.
+- extendedWaitUntil:
+    visible: Welcome to Grow365. Thank you for reading with us.
+    timeout: 15000
+    label: The update arrives live
+- assertNotVisible:
+    id: feed-post-0-reply
+- assertVisible:
+    id: feed-post-0-more
+- takeScreenshot: screens/groups-lou-page-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-page-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Group info: mute and report; no members, settings or leaving.
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-info-screen
+    timeout: 15000
+- assertVisible:
+    id: group-mute
+- assertNotVisible:
+    id: group-members
+- scrollUntilVisible:
+    element:
+      id: group-updates-note
+- assertVisible:
+    id: group-report
+- assertNotVisible:
+    id: group-leave
+- takeScreenshot: screens/groups-lou-info-light
+- back
+- back

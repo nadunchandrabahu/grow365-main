@@ -2,7 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -11,6 +13,7 @@ import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
+import { palette } from '@/theme/tokens';
 
 // Task 4.3: a member's group home (today's study, "N of M read today", the live discussion, in
 // three tabs since 2026-12-02: Discussion, Questions, Prayer with "I prayed"), the composer, a post's and a member's sheets with Report and Block, Group info with Leave and the
@@ -102,6 +105,10 @@ let notifyPractice: boolean;
 let prayers: Record<string, string[]>;
 /** The group's picture path (6.1c), or null. */
 let groupImage: string | null;
+/** What makes GROUP Lou's updates in its own tests (6.1l); nothing otherwise. */
+let groupExtra: Record<string, unknown>;
+/** Whether the person is on Lou's updates' posters list (6.1l). */
+let poster: boolean;
 
 function feedAnswer(call: SelectCall) {
   const eq = (column: string) =>
@@ -137,6 +144,8 @@ beforeEach(() => {
   notifyPractice = true;
   prayers = { [ID(36)]: [BOB, CAROL] };
   groupImage = null;
+  groupExtra = {};
+  poster = false;
   members = [
     { user_id: BOB, display_name: 'Bob', role: 'owner' },
     { user_id: CAROL, display_name: 'Carol', role: 'member' },
@@ -204,7 +213,7 @@ beforeEach(() => {
         {
           role: myRole,
           joined_at: '2026-11-20T08:00:00+00:00',
-          group: { ...GROUP, image_path: groupImage },
+          group: { ...GROUP, image_path: groupImage, ...groupExtra },
         },
       ],
       error: null,
@@ -220,12 +229,17 @@ beforeEach(() => {
     return { data: { muted }, error: null };
   };
   fake.selectResults.groups = (call) => ({
-    data: (inGroup || myRole !== 'owner' ? [{ ...GROUP, image_path: groupImage }] : []).filter(
-      (g) => !call.single || call.filters.some((f) => f[2] === g.id),
-    ),
+    data: (inGroup || myRole !== 'owner'
+      ? [{ ...GROUP, image_path: groupImage, ...groupExtra }]
+      : []
+    ).filter((g) => !call.single || call.filters.some((f) => f[2] === g.id)),
     error: null,
   });
   fake.selectResults.group_posts = feedAnswer;
+  fake.selectResults.group_posters = () => ({
+    data: poster ? [{ group_id: GROUP.id }] : [],
+    error: null,
+  });
   fake.selectResults.user_blocks = () => ({
     data: blocked.map((id) => ({ blocked_id: id })),
     error: null,
@@ -482,6 +496,26 @@ describe('the group home', () => {
     await act(async () => fake.realtime.emit('group_posts', fresh));
     expect(await screen.findByText('Just read it. Thank you, Bob.')).toBeOnTheScreen();
     expect(within(screen.getByTestId('feed-post-0')).getByText('Just now')).toBeOnTheScreen();
+  });
+
+  it('shows posts that came while the group was closed, even when it’s opened again at once', async () => {
+    // The feed is kept for 30 seconds (fe019d2); a post announced to the Groups list in that time
+    // must still show when the group opens again (found by the groups-unread Maestro flow).
+    await renderRouter(APP_ROUTES, { initialUrl: '/groups' });
+    await act(async () => router.push(`/groups/${GROUP.id}`));
+    await screen.findByTestId('feed-post-0');
+    await act(async () => router.back());
+    await waitFor(() => expect(fake.channels).toHaveBeenCalledWith(`group-unread:${ME}`));
+    const fresh = row({
+      id: ID(41),
+      author_id: CAROL,
+      body: 'See you all on Thursday',
+      created_at: '2026-11-30T11:59:50+00:00',
+    });
+    posts = [fresh, ...posts];
+    await act(async () => fake.realtime.emit('group_posts', fresh));
+    await act(async () => router.push(`/groups/${GROUP.id}`));
+    expect(await screen.findByText('See you all on Thursday')).toBeOnTheScreen();
   });
 
   it('ignores changes in other groups', async () => {
@@ -1583,6 +1617,91 @@ describe('Group info', () => {
   });
 });
 
+describe('Lou’s updates (6.1l)', () => {
+  beforeEach(() => {
+    groupExtra = {
+      name: "Lou's updates",
+      description: 'Updates by Lucien Fortier',
+      member_count: 1240,
+      everyone: true,
+    };
+    // Only the posters and the person come back (the server hides everyone else).
+    members = [
+      { user_id: BOB, display_name: 'Lucien Fortier', role: 'member' },
+      { user_id: ME, display_name: 'Alice', role: 'member' },
+    ];
+    posts = [
+      row({
+        id: ID(31),
+        author_id: BOB,
+        body: 'Welcome to Grow365. Thank you for reading with us.',
+        created_at: '2026-11-30T11:50:00+00:00',
+      }),
+    ];
+  });
+
+  it('is read only for a member: one feed of updates, no tabs, today card, prompt or replies', async () => {
+    await openHome();
+    expect(screen.getByRole('header', { name: "Lou's updates" })).toBeOnTheScreen();
+    expect(screen.getByText('Updates by Lucien Fortier')).toBeOnTheScreen();
+    expect(screen.getByText('Everyone’s in this group')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Welcome to Grow365. Thank you for reading with us.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Lucien Fortier')).toBeOnTheScreen();
+    for (const id of ['group-tabs', 'group-today', 'group-write', 'group-members-faces']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.queryByTestId('feed-post-0-reply')).toBeNull();
+    // Report and Block stay, as wherever group content appears.
+    expect(screen.getByTestId('feed-post-0-more')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(rpcCalls('mark_group_read')).toContainEqual({
+        p_group_id: GROUP.id,
+        p_tab: 'discussion',
+      }),
+    );
+  });
+
+  it('gives its posters the prompt to post an update', async () => {
+    poster = true;
+    await openHome();
+    const prompt = await screen.findByRole('button', { name: 'Post an update for everyone' });
+    expect(screen.getByText('Everyone’s in this group. You can post updates.')).toBeOnTheScreen();
+    await fireEvent.press(prompt);
+    await waitFor(() => expect(screen).toHavePathname(`/groups/compose/${GROUP.id}`));
+    expect(screen).toHaveSearchParams({ id: GROUP.id, kind: 'message' });
+  });
+
+  it('says when there are no updates yet', async () => {
+    posts = [];
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}` });
+    expect(await screen.findByText('No updates yet')).toBeOnTheScreen();
+    expect(screen.getByText('They’ll appear here as soon as they’re posted.')).toBeOnTheScreen();
+  });
+
+  it('has a Group info with mute and Report group, but no members, leaving or settings', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+    expect(await screen.findByRole('switch', { name: 'Mute notifications' })).toBeOnTheScreen();
+    expect(screen.getByTestId('group-report')).toBeOnTheScreen();
+    expect(screen.getByTestId('group-updates-note')).toHaveTextContent(
+      'Everyone who uses Grow365 is in this group, so it can’t be left. You can mute it above.',
+    );
+    expect(screen.getByText('Everyone’s in this group')).toBeOnTheScreen();
+    for (const id of [
+      'group-members',
+      'group-leave',
+      'group-delete',
+      'group-password',
+      'group-invite',
+      'group-practice-notify',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(rpcCalls('group_members')).toEqual([]);
+  });
+});
+
 describe('owner tools', () => {
   beforeEach(() => {
     myRole = 'owner';
@@ -1665,5 +1784,122 @@ describe('owner tools', () => {
     await waitFor(() =>
       expect(rpcCalls('set_group_password')).toEqual([{ p_group_id: GROUP.id, p_password: null }]),
     );
+  });
+});
+
+// 6.1i (the human's request, 2026-12-14): each tab shows its own count of new posts, and the tab
+// on screen is marked read once its posts have loaded, as they refresh, and on leaving.
+describe('unread counts in a group (6.1i)', () => {
+  let unread: { discussion: number; questions: number; prayer: number };
+
+  beforeEach(() => {
+    unread = { discussion: 2, questions: 3, prayer: 0 };
+    const answer = fake.rpc.getMockImplementation();
+    fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'group_unread_counts') {
+        return { data: [{ group_id: GROUP.id, ...unread, muted }], error: null };
+      }
+      if (name === 'mark_group_read') {
+        unread = { ...unread, [String(args?.p_tab)]: 0 };
+        return { data: null, error: null };
+      }
+      return answer ? answer(name, args) : { data: null, error: null };
+    });
+  });
+
+  const marks = () => rpcCalls('mark_group_read');
+  const tabNamed = (name: string) => screen.getByRole('tab', { name });
+
+  it('marks the tab on screen read and shows the other tabs’ counts', async () => {
+    await openHome();
+    await waitFor(() =>
+      expect(marks()).toContainEqual({ p_group_id: GROUP.id, p_tab: 'discussion' }),
+    );
+    expect(await screen.findByRole('tab', { name: 'Questions, 3 unread' })).toBeOnTheScreen();
+    expect(tabNamed('Discussion')).toBeOnTheScreen();
+    expect(tabNamed('Prayer')).toBeOnTheScreen();
+    const badge = screen.getByTestId('group-tab-question-unread', { includeHiddenElements: true });
+    expect(within(badge).getByText('3', { includeHiddenElements: true })).toBeTruthy();
+    expect(
+      screen.queryByTestId('group-tab-message-unread', { includeHiddenElements: true }),
+    ).toBeNull();
+  });
+
+  it('marks a tab read when the person switches to it', async () => {
+    await openHome();
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Questions, 3 unread' }));
+    await waitFor(() =>
+      expect(marks()).toContainEqual({ p_group_id: GROUP.id, p_tab: 'questions' }),
+    );
+    expect(await screen.findByRole('tab', { name: 'Questions' })).toBeSelected();
+  });
+
+  it('marks the tab once more on leaving, for posts that came in meanwhile', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/groups' });
+    await fireEvent.press(await screen.findByTestId('groups-mine-0'));
+    await screen.findByTestId('feed-post-0');
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    await act(async () => router.back());
+    await waitFor(() => expect(marks().length).toBeGreaterThanOrEqual(2));
+    expect(marks().at(-1)).toEqual({ p_group_id: GROUP.id, p_tab: 'discussion' });
+  });
+
+  it('fetches the posts again when a tab has unread ones, even within the 30 seconds', async () => {
+    // A post can come while nothing is listening for it live (the app was on another tab, or in
+    // the background): only the counts hear of it, from a push or the app coming back. Opening
+    // the group must still show it, not the feed kept from a moment ago.
+    await renderRouter(APP_ROUTES, { initialUrl: '/groups' });
+    await act(async () => router.push(`/groups/${GROUP.id}`));
+    await screen.findByTestId('feed-post-0');
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    await act(async () => router.back());
+    await waitFor(() => expect(marks().length).toBeGreaterThanOrEqual(2));
+    const fresh = row({
+      id: ID(42),
+      author_id: CAROL,
+      body: 'Bring a friend on Thursday',
+      created_at: '2026-11-30T11:59:55+00:00',
+    });
+    posts = [fresh, ...posts];
+    unread = { ...unread, discussion: 1 };
+    const asked = rpcCalls('group_unread_counts').length;
+    const heard = jest
+      .mocked(Notifications.addNotificationReceivedListener)
+      .mock.calls.map(([listener]) => listener);
+    await act(async () => {
+      for (const listener of heard) {
+        listener({
+          request: { content: { data: { kind: 'group-post', groupId: GROUP.id } } },
+        } as unknown as Notifications.Notification);
+      }
+    });
+    await waitFor(() => expect(rpcCalls('group_unread_counts').length).toBeGreaterThan(asked));
+    await act(async () => router.push(`/groups/${GROUP.id}`));
+    expect(await screen.findByText('Bring a friend on Thursday')).toBeOnTheScreen();
+  });
+
+  it('marks again when a new post comes in while the tab is open', async () => {
+    await openHome();
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    await act(async () => fake.realtime.emit('group_posts', { id: ID(80), group_id: GROUP.id }));
+    await waitFor(() => expect(marks().length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('marks nothing while the tab’s posts can’t load', async () => {
+    fake.selectResults.group_posts = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/${GROUP.id}` });
+    await screen.findByTestId('group-home');
+    await waitFor(() => expect(rpcCalls('group_unread_counts').length).toBeGreaterThan(0));
+    await act(async () => undefined);
+    expect(marks()).toEqual([]);
+  });
+
+  it('shows a muted group’s tab counts in grey', async () => {
+    muted = true;
+    await openHome();
+    const badge = await screen.findByTestId('group-tab-question-unread', {
+      includeHiddenElements: true,
+    });
+    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(palette.badgeGray);
   });
 });

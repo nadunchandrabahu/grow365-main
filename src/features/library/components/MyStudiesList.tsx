@@ -28,7 +28,7 @@ type Reason = { text: string; icon: RowIcon };
 export function keptReasons(study: LibraryStudy): Reason[] {
   const reasons: Reason[] = [];
   if (study.bookmarked) {
-    reasons.push({ text: 'Bookmarked', icon: { ios: 'bookmark.fill', android: 'bookmark' } });
+    reasons.push({ text: 'Saved', icon: { ios: 'bookmark.fill', android: 'bookmark' } });
   }
   if (study.journalCount > 0) {
     reasons.push({
@@ -45,10 +45,10 @@ export function keptReasons(study: LibraryStudy): Reason[] {
   return reasons;
 }
 
-/** "Bookmarked", "2 journal entries": why the study is kept, in plain words. */
+/** "Saved", "2 journal entries": why the study is kept, in plain words. */
 export function keptBecause(study: LibraryStudy): string[] {
   const reasons: string[] = [];
-  if (study.bookmarked) reasons.push('Bookmarked');
+  if (study.bookmarked) reasons.push('Saved');
   if (study.journalCount > 0) {
     reasons.push(`${study.journalCount} journal ${study.journalCount === 1 ? 'entry' : 'entries'}`);
   }
@@ -282,8 +282,8 @@ function EmptyLibrary() {
         Keep a study to come back to
       </Text>
       <Text style={[typography.body, { color: colors.text }]}>
-        Bookmark a study in the reader, or write a journal entry about it. It stays here, and you
-        can open it again after it leaves Home.
+        Save a study in the reader, or write a journal entry about it. It stays here, and you can
+        open it again after it leaves Home.
       </Text>
     </View>
   );

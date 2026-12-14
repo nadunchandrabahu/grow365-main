@@ -149,12 +149,12 @@ describe('keptWithoutBookmark and keptBecause', () => {
   });
 
   it('says why, in plain words', () => {
-    expect(keptBecause(study(1, '2026-11-10'))).toEqual(['Bookmarked']);
+    expect(keptBecause(study(1, '2026-11-10'))).toEqual(['Saved']);
     expect(keptBecause(study(1, '2026-11-10', { bookmarked: false, journalCount: 1 }))).toEqual([
       '1 journal entry',
     ]);
     expect(keptBecause(study(1, '2026-11-10', { journalCount: 3, postCount: 1 }))).toEqual([
-      'Bookmarked',
+      'Saved',
       '3 journal entries',
       '1 group post',
     ]);
@@ -174,13 +174,13 @@ describe('shouldRetryLibrary and bookmarkErrorMessage', () => {
 
   it('maps bookmark failures to friendly text', () => {
     expect(bookmarkErrorMessage(offline)).toBe(
-      'You’re offline. Connect to the internet to change the bookmark.',
+      'You’re offline. Connect to the internet to change what’s saved.',
     );
     expect(bookmarkErrorMessage({ message: 'STUDY_NOT_ACCESSIBLE', code: 'P0001' })).toBe(
-      'This study can’t be bookmarked now.',
+      'This study can’t be saved now.',
     );
     expect(bookmarkErrorMessage(new Error('anything'))).toBe(
-      'We couldn’t change the bookmark. Try again.',
+      'We couldn’t change what’s saved. Try again.',
     );
   });
 });

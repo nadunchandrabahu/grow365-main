@@ -18,6 +18,104 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-15 · Tasks 6.1g–6.1n · DONE (the human's device sign-off)
+The human checked the Pixel after the last reload (2026-12-15) and wrote "works well, tick and commit everything". That closes the open device checks of 6.1g (specials), 6.1h (one a day, the bolt, Home buttons), 6.1i (unread counts), 6.1j (Save), 6.1k (Done today), 6.1l (Lou's updates), 6.1m (studies repeat yearly) and 6.1n (the padlock). All their migrations are on cloud dev.
+Ticked in PLAN; committed locally as one commit (the tasks share files, so they can't be split cleanly); not pushed.
+Still open, not blocking: the full Maestro suite after 6.1m (deferred by the human until they ask; every flow passed in the 6.1j–6.1l full run, and the 12 flows 6.1m touches passed after it); who may post in Lou's updates (the human will say).
+
+### 2026-12-15 · Task 6.1n "I did it" unlocks with a padlock · AWAITING DEVICE CHECK
+Asked for by the human (2026-12-15): a padlock while "I did it" is locked, bursting into the bolt when it unlocks, "like a power up in a video game - but don't make it too video game like". Decisions in PLAN 6.1n (kept the bolt; it's the mark everywhere).
+Changed:
+- `PracticeMark`: new `locked` (padlock: `lock.fill` / Material `lock`) and `active` props. On unlocking, the padlock swells and bursts away (220 ms), the bolt strikes in 120 ms later (320 ms) and six short sparks in the mark's colour fly out and fade (420 ms); UI thread, transform and opacity only. If it unlocks while its screen is out of sight, the padlock waits and bursts when the screen is back. Reduce Motion: a 150 ms cross-fade, no sparks. No new haptic (the reader's light one on waking stays).
+- `CardDidItButton` (Home): padlock while asleep, in the muted colour (was the dim orange bolt); bursts when Home is in focus (`useIsFocused`). Reader's `DidItButton`: padlock while asleep or counting. The greyed "used" state keeps its bolt. Screen-reader hint: "Unlocks after 20 seconds in … Practice section" (was "Wakes up …").
+- SPEC R13 and §7; PLAN 6.1n.
+Proof:
+- Jest: `PracticeMark.test.tsx` +6 (padlock while locked; burst with sparks on unlock; waits out of sight then bursts; never-locked shows the bolt with no sparks; "used" keeps the bolt; Reduce Motion no sparks), written first: 6 failed before the change. HomeDidIt (three padlocks while locked; two once today's was read before Home opened) and StudyReaderScreen (padlock while asleep; after waking no padlock and the sparks) extended. `npm run verify:fast`: typecheck and lint clean, 87 suites, 1457 passed. Prettier clean.
+- Maestro, emulator, local Metro on 8082: `--include-tags practice,smoke` → 4/4 passed in 11 min 47 s (Auth session, Health, Launch, I did it).
+- Screenshots checked: practice-home-card-asleep-light (padlock on today's and tomorrow's buttons), practice-bar-asleep-dark (padlock on the reader tile), practice-bar-awake-light (bolt on orange), practice-home-card-awake-dark (bolt on orange; tomorrow still a padlock). The burst itself is motion: screenshots show end states only.
+Not yet: Pixel check (the Pixel wasn't connected to reload), tick and commit.
+Pixel checklist (reload Grow365 Dev first; no database change):
+1. Home: every "I did it" shows a padlock until its study has had 20 seconds in Practice.
+2. Open today's study and stay on Practice: after 20 seconds the reader's tile turns orange and the padlock bursts into the bolt with a few sparks (and one light buzz). Smooth, quick, not over the top?
+3. Go back to Home: today's button bursts the same way once Home is showing; tomorrow's still has its padlock.
+4. With Reduce Motion (Settings → Accessibility → Remove animations) the padlock just fades into the bolt.
+
+### 2026-12-15 · Task 6.1m Studies repeat every year · AWAITING DEVICE CHECK
+Asked for by the human (2026-12-15); plan approved the same day. Decisions in PLAN 6.1m and SPEC R1a: the study for a day is the one sent for that date, else the latest earlier year's for the same day and month; specials repeat yearly too (human's choice); 29 February shows only a 29 February study (**the human will add one through the Form and asked to be reminded**); a read counts per year.
+Changed:
+- Migration `20261214201155_yearly_studies.sql` (local only): `studies.month_day` (generated) + index `studies_daily_month_day`; server-only helpers `study_on`, `study_days`, `study_date_for`, `study_open` (replaces `study_in_window`, dropped); `study_views.read_on` (backfilled with each study's own date; primary key now `user_id, study_id, read_on`); `can_access_study`, `home_studies`, `home_specials`, `get_study`, `my_library`, `list_journal_entries`, `practice_post_studies`, `group_today`, `streak` and `record_study_view` use the repeating dates. No RPC signature changed; the app needed no logic change (it shows the dates the server sends). Types regenerated.
+- Tests: new `supabase/tests/yearly_studies.test.sql` (69: exact date, repeats, replaced by a later year, never before its own date, unpublished, new year, leap years, UTC+14, UTC−10, Sydney summer time, Home, access, reader date, specials, reads per year, streak, group today, My Studies, journal, "I did it", helpers server-only). Written first: all failed before the migration. Older files updated for the new column (`read_on` in direct inserts: groups, helpers, specials, streak; `columns_are` in studies and study_views); specials.test's `study_in_window` check moved to `study_open` with the same 7 cases, and its "nothing ahead → no rows" case now expects Christmas 2027 (with yearly repeats there's always a next one, by design).
+- SPEC: new R1a; R4 (days with a study, read for that day), R14 (specials repeat), the `studies` and `study_views` rows. PLAN: task 6.1m.
+Proof:
+- `npm run test:db`: 34 files, 1484 passed; every object named in a pgTAP test (23 tables, 133 functions, 3 buckets).
+- `npm run verify:fast`: typecheck and lint clean, 87 suites, 1451 passed.
+- Supabase advisors (local): nothing new (only the known "RLS on, no policy" notes for server-only tables and the test helpers' search_path).
+- Maestro, emulator, local Metro on 8082: the human chose a tagged run to save time (the full suite later, when they say): `--include-tags home,reader,practice,specials,streak,journal,library,discussion,unread,smoke` → **12/12 passed** in 30 min 28 s (Auth session, Groups discussion, Groups unread counts, Health, Home, Journal, Launch, Saved studies and My Studies, I did it, Reader, Specials, Streak). A full run had started and passed Auth session before it was stopped at the human's request.
+- Screenshots checked: home-today-light (today's card and date), home-summary-sheet-dark ("Today, Monday 14 December"), specials-card-light ("Open until Monday 4 January"), library-light ("Saved", Tuesday 15 December), streak-after-dark (streak 1 after reading). Each test account has its own time zone, so Alice's today is the 14th and the streak account's the 15th (R1, unchanged).
+Cloud dev (human's OK, 2026-12-15: "everything else you can do - go ahead"): dry run listed only `20261214201155_yearly_studies.sql`; pushed with `--yes`; a second dry run says "up to date". This migration must never be edited now. Grow365 Dev relaunched on the Pixel from the cloud Metro (8081); no JavaScript errors in the log (the phone was on its screensaver, so not yet seen).
+29 February: the human added a study through the Form; a read-only query on cloud dev shows it: dated 2028-02-29, published, daily (`month_day` 229). It shows on 29 February 2028 and in later leap years.
+Not yet: full Maestro suite (deferred by the human until they ask), Pixel check, tick and commit.
+Pixel checklist (after the cloud push and reload):
+1. Home shows yesterday's, today's and tomorrow's studies with this year's dates, as before.
+2. Open today's study and read it: the streak goes up as before.
+3. My Studies and the journal still show your saved studies and entries with their dates.
+
+### 2026-12-15 · Tasks 6.1j "Save", 6.1k "Done today", 6.1l "Lou's updates" · AWAITING DEVICE CHECK
+Update (2026-12-15, human's OK): both migrations pushed to cloud dev (dry run listed exactly the two; a second dry run says "up to date"). Grow365 Dev reloaded on the Pixel from the cloud Metro (8081); the app came to the front with no JavaScript errors in the log.
+Asked for by the human (2026-12-14); decisions in PLAN 6.1j–6.1l and SPEC R13, R16.
+- 6.1j: "Bookmark" → Save / Saved everywhere people see it (reader tile, dialogs, errors, My Studies, delete account).
+- 6.1k: migration `20261214101509_practice_today_study.sql` (local only): `practice_status` adds `today_study_id`. That study's card and reader tile say "Done today" with a tick; every other card keeps "I did it", greyed out and disabled.
+- 6.1l: migration `20261214102108_everyone_group.sql` (local only): `groups.everyone`, "Lou's updates" (id …a000, no owner), every account joined (backfill + sign-up), `group_posters` (empty; **the human names the posters later**), read-only trigger, CANT_LEAVE, hidden member list, no 200 cap. App: first in My groups with a brand-blue outline, read-only page, trimmed Group info (Mute, Report group, can't-leave note), never offered in the "I did it" sheet. Local seed makes Bob a poster for `groups-lou.yaml`.
+- Found by the emulator run and fixed:
+  - Reopening a group within 30 seconds didn't show posts that arrived meanwhile (feed reused from cache). The Groups list's live listener now marks that group's posts out of date (`api/unread.ts`). New test in GroupDiscussion.test, failed before the fix.
+  - Follow-up (2026-12-15, the human asked): that listener only runs while the Groups list is on screen, so a post that came while the app was on another tab or in the background still left the old copy. Now a tab with unread posts always fetches again when opened (`useGroupFeed`'s `hasUnread`, from the counts that pushes and coming back to the app refresh). Second test in GroupDiscussion.test (push refreshes the counts, reopen within 30 s), failed before, passes after.
+  - "Everyone's in this group" ran past the tile's edge; it now wraps (`GroupTile` `factText: flexShrink 1`). Test extended in GroupsScreens.test, failed with the style removed.
+  - Flow fixes (not app bugs): practice.yaml answers Home's one-time reminder offer ("Not now") and taps the carousel dots instead of swiping (a fast swipe flew past tomorrow to the Christmas special); groups-create/groups-join count Lou's updates as the first tile.
+Proof:
+- `npm run test:db`: 33 files, 1415 passed; every object named in a pgTAP test (23 tables, 130 functions, 3 buckets). New `everyone_group.test.sql` 50/50.
+- `npm run verify:fast`: 87 suites, 1451 passed (after the follow-up above); typecheck, lint and Prettier clean.
+- Maestro, emulator, local Metro on 8082: full run 28/30 passed (failures: Groups unread counts, I did it, both above); after the fixes Groups unread counts, I did it and Lou's updates all passed. So all 30 flows have passed.
+- Screenshots checked: groups-lou-tile light/dark (outline, wrapped fact), groups-lou-page light/dark (read only, Bob's update, no Reply), groups-lou-info-light, practice-home-chip light/dark ("Done today" with tick), practice-home-used-light (tomorrow greyed), practice-bar-done light/dark (reader "Done today", "Save").
+Not yet: cloud dev push of both migrations (ask), Pixel check (checklist below), tick and commit.
+Pixel checklist (after the cloud push and reload):
+1. Groups: Lou's updates is first, outlined, and its page has no write box, tabs or Reply; Group info has Mute and Report group, no Leave.
+2. Share an "I did it" on today's study: that card and its reader tile say "Done today" with a tick; yesterday's and tomorrow's cards show "I did it" greyed out and do nothing when tapped.
+3. The reader's middle tile says "Save" / "Saved"; My Studies says "Saved".
+
+### 2026-12-14 · Task 6.1i Unread counts on groups · IN PROGRESS (built and tested locally; Maestro, cloud and device steps open)
+Asked for by the human (2026-12-14); plan approved the same day ("yes go ahead, add it to the groups tab too"). Decisions are in PLAN 6.1i and SPEC R15.
+Changed:
+- Migration `20261214091049_group_unread_counts.sql` (local only): `group_reads` (server only; per member, group and tab; cascades with the membership), `private.group_tab`, `private.unread_in_tab` (server-only helper), `group_unread_counts()` and `mark_group_read(p_group_id, p_tab)` with `assert_caller`, and a backfill giving every existing member all three tabs read. Checked the backfill by applying the migration to the running local database before a reset: 6 memberships, 18 marks, none missing. Allowlist + 2, types regenerated.
+- Theme: `badge`/`onBadge` (#D32F2F, white 5.0:1) and `badgeMuted`/`onBadgeMuted` (#5F6B7A, white 5.4:1) in every theme, with contrast rules in `themes.test.ts`.
+- App: `src/features/groups/api/unread.ts` (counts per group and tab, optimistic marking, Realtime refresh, refresh on app foreground and group pushes, only while signed in); `UnreadBadge`; tiles in My groups show the total on the top-right corner (grey when muted, "99+", "N unread" for screen readers), the lock moved to the top left; the group's tabs show their own counts; the group home marks the tab on screen read once loaded, on each refresh and on leaving; the Groups tab in the bottom bar shows the total of groups that aren't muted (NativeTabs badge), fed by `GroupsUnreadWatcher` through a small store so the tab bar's layout holds no query.
+- `.maestro/groups-unread.yaml` (tags groups, unread, backend) and `scripts/group-post.js` takes an optional KIND.
+- Test harness: `Push.test.tsx` sends TanStack Query's updates on a microtask. Found while building this: renderRouter switches fake timers on and each test installs a new clock, so a Query update queued as a sign-out test ended (the cache is cleared at sign-out) sat on the old clock and the next test's app never rendered at all (proved: an empty tree, no root layout, until the scheduler changed; 9/9 twice after). Making it the default for every file broke 84 tests in three files that watch loading states, so it stays in this file with a comment. No assertion changed. The 6.1h "wait for Profile" lines stay (they match what a person does).
+Proof so far:
+- pgTAP: new `group_unread.test.sql` (44; written first and failing before the migration); `npm run test:db` 32 files, 1362 tests passed; `check:db-coverage` every object named (22 tables, 126 functions).
+- Jest: `unread.test.ts` (10), GroupsScreens "unread counts" (8: tile count, grey when muted, 99+, lock moved, live refresh, pull to refresh, the tab total without muted groups, quiet on failure), GroupDiscussion "unread counts in a group" (6: tab counts and marking on open, on switching, on leaving, on new posts, not while offline, grey when muted). Written after the code, so each group was checked to fail with the feature switched off (5 of 8 and 4 of 6 failed; the rest don't depend on that part). `npm run verify:fast`: typecheck and lint clean, 87 suites, 1437 tests passed.
+Cloud dev (human's OK, 2026-12-14): `db push --remote --dry-run` listed only `20261214091049_group_unread_counts.sql`, then pushed with `--yes`; `migration list --remote` matches. This migration must never be edited now. Signed-out calls to `group_unread_counts` and `mark_group_read` are refused (401, 42501). Grow365 Dev reloaded on the Pixel from the cloud Metro (the phone was locked, so not yet seen).
+Fix (human's report, 2026-12-14: at zero the Groups tab still showed a red "0"): expo-router only honours the badge's `hidden` when it has no text, so the badge is now left out at zero. New Jest test reads the value the native tab bar gets (it failed with "0" before the fix); the tab total test also checks "3" reaches it; the pull-to-refresh test checks a tile has no badge and no "unread" in its label at zero (tiles already rendered nothing). `npm run verify:fast`: 87 suites, 1438 tests passed.
+Not yet: the Maestro flow, smoke and full suite (the tab bar changed), light and dark screenshots, the Pixel check.
+
+### 2026-12-14 · Task 6.1h "I did it": one a day, the thunder icon and Home buttons · IN PROGRESS (built and unit-tested; Maestro, cloud and device steps open)
+Asked for by the human (2026-12-14); plan approved the same day with their decisions: one per person per local day, enforced on the server; deleting that day's share frees the day; the 20 seconds in Practice add up and are kept on this phone only; existing counts stay.
+Changed:
+- Migration `20261214081749_practice_one_a_day.sql`: `record_practice` refuses a second share on the person's local day (`I_DID_IT_TODAY`, profile time zone via `private.local_date`); new `private.practice_done_today` (server-only helper) and RPC `practice_status() → (practice_count, done_today)`. The 10-an-hour limit stays (deleting frees the day, so it still stops delete-and-share-again from flooding pushes; noted in PLAN). Types regenerated.
+- SPEC R13, §6 (RPC and error code), §7 (reader tile), §10 (four new matrix rows). PLAN task 6.1h added.
+- App: `practice_status` replaces `practice_count` in the app (`usePracticeStatus`, `usePracticeCount`), keyed by the phone's local day; a share sets "done today" at once. `I_DID_IT_TODAY` message.
+- The 20 seconds: `src/features/practice/lib/practiceReads.ts` (per account, AsyncStorage, the 100 most recent studies) and `hooks/usePracticeReads.ts` (counts each second while Practice is on screen, the reader in front and the app in the foreground).
+- The bolt replaces head, heart and hands everywhere (`PracticeMark`: one symbol, strikes when it wakes). Filled on both phones: SF Symbols `bolt.fill` on iOS; on Android, Material Symbols' font only has the outlined bolt, so it's drawn from `assets/images/icons/bolt-fill.svg` (Material's filled bolt, Apache 2.0) through expo-image with the caller's colour (human's request, 2026-12-14; `PracticeMark.test.tsx` 2 tests; seen filled on the Pixel).
+- Home chip: bursts when the count goes up (bolt strike, bounce, eight sparks, about 500 ms, one success haptic, an announcement; an orange flash only with Reduce Motion), using the streak's growth logic and its own seen store.
+- Reader tile: asleep → counting (thin orange fill, "Stay with Practice a little longer…") → awake at 20 s (bars come back, one light haptic) → "Done today" (disabled).
+- Home cards: `CardDidItButton` left of Read more on Yesterday, Today, Tomorrow and each open special (not the empty card): asleep (a tap shows how to wake it), awake (opens the same sheet, so sharing to groups works from Home), "Done today" (disabled) on every card once today's is done.
+- Maestro `practice.yaml` reworked: Home card asleep, reader counting then awake, sharing from the Home card, the burst and "Done today" on Home and in the reader.
+- `Push.test.tsx`: the three sign-out tests now wait for Profile to show before tapping Sign out (Profile now loads one more query, and tapping during its loading let the sign-out run on into the next test). No assertion changed.
+Proof so far:
+- pgTAP: `practice.test.sql` 84 (was 66; written first and failing for I_DID_IT_TODAY before the migration), `security.test.sql` allowlist + `practice_status`; `npm run test:db` 31 files, 1318 tests passed; `check:db-coverage` every object named (120 functions).
+- `npm run verify:fast`: typecheck and lint clean, 85 suites, 1401 tests passed. Jest: new `practiceReads.test.ts` (6), `HomeDidIt.test.tsx` (5), burst tests in `PracticeCount.test.tsx` (4), reader "I did it" tests rewritten for 20 s and Done today (9), error messages.
+Cloud dev (human's OK, 2026-12-14): `db push --remote --dry-run` listed only `20261214081749_practice_one_a_day.sql`, then pushed with `--yes`; `migration list --remote` matches (29 of 29). This migration must never be edited now. A signed-out call to `practice_status` is refused (401, 42501). No function changed, so nothing to deploy. Older app builds (Preview 2.0.0) keep working; a second share in a day shows their generic "We couldn't share it".
+Not yet: Maestro (`practice` flow + smoke, and the full suite since Home changed), light and dark screenshots, the Pixel check.
+
 ### 2026-12-14 · Task 6.1g Special studies · AWAITING DEVICE CHECK (reader label and a daily study with Special "No"; full Maestro suite not rerun)
 What changed
 - Plan: PLAN 6.1g with the human's decisions (quiet card when none is open, streak daily only, ±14 days set on the server, a card for each overlapping special). The Form question is optional, not required: Google Forms can't preselect "No", and blank means "No".

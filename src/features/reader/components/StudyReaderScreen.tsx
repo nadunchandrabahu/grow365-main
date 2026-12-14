@@ -41,7 +41,9 @@ import { type HomeSpecials, useHomeSpecials } from '@/features/home/api/homeSpec
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
+import { doneTodayFor, usePracticeStatus } from '@/features/practice/api/practice';
 import { PracticeMark } from '@/features/practice/components/PracticeMark';
+import { usePracticeRead, usePracticeTimer } from '@/features/practice/hooks/usePracticeReads';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
 import { useFullScreenHint, useImmersive } from '@/features/reader/hooks/useImmersive';
 import { useViewTracking } from '@/features/reader/hooks/useViewTracking';
@@ -134,7 +136,16 @@ export function StudyReaderScreen() {
   const immersive = useImmersive(study.data !== undefined && pageStatus === 'ready' && focused);
   const hint = useFullScreenHint(immersive.hidden);
   const bars = useBarsMotion(immersive.hidden);
-  const practice = usePracticeSection(immersive.show);
+  const practice = usePracticeSection();
+  // 6.1h: the 20 seconds in Practice, counted while it shows and the reader is in front.
+  usePracticeTimer(studyId, !opening && focused && practice.onScreen);
+  const practiceRead = usePracticeRead(studyId);
+  usePracticeWake(practiceRead, immersive.show);
+  const didIt: Exclude<DidItState, 'done' | 'used'> = practiceRead.read
+    ? 'awake'
+    : !opening && practice.onScreen
+      ? 'counting'
+      : 'asleep';
 
   return (
     <View
@@ -191,7 +202,8 @@ export function StudyReaderScreen() {
           motion={bars.bar}
           onLayout={bars.measureBar}
           onTouch={immersive.restartCountdown}
-          atPractice={!opening && practice.onScreen}
+          didIt={didIt}
+          didItProgress={practiceRead.progress}
         />
       ) : null}
       {hint ? <FullScreenHint /> : null}
@@ -199,26 +211,37 @@ export function StudyReaderScreen() {
   );
 }
 
-/**
- * Whether the study's Practice section is on screen (task 6.1f), from the page's `section`
- * messages (SECTION_SCRIPT). The first time it arrives in an opening, the bars come back so the
- * person sees "I did it" wake, with one light tap of the haptics: their scroll caused it.
- */
-function usePracticeSection(showBars: () => void) {
+/** Whether the study's Practice section is on screen (task 6.1f), from the page's `section`
+ * messages (SECTION_SCRIPT). */
+function usePracticeSection() {
   const [onScreen, setOnScreen] = useState(false);
-  const woke = useRef(false);
-  const onSection = useCallback(
-    (practice: boolean) => {
-      setOnScreen(practice);
-      if (!practice || woke.current) return;
-      woke.current = true;
-      showBars();
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    },
-    [showBars],
-  );
+  const onSection = useCallback((practice: boolean) => setOnScreen(practice), []);
   return { onScreen, onSection };
 }
+
+/**
+ * When the study's 20 seconds in Practice are reached while it's open (6.1h), the bars come back
+ * so the person sees "I did it" wake, with one light tap of the haptics: their reading caused it.
+ * A study that had its 20 seconds before this opening stays quiet.
+ */
+function usePracticeWake(practiceRead: { read: boolean; loaded: boolean }, showBars: () => void) {
+  const before = useRef<boolean | null>(null);
+  const { read, loaded } = practiceRead;
+  useEffect(() => {
+    if (!loaded) return;
+    if (before.current === false && read) {
+      showBars();
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    before.current = read;
+  }, [read, loaded, showBars]);
+}
+
+/**
+ * "I did it" in the bar (6.1h): asleep until the study's Practice section has had its 20 seconds,
+ * counting while it's on screen, then awake; done once today's is done (one a day).
+ */
+type DidItState = 'asleep' | 'counting' | 'awake' | 'done' | 'used';
 
 /**
  * The header and bar's slide (2026-12-04): up and down off the screen by their own height, on the
@@ -424,7 +447,8 @@ function FullScreenHint() {
  * usable while the page loads: in the opening screen's dark colours then, turning to the theme's
  * as the page appears (the same 260 ms as the opening screen's fade).
  * Task 6.1f: three equal tiles in one row, each an icon over a short word (three labelled pills
- * don't fit a 360 dp phone): Journal, Bookmark and I did it, which wakes at the Practice section.
+ * don't fit a 360 dp phone): Journal, Bookmark and I did it, which wakes after 20 seconds in the
+ * Practice section (6.1h).
  */
 function ReadingBar({
   study,
@@ -434,7 +458,8 @@ function ReadingBar({
   motion,
   onLayout,
   onTouch,
-  atPractice,
+  didIt,
+  didItProgress,
 }: {
   study: ReaderStudy;
   dark: boolean;
@@ -443,19 +468,24 @@ function ReadingBar({
   motion: ReturnType<typeof useBarsMotion>['bar'];
   onLayout: (event: LayoutChangeEvent) => void;
   onTouch: () => void;
-  /** The Practice section is on screen: "I did it" is awake. */
-  atPractice: boolean;
+  /** Where the study's 20 seconds in Practice are; the bar adds whether today's is done. */
+  didIt: Exclude<DidItState, 'done' | 'used'>;
+  /** How far along the study's 20 seconds in Practice are, from 0 to 1. */
+  didItProgress: number;
 }) {
   const { colors, spacing } = useTheme();
   const insets = useSafeAreaInsets();
   const [lockedHint, setLockedHint] = useState(0);
+  // One a day (6.1h): asked once the study is open, since only the bar needs it.
+  // "Done today" on the study it was for, greyed out on any other (6.1k).
+  const didItState: DidItState = doneTodayFor(usePracticeStatus().data, study.id) ?? didIt;
   useEffect(() => {
     if (lockedHint === 0) return;
     const timer = setTimeout(() => setLockedHint(0), LOCKED_HINT_MS);
     return () => clearTimeout(timer);
   }, [lockedHint]);
   // Waking makes the explanation moot (React's "adjust state when a prop changes" pattern).
-  if (atPractice && lockedHint !== 0) setLockedHint(0);
+  if (didItState !== 'asleep' && didItState !== 'counting' && lockedHint !== 0) setLockedHint(0);
   return (
     // The slide (outer) and the rise on arrival and colour change (inner) are separate layers.
     <Animated.View
@@ -465,7 +495,9 @@ function ReadingBar({
       onTouchStart={onTouch}
       style={[styles.barDock, motion]}
     >
-      {lockedHint !== 0 && !hidden ? <LockedHint key={lockedHint} /> : null}
+      {lockedHint !== 0 && !hidden ? (
+        <LockedHint key={lockedHint} counting={didItState === 'counting'} />
+      ) : null}
       <Animated.View
         testID="reader-bar"
         entering={FadeInDown.duration(280).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
@@ -490,7 +522,8 @@ function ReadingBar({
         <DidItButton
           studyId={study.id}
           dark={dark}
-          awake={atPractice}
+          state={didItState}
+          progress={didItProgress}
           onLocked={() => setLockedHint((n) => n + 1)}
         />
       </Animated.View>
@@ -508,6 +541,9 @@ function BarButton({
   hint,
   selected,
   hidden = false,
+  disabled = false,
+  faded = false,
+  progress,
   onPress,
   background,
   icon,
@@ -520,24 +556,34 @@ function BarButton({
   selected?: boolean;
   /** Holds the button's place, unseen and unreachable, until it can work. */
   hidden?: boolean;
+  /** Seen but not usable (6.1h: "I did it" once today's is done). */
+  disabled?: boolean;
+  /** Greyed out as a whole (6.1k: "I did it" once today's went to another study). */
+  faded?: boolean;
+  /** A thin fill along the tile's foot, from 0 to 1 (6.1h: the 20 seconds in Practice). */
+  progress?: number;
   onPress: () => void;
   background: string;
   icon: ReactNode;
   word: string;
   ink: string;
 }) {
-  const { minTouchTarget, radii, spacing, typography } = useTheme();
+  const { colors, minTouchTarget, radii, spacing, typography } = useTheme();
   const reduceMotion = useReducedMotion();
+  const state =
+    selected === undefined && !disabled
+      ? undefined
+      : { ...(selected === undefined ? {} : { selected }), ...(disabled ? { disabled } : {}) };
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityState={state}
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
-      disabled={hidden}
+      disabled={hidden || disabled}
       onPress={onPress}
       pressRetentionOffset={16}
       style={[styles.tileSlot, hidden ? styles.invisible : null]}
@@ -554,7 +600,7 @@ function BarButton({
               gap: spacing.xxs,
               backgroundColor: background,
               transform: [{ scale: pressed && !reduceMotion ? 0.97 : 1 }],
-              opacity: pressed ? 0.88 : 1,
+              opacity: faded ? 0.45 : pressed ? 0.88 : 1,
               transitionProperty: ['transform', 'opacity', 'backgroundColor'],
               transitionDuration: 200,
               transitionTimingFunction: CSS_EASE_OUT,
@@ -571,6 +617,23 @@ function BarButton({
           >
             {word}
           </Text>
+          {progress !== undefined && progress > 0 ? (
+            // Out of the flow and childless, so animating its width re-lays out nothing else.
+            <View
+              testID={`${testID}-progress`}
+              pointerEvents="none"
+              style={[
+                styles.tileProgress,
+                {
+                  width: `${Math.round(progress * 100)}%`,
+                  backgroundColor: colors.accent,
+                  transitionProperty: 'width',
+                  transitionDuration: 1000,
+                  transitionTimingFunction: 'linear',
+                },
+              ]}
+            />
+          ) : null}
         </Animated.View>
       )}
     </Pressable>
@@ -609,7 +672,7 @@ function BookmarkButton({
       {
         onError: (error) =>
           confirm({
-            title: 'Bookmark not changed',
+            title: next ? 'Study not saved' : 'Study still saved',
             message: bookmarkErrorMessage(error),
             confirmLabel: 'OK',
             cancelLabel: null,
@@ -628,9 +691,9 @@ function BookmarkButton({
         : (specials.data?.open.some((special) => special.id === study.id) ?? false);
     if (inWindow || (item && keptWithoutBookmark(item))) return save(false);
     confirm({
-      title: 'Remove bookmark?',
+      title: 'Remove from Saved?',
       message:
-        'This study is no longer on Home. Without the bookmark it leaves My Studies and won’t open again.',
+        'This study is no longer on Home. Once you remove it from Saved, it leaves My Studies and won’t open again.',
       confirmLabel: 'Remove',
       cancelLabel: 'Keep',
       destructive: true,
@@ -663,14 +726,14 @@ function BookmarkButton({
       {dialog}
       <BarButton
         testID="reader-bookmark"
-        label={bookmarked ? 'Remove bookmark' : 'Bookmark this study'}
+        label={bookmarked ? 'Remove from Saved' : 'Save this study'}
         hint={bookmarked ? undefined : 'Keeps it in My Studies, in your Journal'}
         selected={bookmarked}
         hidden={!loaded}
         onPress={onPress}
         background={wash}
         ink={tint}
-        word={bookmarked ? 'Bookmarked' : 'Bookmark'}
+        word={bookmarked ? 'Saved' : 'Save'}
         icon={
           <Animated.View
             key={bookmarked ? 'on' : 'off'}
@@ -695,6 +758,8 @@ function BookmarkButton({
 }
 
 const BOOKMARK_ICON = { ios: 'bookmark', android: 'bookmark' } as const;
+/** The tick on "Done today" (6.1k). */
+const TICK = { ios: 'checkmark', android: 'check' } as const;
 
 /** Opens a new journal entry about this study (task 3.2): the bar's main action. */
 function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
@@ -723,26 +788,41 @@ function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
 }
 
 /**
- * "I did it" (task 6.1f, R13): asleep (dimmed) until the study's Practice section is on screen,
- * then the brand orange with its head, heart and hands lighting up one after another. Awake, it
- * opens the sheet; asleep, a tap says how to wake it, so it stays pressable (and its hint says
- * so to a screen reader; a disabled state would stop the tap). The server can't see the screen,
- * so this gate is the app's alone (R13).
+ * "I did it" (task 6.1f, R13; 6.1h): asleep (dimmed) until the study's Practice section has had
+ * its 20 seconds, a thin orange fill counting them while it shows, a padlock for its mark (6.1n);
+ * then the brand orange, the padlock bursting into the bolt. Awake, it opens the sheet; asleep, a tap says how to wake it, so it stays pressable
+ * (and its hint says so to a screen reader; a disabled state would stop the tap). Once today's is
+ * done (one a day) it can't be used: on the study it was for it says "Done today" with a tick; on
+ * any other it keeps "I did it", greyed out (6.1k). The server can't see the screen, so the
+ * 20 seconds are the app's alone; the one a day is the server's (R13).
  */
 function DidItButton({
   studyId,
   dark,
-  awake,
+  state,
+  progress,
   onLocked,
 }: {
   studyId: string;
   dark: boolean;
-  awake: boolean;
+  state: DidItState;
+  progress: number;
   onLocked: () => void;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
-  const ink = awake ? colors.onAccent : dark ? withAlpha(colors.onScrim, 0.7) : colors.textMuted;
+  const awake = state === 'awake';
+  const done = state === 'done';
+  const used = state === 'used';
+  const ink = awake
+    ? colors.onAccent
+    : done
+      ? dark
+        ? colors.onScrim
+        : colors.link
+      : dark
+        ? withAlpha(colors.onScrim, 0.7)
+        : colors.textMuted;
   const background = awake
     ? colors.accent
     : dark
@@ -751,12 +831,19 @@ function DidItButton({
   return (
     <BarButton
       testID="reader-did-it"
-      label="I did it"
+      label={done ? 'Done today' : 'I did it'}
       hint={
-        awake
-          ? 'Tell your groups how you put this study into practice'
-          : 'Wakes up when you reach the Practice section'
+        done
+          ? 'You did it for this study today. You can share your next one tomorrow.'
+          : used
+            ? 'You’ve said you did it today for another study. You can share your next one tomorrow.'
+            : awake
+              ? 'Tell your groups how you put this study into practice'
+              : 'Unlocks after 20 seconds in the Practice section'
       }
+      disabled={done || used}
+      faded={used}
+      progress={awake || done || used ? undefined : progress}
       onPress={() =>
         awake
           ? router.push({ pathname: '/study/did-it/[id]', params: { id: studyId } })
@@ -764,15 +851,30 @@ function DidItButton({
       }
       background={background}
       ink={ink}
-      word="I did it"
+      word={done ? 'Done today' : 'I did it'}
       icon={
         // The state's testID sits on this plain wrapper: the mark itself is hidden from
         // accessibility (the tile's label speaks for it), and Maestro can't see hidden views.
         <View
-          testID={awake ? 'reader-did-it-awake' : 'reader-did-it-asleep'}
-          style={awake ? null : styles.asleep}
+          testID={`reader-did-it-${state}`}
+          style={awake || done || used ? null : styles.asleep}
         >
-          <PracticeMark size={16} gap={1} color={ink} lit={awake} />
+          {done ? (
+            <Icon
+              testID="reader-did-it-tick"
+              name={TICK}
+              size={20}
+              tintColor={ink}
+              fallback={null}
+            />
+          ) : (
+            <PracticeMark
+              size={18}
+              color={ink}
+              lit={awake}
+              locked={state === 'asleep' || state === 'counting'}
+            />
+          )}
         </View>
       }
     />
@@ -780,7 +882,7 @@ function DidItButton({
 }
 
 /** Above the bar for a moment when "I did it" is tapped asleep: how to wake it. */
-function LockedHint() {
+function LockedHint({ counting }: { counting: boolean }) {
   const { colors, spacing, radii, typography } = useTheme();
   return (
     <Animated.View
@@ -804,13 +906,19 @@ function LockedHint() {
         ]}
       >
         <Icon
-          name={{ ios: 'arrow.down', android: 'arrow_downward' }}
+          name={
+            counting
+              ? { ios: 'hourglass', android: 'hourglass_top' }
+              : { ios: 'arrow.down', android: 'arrow_downward' }
+          }
           size={16}
           tintColor={colors.onScrim}
           fallback={null}
         />
         <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
-          Scroll down to Practice to say you did it
+          {counting
+            ? 'Stay with Practice a little longer to say you did it'
+            : 'Scroll down to Practice to say you did it'}
         </Text>
       </View>
     </Animated.View>
@@ -1173,8 +1281,9 @@ const styles = StyleSheet.create({
   hintWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center' },
   tileSlot: { flex: 1 },
-  barButton: { alignItems: 'center', justifyContent: 'center' },
+  barButton: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileIcon: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  tileProgress: { position: 'absolute', left: 0, bottom: 0, height: 3 },
   tileWord: { textAlign: 'center', alignSelf: 'stretch' },
   asleep: { opacity: 0.6 },
   lockedWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center' },

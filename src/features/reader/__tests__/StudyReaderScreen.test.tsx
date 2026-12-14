@@ -1,10 +1,11 @@
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo, Linking } from 'react-native';
 import { QueryClient } from '@tanstack/react-query';
 
 import { groupsKeys } from '@/features/groups/api/groups';
+import { usePracticeReadsStore } from '@/features/practice/lib/practiceReads';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import { streakKeys } from '@/features/streak/api/streak';
 import * as dates from '@/lib/dates';
@@ -309,14 +310,14 @@ describe('StudyReaderScreen bookmark', () => {
 
   it('bookmarks the study, and My Studies is asked again', async () => {
     await openReader();
-    const button = await screen.findByRole('button', { name: 'Bookmark this study' });
+    const button = await screen.findByRole('button', { name: 'Save this study' });
     expect(button).not.toBeSelected();
     const before = libraryCalls();
     // What the server lists once the bookmark exists.
     fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
     await fireEvent.press(button);
     expect(fake.rpc).toHaveBeenCalledWith('add_bookmark', { p_study_id: STUDY_ID });
-    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeSelected();
+    expect(await screen.findByRole('button', { name: 'Remove from Saved' })).toBeSelected();
     await waitFor(() => expect(libraryCalls()).toBeGreaterThan(before));
   });
 
@@ -324,7 +325,7 @@ describe('StudyReaderScreen bookmark', () => {
     fake.rpcResults.my_library = { data: [LIBRARY_ROW], error: null };
     fake.rpcResults.home_studies = { data: [HOME_TODAY], error: null };
     await openReader();
-    const button = await screen.findByRole('button', { name: 'Remove bookmark' });
+    const button = await screen.findByRole('button', { name: 'Remove from Saved' });
     await waitFor(() =>
       expect(fake.rpc.mock.calls.some(([name]) => name === 'home_studies')).toBe(true),
     );
@@ -332,7 +333,7 @@ describe('StudyReaderScreen bookmark', () => {
     await fireEvent.press(button);
     expect(noDialog()).toBe(true);
     expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
-    expect(await screen.findByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Save this study' })).toBeOnTheScreen();
   });
 
   it('asks first when removing the bookmark would close an older study for good', async () => {
@@ -340,8 +341,8 @@ describe('StudyReaderScreen bookmark', () => {
     fake.rpcResults.home_studies = { data: [], error: null }; // 29 Nov is no longer on Home
     jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
     await openReader();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
-    const dialog = await expectDialog('Remove bookmark?', /won’t open again/);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove from Saved' }));
+    const dialog = await expectDialog('Remove from Saved?', /won’t open again/);
     expect(fake.deletes).not.toHaveBeenCalled();
     expect(dialog.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
       'Remove',
@@ -356,7 +357,7 @@ describe('StudyReaderScreen bookmark', () => {
     fake.rpcResults.home_studies = { data: [], error: null };
     jest.spyOn(dates, 'now').mockReturnValue(new Date('2026-12-09T12:00:00Z'));
     await openReader();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Remove bookmark' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Remove from Saved' }));
     expect(noDialog()).toBe(true);
     expect(fake.deletes).toHaveBeenCalledWith('bookmarks', 'study_id', STUDY_ID);
   });
@@ -367,7 +368,7 @@ describe('StudyReaderScreen bookmark', () => {
       error: { message: 'TypeError: Network request failed', code: '', details: '', hint: '' },
     };
     await openReader();
-    const button = await screen.findByRole('button', { name: 'Bookmark this study' });
+    const button = await screen.findByRole('button', { name: 'Save this study' });
     // Offline: the refetch afterwards fails too, so only the rollback can undo the change.
     fake.rpcResults.my_library = {
       data: null,
@@ -375,8 +376,8 @@ describe('StudyReaderScreen bookmark', () => {
     };
     await fireEvent.press(button);
     await expectDialog(
-      'Bookmark not changed',
-      'You’re offline. Connect to the internet to change the bookmark.',
+      'Study not saved',
+      'You’re offline. Connect to the internet to change what’s saved.',
     );
     await answerDialog('OK');
     await waitFor(() =>
@@ -386,8 +387,8 @@ describe('StudyReaderScreen bookmark', () => {
     // (a real-time wait; a sleep inside act hangs here).
     const start = Date.now();
     await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(300));
-    expect(screen.getByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Remove bookmark' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save this study' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Remove from Saved' })).toBeNull();
   });
 
   it('offers no bookmark for a study that didn’t open', async () => {
@@ -461,7 +462,7 @@ describe('StudyReaderScreen full-screen reading', () => {
     expect(barsHidden()).toEqual([true, true]);
     await pageSays('{"type":"tap"}');
     expect(barsHidden()).toEqual([false, false]);
-    expect(screen.getByRole('button', { name: 'Bookmark this study' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save this study' })).toBeOnTheScreen();
     // Back again, they go by themselves after another 5 s.
     await advance(5_100);
     expect(barsHidden()).toEqual([true, true]);
@@ -491,7 +492,7 @@ describe('StudyReaderScreen full-screen reading', () => {
     fake.rpcResults.my_library = { data: [], error: null };
     await openReader();
     await pageSays('{"type":"content"}');
-    const bookmark = await screen.findByRole('button', { name: 'Bookmark this study' });
+    const bookmark = await screen.findByRole('button', { name: 'Save this study' });
     await advance(4_000);
     // What the server lists once the bookmark exists.
     fake.rpcResults.my_library = {
@@ -511,7 +512,7 @@ describe('StudyReaderScreen full-screen reading', () => {
     };
     await fireEvent.press(bookmark);
     expect(fake.rpc).toHaveBeenCalledWith('add_bookmark', { p_study_id: STUDY_ID });
-    expect(await screen.findByRole('button', { name: 'Remove bookmark' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Remove from Saved' })).toBeOnTheScreen();
     // Saving restarted the 5 s: still there 4 s on.
     await advance(4_000);
     expect(barsHidden()).toEqual([false, false]);
@@ -553,73 +554,130 @@ describe('StudyReaderScreen full-screen reading', () => {
   });
 });
 
-// Task 6.1f: "I did it", the bar's third tile. It sleeps until the page says the study's Practice
-// section is on screen (SECTION_SCRIPT's `section` message), then opens the sheet.
+// Task 6.1f: "I did it", the bar's third tile. 6.1h: it wakes once the page has said the study's
+// Practice section was on screen for 20 seconds in all (SECTION_SCRIPT's `section` message), and
+// shows "Done today" once today's is done (one a day).
 describe('StudyReaderScreen "I did it"', () => {
-  const didIt = () => screen.getByRole('button', { name: 'I did it' });
-  const ASLEEP = 'Wakes up when you reach the Practice section';
+  // The bars slide away after 5 s of full-screen reading; the tile is still there.
+  const didIt = () => screen.getByRole('button', { name: 'I did it', includeHiddenElements: true });
+  const ASLEEP = 'Unlocks after 20 seconds in the Practice section';
   const AWAKE = 'Tell your groups how you put this study into practice';
+  const DONE = 'You did it for this study today. You can share your next one tomorrow.';
+  const USED =
+    'You’ve said you did it today for another study. You can share your next one tomorrow.';
   const state = () => didIt().props.accessibilityHint as string;
   const mark = (id: string) => screen.queryByTestId(id, { includeHiddenElements: true });
+  const advance = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 
   beforeEach(async () => {
     await AsyncStorage.clear();
+    usePracticeReadsStore.setState({ userId: null, loaded: false, reads: {} });
     jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
     jest.mocked(Haptics.impactAsync).mockClear();
     jest.useFakeTimers({ now: new Date('2026-11-29T08:00:00Z'), advanceTimers: true });
     jest.spyOn(dates, 'now').mockImplementation(() => new Date(Date.now()));
   });
 
-  it('shows the three tiles in order: Journal, Bookmark, I did it', async () => {
+  it('shows the three tiles in order: Journal, Save, I did it', async () => {
     await openReader();
-    await screen.findByRole('button', { name: 'Bookmark this study' });
+    await screen.findByRole('button', { name: 'Save this study' });
     const bar = screen.getByTestId('reader-bar');
-    const words = ['Journal', 'Bookmark', 'I did it'].map((word) => screen.getByText(word));
+    const words = ['Journal', 'Save', 'I did it'].map((word) => screen.getByText(word));
     for (const word of words) expect(bar).toContainElement(word);
     expect(
       screen
         .getAllByRole('button')
         .map((b) => b.props.accessibilityLabel)
         .slice(-3),
-    ).toEqual(['Write a journal entry about this study', 'Bookmark this study', 'I did it']);
+    ).toEqual(['Write a journal entry about this study', 'Save this study', 'I did it']);
   });
 
-  it('sleeps until Practice is on screen, and a tap says how to wake it', async () => {
+  it('sleeps until Practice is reached, and a tap says how to wake it', async () => {
     await openReader();
     await pageSays('{"type":"content"}');
     expect(state()).toBe(ASLEEP);
     expect(mark('reader-did-it-asleep')).toBeOnTheScreen();
+    // 6.1n: a padlock while it's locked.
+    expect(
+      within(
+        screen.getByTestId('reader-did-it-asleep', { includeHiddenElements: true }),
+      ).getByTestId('practice-mark-lock', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
     await fireEvent.press(didIt());
     expect(await screen.findByText('Scroll down to Practice to say you did it')).toBeOnTheScreen();
     expect(screen).toHavePathname(`/study/${STUDY_ID}`);
-    await act(async () => jest.advanceTimersByTime(3_100));
+    await advance(3_100);
     expect(screen.queryByText('Scroll down to Practice to say you did it')).toBeNull();
   });
 
-  it('wakes at Practice with one light haptic, sleeps again when it leaves', async () => {
+  it('counts 20 seconds in Practice, then wakes with one light haptic and stays awake', async () => {
     await openReader();
     await pageSays('{"type":"content"}');
     await pageSays('{"type":"section","practice":true}');
+    expect(mark('reader-did-it-counting')).toBeOnTheScreen();
+    await advance(19_000);
+    expect(state()).toBe(ASLEEP);
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+    await pageSays('{"type":"tap"}'); // the bars had slid away for full-screen reading
+    await fireEvent.press(didIt());
+    expect(
+      await screen.findByText('Stay with Practice a little longer to say you did it'),
+    ).toBeOnTheScreen();
+    await advance(1_100);
     expect(state()).toBe(AWAKE);
     expect(mark('reader-did-it-awake')).toBeOnTheScreen();
+    // 6.1n: the padlock has burst into the bolt, with its sparks.
+    const awakeMark = within(
+      screen.getByTestId('reader-did-it-awake', { includeHiddenElements: true }),
+    );
+    expect(
+      awakeMark.queryByTestId('practice-mark-lock', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(
+      awakeMark.getByTestId('practice-mark-sparks', { includeHiddenElements: true }),
+    ).toBeTruthy();
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Light);
+    // Leaving Practice doesn't put it back to sleep: the study has had its 20 seconds.
     await pageSays('{"type":"section","practice":false}');
-    expect(state()).toBe(ASLEEP);
-    expect(mark('reader-did-it-asleep')).toBeOnTheScreen();
-    // Coming back to Practice wakes it again, without another haptic.
-    await pageSays('{"type":"section","practice":true}');
     expect(state()).toBe(AWAKE);
-    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
   });
 
-  it('brings the bars back the first time Practice arrives in full-screen reading', async () => {
+  it('adds up the time across scrolls, and doesn’t count while Practice is away', async () => {
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}');
+    await advance(12_000);
+    await pageSays('{"type":"section","practice":false}');
+    await advance(30_000);
+    expect(state()).toBe(ASLEEP);
+    await pageSays('{"type":"section","practice":true}');
+    await advance(8_100);
+    expect(state()).toBe(AWAKE);
+  });
+
+  it('remembers a study that has had its 20 seconds: awake from the start, no haptic', async () => {
+    await AsyncStorage.setItem(
+      `grow365-practice-reads-${fakeSession().user.id}`,
+      JSON.stringify({ [STUDY_ID]: 20_000 }),
+    );
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await waitFor(() => expect(state()).toBe(AWAKE));
+    expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  });
+
+  it('brings the bars back when it wakes in full-screen reading', async () => {
     await openReader();
     await pageSays('{"type":"content"}');
     await pageSays('{"type":"tap"}');
     const dock = () => screen.getByTestId('reader-bar-dock', { includeHiddenElements: true });
     expect(dock().props.accessibilityElementsHidden).toBe(true);
     await pageSays('{"type":"section","practice":true}');
+    expect(dock().props.accessibilityElementsHidden).toBe(true);
+    await advance(20_100);
     expect(dock().props.accessibilityElementsHidden).toBe(false);
   });
 
@@ -627,14 +685,60 @@ describe('StudyReaderScreen "I did it"', () => {
     await openReader();
     await pageSays('{"type":"content"}');
     await pageSays('{"type":"section","practice":true}');
+    await advance(20_100);
     await fireEvent.press(didIt());
     await waitFor(() => expect(screen).toHavePathname(`/study/did-it/${STUDY_ID}`));
+  });
+
+  it('shows "Done today" with a tick when today’s was for this study, and can’t be used', async () => {
+    fake.rpcResults.practice_status = {
+      data: [{ practice_count: 4, done_today: true, today_study_id: STUDY_ID }],
+      error: null,
+    };
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}');
+    await advance(20_100);
+    // Named as it reads, so what a screen reader says matches what's shown.
+    const done = () =>
+      screen.getByRole('button', { name: 'Done today', includeHiddenElements: true });
+    await waitFor(() => expect(done()).toHaveProp('accessibilityHint', DONE));
+    expect(done()).toBeDisabled();
+    expect(screen.getByText('Done today')).toBeOnTheScreen();
+    expect(mark('reader-did-it-done')).toBeOnTheScreen();
+    expect(mark('reader-did-it-tick')).toBeTruthy();
+    await fireEvent.press(done());
+    expect(screen).toHavePathname(`/study/${STUDY_ID}`);
+  });
+
+  it('greys out "I did it" when today’s was for another study (6.1k)', async () => {
+    fake.rpcResults.practice_status = {
+      data: [
+        {
+          practice_count: 4,
+          done_today: true,
+          today_study_id: '00000000-0000-4000-8000-0000000000ff',
+        },
+      ],
+      error: null,
+    };
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await pageSays('{"type":"section","practice":true}');
+    await advance(20_100);
+    await waitFor(() => expect(state()).toBe(USED));
+    expect(didIt()).toBeDisabled();
+    expect(screen.queryByText('Done today')).toBeNull();
+    expect(screen.getByText('I did it')).toBeOnTheScreen();
+    expect(mark('reader-did-it-used')).toBeOnTheScreen();
+    expect(mark('reader-did-it-tick')).toBeNull();
   });
 
   it('ignores Practice news from another page', async () => {
     await openReader();
     await pageSays('{"type":"content"}');
     await pageSays('{"type":"section","practice":true}', 'https://evil.example/');
+    await advance(21_000);
     expect(state()).toBe(ASLEEP);
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
   });

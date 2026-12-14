@@ -152,6 +152,14 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // My Studies (task 3.3) feeds the Journal tab's segment and the reader's bookmark toggle.
     my_library: { data: [], error: null },
     add_bookmark: { data: null, error: null },
+    // 6.1h: no "I did it" yet, and today's not done (Home's cards and the reader ask).
+    practice_status: {
+      data: [{ practice_count: 0, done_today: false, today_study_id: null }],
+      error: null,
+    },
+    // 6.1i: no unread posts anywhere, and marking a tab read works.
+    group_unread_counts: { data: [], error: null },
+    mark_group_read: { data: null, error: null },
   };
   const rpc = jest.fn(async (name: string, args?: Record<string, unknown>) => {
     // Task 6.1: accept_terms records the Terms (once) and the chosen name, like the server.

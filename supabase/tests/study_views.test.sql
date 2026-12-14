@@ -6,7 +6,7 @@ select plan(30);
 
 select has_table('public', 'study_views', 'study_views exists');
 select columns_are('public', 'study_views', array[
-  'user_id', 'study_id', 'first_viewed_at', 'last_viewed_at', 'total_seconds', 'completed', 'completed_at'
+  'user_id', 'study_id', 'read_on', 'first_viewed_at', 'last_viewed_at', 'total_seconds', 'completed', 'completed_at'
 ], 'study_views has the SPEC §4 columns');
 select tests.rls_enabled('public', 'study_views');
 select policies_are('public', 'study_views', array['study_views: users read their own'],

@@ -1,10 +1,13 @@
-# Task 6.1f "I did it": the reading bar's third tile sleeps until the study's Practice section is
-# on screen; a tap while asleep says how to wake it. Scrolled to Practice it wakes (and the bars come
-# back), and the sheet shares a note with the person's group. Then the share shows in the group's
-# Discussion as a card, the count shows beside the streak on Home and in Profile, and the two
-# switches show in Group info and Profile → Notifications. A fresh account with its own new group,
-# so the seed groups' Discussions that other flows check stay as they were (the group is deleted at
-# the end). Every seed study uses the sample study page: needs internet on the emulator.
+# Task 6.1f "I did it", with 6.1h: one a day, the bolt, and the button on Home's cards.
+# On Home, today's card has "I did it" asleep (a tap says how to wake it). In the reader the tile
+# sleeps too; scrolled to Practice it counts 20 seconds, then wakes (and the bars come back). Back on
+# Home the card's button is awake, and its sheet shares a note with the person's group. Then the
+# count bursts beside the streak, today's card and its reader say "Done today" with a tick while
+# tomorrow's card keeps "I did it", greyed out (6.1k), the share shows in
+# the group's Discussion as a card, the count shows in Profile, and the two switches show in Group
+# info and Profile → Notifications. A fresh account with its own new group, so the seed groups'
+# Discussions that other flows check stay as they were (the group is deleted at the end). Every
+# seed study uses the sample study page: needs internet on the emulator.
 appId: ${APP_ID}
 name: I did it
 tags:
@@ -62,6 +65,27 @@ env:
 # No "I did it" yet, so no count beside the streak.
 - assertNotVisible:
     id: practice-chip
+# Today's card: "I did it" asleep, left of Read more; a tap says how to wake it.
+- extendedWaitUntil:
+    visible:
+      id: home-did-it-asleep-0
+    timeout: 15000
+    label: The card's "I did it" sleeps until Practice has had its 20 seconds
+- takeScreenshot: screens/practice-home-card-asleep-light
+- tapOn:
+    id: home-did-it-0
+    waitToSettleTimeoutMs: 200
+- takeScreenshot: screens/practice-home-card-hint-light
+- assertNotVisible:
+    id: did-it-sheet
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-home-card-asleep-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
 - tapOn:
     id: home-card-0
 - extendedWaitUntil:
@@ -125,21 +149,69 @@ env:
     start: 50%, 62%
     end: 50%, 42%
     duration: 900
+# 6.1h: the tile counts 20 seconds in Practice (a thin orange fill), then wakes and brings the bars
+# back for a moment.
 - runFlow: subflows/show-reader-bars.yaml
-- assertVisible:
-    id: reader-did-it-awake
+- takeScreenshot: screens/practice-bar-counting-light
+- extendedWaitUntil:
+    visible:
+      id: reader-did-it-awake
+    timeout: 45000
+    label: The tile wakes after 20 seconds in Practice
 - runFlow: subflows/show-reader-bars.yaml
 - takeScreenshot: screens/practice-bar-awake-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
 - runFlow: subflows/show-reader-bars.yaml
+- takeScreenshot: screens/practice-bar-awake-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Home: today's card's "I did it" is awake now (the study has had its 20 seconds on this phone),
+# and it opens the same sheet. Reading to the end makes Home offer the daily reminder once (5.3),
+# above the cards: answer it, so the card's button is on screen.
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: reminder-offer
+    commands:
+      - tapOn:
+          id: reminder-offer-dismiss
+- extendedWaitUntil:
+    visible:
+      id: home-did-it-awake-0
+    timeout: 15000
+    label: The card's "I did it" is awake
+- takeScreenshot: screens/practice-home-card-awake-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-home-card-awake-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 - tapOn:
-    id: reader-did-it
-    waitToSettleTimeoutMs: 200
+    id: home-did-it-0
 - extendedWaitUntil:
     visible:
       id: did-it-note
     timeout: 10000
-    label: The "I did it" sheet opens
+    label: The "I did it" sheet opens from Home
 - takeScreenshot: screens/practice-sheet-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/practice-sheet-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 - tapOn:
     id: did-it-note
 - inputText: I thanked my neighbour instead of complaining.
@@ -157,36 +229,23 @@ env:
 - assertVisible: That’s your first time putting a study into practice.
 - takeScreenshot: screens/practice-done-light
 - tapOn: Done
-- assertVisible:
-    id: study-reader-webview
 
-- setDarkMode: enabled
-- waitForAnimationToEnd
-# Screens under others can take a moment to repaint in the new theme.
-- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
-- runFlow: subflows/show-reader-bars.yaml
-- takeScreenshot: screens/practice-bar-awake-dark
-- runFlow: subflows/show-reader-bars.yaml
-- tapOn:
-    id: reader-did-it
-    waitToSettleTimeoutMs: 200
-- extendedWaitUntil:
-    visible:
-      id: did-it-note
-    timeout: 10000
-- takeScreenshot: screens/practice-sheet-dark
-- tapOn: Cancel
-- setDarkMode: disabled
-- waitForAnimationToEnd
-
-# Home: the count, left of the streak.
-- back
+# Home: the count bursts in beside the streak; today's card says "Done today" (one a day).
 - extendedWaitUntil:
     visible:
       id: practice-chip
     timeout: 15000
     label: The count shows beside the streak
 - assertVisible: 'You’ve put 1 study into practice'
+- extendedWaitUntil:
+    visible:
+      id: home-did-it-done-0
+    timeout: 10000
+    label: Today's card says Done today
+- assertVisible:
+    id: home-did-it-0
+    enabled: false
+- waitForAnimationToEnd
 - takeScreenshot: screens/practice-home-chip-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
@@ -195,6 +254,52 @@ env:
 - takeScreenshot: screens/practice-home-chip-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+
+# 6.1k: tomorrow's card keeps "I did it", greyed out and unusable. Its dot, not a swipe: a fast
+# swipe can fly past it to a special's card (6.1g).
+- tapOn:
+    id: home-dot-1
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-1
+    selected: true
+- extendedWaitUntil:
+    visible:
+      id: home-did-it-used-1
+    timeout: 10000
+    label: Tomorrow's card is greyed out
+- assertVisible:
+    id: home-did-it-1
+    enabled: false
+- takeScreenshot: screens/practice-home-used-light
+- tapOn:
+    id: home-dot-0
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-0
+    selected: true
+
+# The reader says "Done today" too.
+- tapOn:
+    id: home-card-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- runFlow: subflows/show-reader-bars.yaml
+- assertVisible:
+    id: reader-did-it-done
+    label: The reader's tile says Done today
+- takeScreenshot: screens/practice-bar-done-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- runFlow: subflows/show-reader-bars.yaml
+- takeScreenshot: screens/practice-bar-done-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
 
 # The group's Discussion: the share as a card.
 - tapOn: Groups

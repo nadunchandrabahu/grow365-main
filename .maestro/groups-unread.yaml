@@ -1,0 +1,112 @@
+# 6.1i (SPEC R15): unread counts. Alice clears Thursday Night Study's three tabs, Bob posts a
+# question and a message from the PC, and Alice's tile shows "2" in red (live, through Realtime),
+# with the Groups tab's count in the bottom bar. In the group, Questions shows "1" beside its name
+# (Discussion, on screen, is read at once); opening Questions clears it, and back on My groups the
+# tile is quiet again. Light and dark screenshots of the tile and the tabs.
+# Needs `npm run e2e` (it passes the local key for the PC-side posts), the local stack with the
+# seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups unread counts
+tags:
+  - groups
+  - unread
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+  GROUP_ID: 00000000-0000-4000-8000-00000000f003
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+# Start from nothing new: look at each of the group's tabs once.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Thursday Night Study
+    timeout: 15000
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-tabs
+    timeout: 15000
+- tapOn:
+    id: group-tab-question
+- tapOn:
+    id: group-tab-prayer
+- tapOn:
+    id: group-tab-message
+- back
+- extendedWaitUntil:
+    visible: Thursday Night Study
+    timeout: 15000
+- assertNotVisible:
+    text: '.*[0-9]+ unread.*'
+- takeScreenshot: screens/groups-unread-none-light
+
+# Bob writes from his phone while Alice looks at My groups.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      KIND: question
+      BODY: Which verse will you carry into tomorrow?
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: See you all on Thursday
+- extendedWaitUntil:
+    visible:
+      text: 'Thursday Night Study\. 2 unread\..*'
+    timeout: 15000
+    label: The tile shows Bob's two posts, live
+- takeScreenshot: screens/groups-unread-tile-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-unread-tile-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# In the group: Discussion is on screen (read); Questions has one.
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible: See you all on Thursday
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: 'Questions, 1 unread'
+    timeout: 15000
+- assertVisible:
+    id: group-tab-message
+    text: Discussion
+- takeScreenshot: screens/groups-unread-tabs-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-unread-tabs-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: group-tab-question
+- extendedWaitUntil:
+    visible: Which verse will you carry into tomorrow?
+    timeout: 15000
+- assertNotVisible:
+    text: 'Questions, 1 unread'
+
+# Back on My groups, nothing is new.
+- back
+- extendedWaitUntil:
+    visible: Thursday Night Study
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      text: '.*[0-9]+ unread.*'
+    timeout: 15000
+- takeScreenshot: screens/groups-unread-cleared-light

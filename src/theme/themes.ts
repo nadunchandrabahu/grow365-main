@@ -65,6 +65,14 @@ export type ThemeColors = {
    */
   qrCode: string;
   qrBackground: string;
+  /**
+   * Unread counts on group tiles, group tabs and the Groups tab (6.1i): red with white numbers
+   * in every theme, grey for a muted group.
+   */
+  badge: string;
+  onBadge: string;
+  badgeMuted: string;
+  onBadgeMuted: string;
 };
 
 export type Theme = {
@@ -105,6 +113,10 @@ const lightText = {
   onAppleButton: palette.white,
   qrCode: palette.brandBlue,
   qrBackground: palette.white,
+  badge: palette.badgeRed,
+  onBadge: palette.white,
+  badgeMuted: palette.badgeGray,
+  onBadgeMuted: palette.white,
 } as const;
 
 /** The provider buttons and the QR code on light pages (their own colours, in every light theme). */
@@ -118,6 +130,10 @@ const lightFixed = {
   onAppleButton: lightText.onAppleButton,
   qrCode: lightText.qrCode,
   qrBackground: lightText.qrBackground,
+  badge: lightText.badge,
+  onBadge: lightText.onBadge,
+  badgeMuted: lightText.badgeMuted,
+  onBadgeMuted: lightText.onBadgeMuted,
 } as const;
 
 /** The same on dark pages. */
@@ -131,6 +147,10 @@ const darkFixed = {
   onAppleButton: palette.appleBlack,
   qrCode: palette.brandBlue,
   qrBackground: palette.white,
+  badge: palette.badgeRed,
+  onBadge: palette.white,
+  badgeMuted: palette.badgeGray,
+  onBadgeMuted: palette.white,
 } as const;
 
 export const themes: Record<ThemeName, Theme> = {

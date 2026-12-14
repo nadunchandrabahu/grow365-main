@@ -151,6 +151,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"group_posters": {
+                  Row: {
+                    "added_at": string,"group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "added_at"?: string,"group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_posters_group_id_user_id_fkey"
+      columns: ["group_id","user_id"]
+isOneToOne: true
+      referencedRelation: "group_members"
+      referencedColumns: ["group_id","user_id"]
+    }
+                  ]
                 },"group_posts": {
                   Row: {
                     "author_id": string,"body": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"group_id": string,"hidden_at": string | null,"hidden_by": string | null,"id": string,"kind": string,"parent_id": string | null,"practice_id": string | null,"removed_at": string | null,"removed_by": string | null,"study_id": string | null
@@ -189,6 +209,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"group_reads": {
+                  Row: {
+                    "group_id": string,"read_at": string,"tab": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "group_id": string,"read_at": string,"tab": string,"user_id": string
+                  }
+                  Update: {
+                    "group_id"?: string,"read_at"?: string,"tab"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_reads_group_id_user_id_fkey"
+      columns: ["group_id","user_id"]
+isOneToOne: false
+      referencedRelation: "group_members"
+      referencedColumns: ["group_id","user_id"]
+    }
+                  ]
                 },"group_secrets": {
                   Row: {
                     "group_id": string,"password_hash": string
@@ -211,14 +251,14 @@ isOneToOne: true
                   ]
                 },"groups": {
                   Row: {
-                    "created_at": string,"description": string,"has_password": boolean,"id": string,"image_path": string | null,"member_count": number,"name": string,"owner_id": string,"updated_at": string
+                    "created_at": string,"description": string,"everyone": boolean,"has_password": boolean,"id": string,"image_path": string | null,"member_count": number,"name": string,"owner_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name": string,"owner_id": string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"everyone"?: boolean,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name": string,"owner_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name"?: string,"owner_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"description"?: string,"everyone"?: boolean,"has_password"?: boolean,"id"?: string,"image_path"?: string | null,"member_count"?: number,"name"?: string,"owner_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -355,28 +395,28 @@ isOneToOne: false
                   ]
                 },"studies": {
                   Row: {
-                    "cover_path": string | null,"created_at": string,"express_url": string,"id": string,"is_published": boolean,"scripture_ref": string | null,"source_row": number | null,"special_label": string | null,"study_date": string,"summary": string | null,"title": string,"updated_at": string
+                    "cover_path": string | null,"created_at": string,"express_url": string,"id": string,"is_published": boolean,"month_day": number | null,"scripture_ref": string | null,"source_row": number | null,"special_label": string | null,"study_date": string,"summary": string | null,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_path"?: string | null,"created_at"?: string,"express_url": string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date": string,"summary"?: string | null,"title": string,"updated_at"?: string
+                    "cover_path"?: string | null,"created_at"?: string,"express_url": string,"id"?: string,"is_published"?: boolean,"month_day"?: never,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date": string,"summary"?: string | null,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "cover_path"?: string | null,"created_at"?: string,"express_url"?: string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date"?: string,"summary"?: string | null,"title"?: string,"updated_at"?: string
+                    "cover_path"?: string | null,"created_at"?: string,"express_url"?: string,"id"?: string,"is_published"?: boolean,"month_day"?: never,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date"?: string,"summary"?: string | null,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
                   ]
                 },"study_views": {
                   Row: {
-                    "completed": boolean,"completed_at": string | null,"first_viewed_at": string,"last_viewed_at": string,"study_id": string,"total_seconds": number,"user_id": string
+                    "completed": boolean,"completed_at": string | null,"first_viewed_at": string,"last_viewed_at": string,"read_on": string,"study_id": string,"total_seconds": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"study_id": string,"total_seconds"?: number,"user_id": string
+                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"read_on": string,"study_id": string,"total_seconds"?: number,"user_id": string
                   }
                   Update: {
-                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"study_id"?: string,"total_seconds"?: number,"user_id"?: string
+                    "completed"?: boolean,"completed_at"?: string | null,"first_viewed_at"?: string,"last_viewed_at"?: string,"read_on"?: string,"study_id"?: string,"total_seconds"?: number,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -454,6 +494,11 @@ isOneToOne: false
               "completed_count": number,"completed_user_ids": (string)[],"member_count": number,"study_id": string,"title": string
             }[]
                            },
+"group_unread_counts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "discussion": number,"group_id": string,"muted": boolean,"prayer": number,"questions": number
+            }[]
+                           },
 "health":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -486,6 +531,9 @@ isOneToOne: false
               "created_at": string,"id": string,"reason": string,"reporter_id": string,"target_id": string,"target_text": string,"target_type": string
             }[]
                            },
+"mark_group_read":
+{ Args: { "p_group_id": string,"p_tab": string }; Returns: undefined
+                           },
 "my_library":
 { Args: Record<PropertyKey, never>; Returns: {
               "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"special_label": string,"study_date": string,"study_id": string,"title": string
@@ -497,6 +545,11 @@ isOneToOne: false
 "practice_post_studies":
 { Args: { "p_post_ids": (string)[] }; Returns: {
               "post_id": string,"special_label": string,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
+"practice_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "done_today": boolean,"practice_count": number,"today_study_id": string
             }[]
                            },
 "prayer_counts":

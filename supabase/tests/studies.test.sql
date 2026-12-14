@@ -11,7 +11,7 @@ select plan(35);
 select has_table('public', 'studies', 'studies exists');
 select columns_are('public', 'studies', array[
   'id', 'study_date', 'title', 'express_url', 'cover_path', 'scripture_ref', 'summary',
-  'special_label', 'is_published', 'source_row', 'created_at', 'updated_at'
+  'special_label', 'month_day', 'is_published', 'source_row', 'created_at', 'updated_at'
 ], 'studies has the SPEC §4 columns');
 select tests.rls_enabled('public', 'studies');
 select policies_are('public', 'studies', array[]::text[],
@@ -116,7 +116,7 @@ select is(
 );
 select columns_are('public', 'studies', array[
   'id', 'study_date', 'title', 'express_url', 'cover_path', 'scripture_ref', 'summary',
-  'special_label', 'is_published', 'source_row', 'created_at', 'updated_at'
+  'special_label', 'month_day', 'is_published', 'source_row', 'created_at', 'updated_at'
 ], 'shape unchanged after the fixture');
 
 -- Nobody reads or writes studies directly ---------------------------------------------------

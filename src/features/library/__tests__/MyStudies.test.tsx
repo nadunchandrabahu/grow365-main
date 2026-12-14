@@ -112,13 +112,13 @@ describe('My Studies', () => {
     const list = within(journal);
     const first = await list.findByTestId('library-study-0');
     expect(first).toHaveAccessibleName(
-      'Walking in the Light, Sunday 29 November. Bookmarked, 1 journal entry',
+      'Walking in the Light, Sunday 29 November. Saved, 1 journal entry',
     );
     expect(list.getByTestId('library-study-1')).toHaveAccessibleName(
       'Blessed is the man, Thursday 19 November. 2 journal entries',
     );
     // Shown as one chip per reason (redesign, 2026-12-03).
-    expect(within(first).getByText('Bookmarked')).toBeOnTheScreen();
+    expect(within(first).getByText('Saved')).toBeOnTheScreen();
     expect(within(first).getByText('1 journal entry')).toBeOnTheScreen();
     expect(
       within(list.getByTestId('library-study-1')).getByText('2 journal entries'),
@@ -152,7 +152,7 @@ describe('My Studies', () => {
     expect(fake.rpc).not.toHaveBeenCalledWith('get_study', expect.anything());
   });
 
-  it('invites a first bookmark when there’s nothing yet', async () => {
+  it('invites a first saved study when there’s nothing yet', async () => {
     fake.rpcResults.my_library = { data: [], error: null };
     const journal = await openMyStudies();
     expect(await within(journal).findByTestId('library-empty')).toBeOnTheScreen();
