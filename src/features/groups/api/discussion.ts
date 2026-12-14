@@ -20,6 +20,7 @@ import {
   type GroupRole,
 } from '@/features/groups/api/groups';
 import { kindsInTab, type AnyPostKind, type PostKind } from '@/features/groups/lib/postKind';
+import { journalKeys } from '@/features/journal/api/journal';
 import { libraryKeys } from '@/features/library/api/library';
 import { practiceKeys } from '@/features/practice/api/practice';
 import type { AppSupabaseClient } from '@/lib/supabase';
@@ -419,6 +420,8 @@ export function useGroupPost(postId: string | null) {
 function invalidatePosts(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
   void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
+  // An "I did it" edited or deleted in a group changes it in the journal too (6.1o).
+  void queryClient.invalidateQueries({ queryKey: journalKeys.all });
   return invalidateGroups(queryClient);
 }
 

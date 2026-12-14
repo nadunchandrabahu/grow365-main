@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { invalidateGroups, shouldRetryGroups, useUserId } from '@/features/groups/api/groups';
+import { journalKeys } from '@/features/journal/api/journal';
 import { libraryKeys } from '@/features/library/api/library';
 import { deviceTimeZone, localDate, now } from '@/lib/dates';
 
@@ -104,8 +105,8 @@ const recordResult = z
 
 /**
  * record_practice (R13): keeps the note, posts it to each chosen group's Discussion and returns
- * the caller's new count. The count, the groups' feeds and My Studies (a share links the study)
- * are asked again.
+ * the caller's new count. The count, the groups' feeds, My Studies (a share links the study) and
+ * the journal (every "I did it" is saved there, 6.1o) are asked again.
  */
 export function useRecordPractice() {
   const { client } = useAuth();
@@ -133,6 +134,29 @@ export function useRecordPractice() {
       });
       void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
       void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: journalKeys.all });
+      return invalidateGroups(queryClient);
+    },
+  });
+}
+
+/**
+ * delete_practice (R13, 6.1o: from its page in the journal): takes an "I did it" off the count,
+ * out of every group it was shared with and out of the journal. Resolves with the new count.
+ * Already gone counts as done.
+ */
+export function useDeletePractice() {
+  const { client } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (practiceId: string): Promise<void> => {
+      const { error } = await client.rpc('delete_practice', { p_practice_id: practiceId });
+      if (error && error.message !== 'NOT_FOUND') throw error;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: practiceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: journalKeys.all });
       return invalidateGroups(queryClient);
     },
   });

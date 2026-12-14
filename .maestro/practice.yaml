@@ -1,7 +1,9 @@
 # Task 6.1f "I did it", with 6.1h: one a day, the bolt, and the button on Home's cards.
 # On Home, today's card has "I did it" asleep (a tap says how to wake it). In the reader the tile
 # sleeps too; scrolled to Practice it counts 20 seconds, then wakes (and the bars come back). Back on
-# Home the card's button is awake, and its sheet shares a note with the person's group. Then the
+# Home the card's button is awake, and its sheet shares a note with the person's group (none is
+# chosen to start with, 6.1o; a tap chooses it). "See it in your journal" opens it there, and the
+# Journal tab lists it with its own look (6.1o). Then the
 # count bursts beside the streak, today's card and its reader say "Done today" with a tick while
 # tomorrow's card keeps "I did it", greyed out (6.1k), the share shows in
 # the group's Discussion as a card, the count shows in Profile, and the two switches show in Group
@@ -14,6 +16,7 @@ tags:
   - practice
   - reader
   - groups
+  - journal
   - backend
 env:
   APP_ID: net.grow365.app.dev
@@ -216,19 +219,77 @@ env:
     id: did-it-note
 - inputText: I thanked my neighbour instead of complaining.
 - hideKeyboard
-# Their one group starts ticked.
-- assertVisible: Share with 1 group
+# 6.1o: no group starts chosen; tapping their one group chooses it.
+- assertVisible: Save to journal
+- assertVisible:
+    text: Share with Practice Partners
+    checked: false
+- tapOn: Share with Practice Partners
+- assertVisible:
+    text: Share with Practice Partners
+    checked: true
+- assertVisible: Save and share with 1 group
+- takeScreenshot: screens/practice-sheet-chosen-light
 - tapOn:
     id: did-it-share
 - extendedWaitUntil:
     visible:
       id: did-it-done
     timeout: 10000
-    label: Shared, with the new count
-- assertVisible: Shared with 1 group
+    label: Saved and shared, with the new count
+- assertVisible: Saved and shared with 1 group
 - assertVisible: That’s your first time putting a study into practice.
 - takeScreenshot: screens/practice-done-light
-- tapOn: Done
+
+# 6.1o: "See it in your journal" opens the "I did it" there: the words and the group it's in.
+- tapOn:
+    id: did-it-open-journal
+- extendedWaitUntil:
+    visible:
+      id: journal-practice-note
+    timeout: 15000
+    label: The "I did it" opens in the journal
+- assertVisible: I thanked my neighbour instead of complaining.
+- assertVisible: You put it into practice
+- assertVisible: Open Practice Partners
+- takeScreenshot: screens/journal-did-it-page-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/journal-did-it-page-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+
+# The Journal tab lists it among the entries, with its own look, saying where it's showing.
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- tapOn: Journal
+- extendedWaitUntil:
+    visible:
+      id: journal-did-it-0
+    timeout: 15000
+    label: The "I did it" is in Entries
+- assertVisible: Shared with Practice Partners
+- takeScreenshot: screens/journal-did-it-list-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+# Screens under others can take a moment to repaint in the new theme.
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/journal-did-it-list-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: journal-filter-did-it
+- extendedWaitUntil:
+    visible:
+      id: journal-did-it-0
+    timeout: 10000
+    label: Only "I did it"s
+- tapOn: Home
 
 # Home: the count bursts in beside the streak; today's card says "Done today" (one a day).
 - extendedWaitUntil:

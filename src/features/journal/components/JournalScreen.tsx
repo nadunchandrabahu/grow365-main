@@ -11,29 +11,48 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
 import { Button } from '@/components/form/Button';
+import { Icon } from '@/components/Icon';
 import { Notice } from '@/components/Notice';
 import { Segments, type Segment } from '@/components/Segments';
-import { useJournalEntries, type JournalEntry } from '@/features/journal/api/journal';
+import {
+  useJournalFeed,
+  type JournalFilter,
+  type JournalItem,
+  type SharedGroup,
+} from '@/features/journal/api/journal';
 import { MyStudiesList } from '@/features/library/components/MyStudiesList';
+import { PRACTICE_SYMBOL, PracticeMark } from '@/features/practice/components/PracticeMark';
 import { deviceTimeZone, entryDay, type EntryDay } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
+import { specialName } from '@/lib/specials';
 import { useTheme } from '@/theme';
 
-type Row = { entry: JournalEntry; day: EntryDay; index: number };
+type Row = { item: JournalItem; day: EntryDay; index: number };
 type Section = { key: string; title: string; data: Row[] };
 
-/** Entries (newest first) → sections by month of the day they were written, in the phone's zone. */
-export function groupByMonth(entries: JournalEntry[], timeZone: string | undefined): Section[] {
+/** Items (newest first) → sections by month of the day they were written, in the phone's zone. */
+export function groupByMonth(items: JournalItem[], timeZone: string | undefined): Section[] {
   const sections: Section[] = [];
-  entries.forEach((entry, index) => {
-    const day = entryDay(new Date(entry.createdAt), timeZone);
+  items.forEach((item, index) => {
+    const day = entryDay(new Date(item.createdAt), timeZone);
     const last = sections.at(-1);
-    if (last && last.key === day.monthKey) last.data.push({ entry, day, index });
-    else sections.push({ key: day.monthKey, title: day.monthLabel, data: [{ entry, day, index }] });
+    if (last && last.key === day.monthKey) last.data.push({ item, day, index });
+    else sections.push({ key: day.monthKey, title: day.monthLabel, data: [{ item, day, index }] });
   });
   return sections;
+}
+
+/**
+ * Where an "I did it" is showing (6.1o): "Shared with Psalms Group", "Shared with Psalms Group and
+ * 2 more", or "Just for you" when no group sees it.
+ */
+export function sharedLine(groups: SharedGroup[]): string {
+  const [first] = groups;
+  if (!first) return 'Just for you';
+  if (groups.length === 1) return `Shared with ${first.name}`;
+  return `Shared with ${first.name} and ${groups.length - 1} more`;
 }
 
 /**
@@ -42,19 +61,24 @@ export function groupByMonth(entries: JournalEntry[], timeZone: string | undefin
  * then the opening lines and the study it's about. Loading, empty, error and offline states; pull
  * to refresh; more pages load as the list nears its end. The second segment, My Studies
  * (task 3.3), lists the studies the person bookmarked or wrote about.
+ *
+ * 6.1o: every "I did it" the person saves is here too, shared or not. On the margin rule it gets a
+ * bolt in an orange disc, and its words sit on a card that says where it's showing. Chips above
+ * the list show all, only notes, or only "I did it"s.
  */
 export type JournalSegment = 'entries' | 'library';
 
 export function JournalScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
-  const journal = useJournalEntries();
   const [segment, setSegment] = useState<JournalSegment>('entries');
+  const [filter, setFilter] = useState<JournalFilter>('all');
+  const journal = useJournalFeed(filter);
   const [refreshing, setRefreshing] = useState(false);
   const offline = journal.isError && isOfflineError(journal.error);
 
-  const entries = useMemo(() => journal.data?.pages.flat() ?? [], [journal.data]);
-  const sections = useMemo(() => groupByMonth(entries, deviceTimeZone()), [entries]);
+  const items = useMemo(() => journal.data?.pages.flat() ?? [], [journal.data]);
+  const sections = useMemo(() => groupByMonth(items, deviceTimeZone()), [items]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -62,6 +86,12 @@ export function JournalScreen() {
     setRefreshing(false);
   };
   const newEntry = () => router.push({ pathname: '/journal/[id]', params: { id: 'new' } });
+  const open = (item: JournalItem) =>
+    item.kind === 'practice'
+      ? router.push({ pathname: '/journal/practice/[id]', params: { id: item.id } })
+      : router.push({ pathname: '/journal/[id]', params: { id: item.id } });
+  // The chips show once there's something to sort, and stay while a filter is on.
+  const showFilters = filter !== 'all' || items.length > 0;
 
   return (
     <SafeAreaView
@@ -83,7 +113,7 @@ export function JournalScreen() {
             Only you can see your journal.
           </Text>
         </View>
-        {segment === 'entries' && entries.length > 0 ? (
+        {segment === 'entries' && showFilters ? (
           <Button testID="journal-new" label="New entry" onPress={newEntry} />
         ) : null}
       </View>
@@ -95,44 +125,53 @@ export function JournalScreen() {
         <SectionList
           testID="journal-list"
           sections={sections}
-          keyExtractor={(row) => row.entry.id}
+          keyExtractor={(row) => `${row.item.kind}-${row.item.id}`}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[
             styles.grow,
             { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl },
           ]}
           ListHeaderComponent={
-            journal.isError ? (
-              <Notice
-                style={{ marginTop: spacing.md }}
-                text={
-                  offline
-                    ? 'You’re offline. Showing the entries loaded earlier.'
-                    : 'We couldn’t refresh. Showing the entries loaded earlier.'
-                }
-              />
-            ) : undefined
+            <View style={{ gap: spacing.md, paddingTop: spacing.md }}>
+              {showFilters ? <FilterChips value={filter} onChange={setFilter} /> : null}
+              {journal.isError ? (
+                <Notice
+                  text={
+                    offline
+                      ? 'You’re offline. Showing the entries loaded earlier.'
+                      : 'We couldn’t refresh. Showing the entries loaded earlier.'
+                  }
+                />
+              ) : null}
+            </View>
           }
           renderSectionHeader={({ section }) => (
             <Text
               accessibilityRole="header"
               style={[
                 typography.label,
-                { color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm },
+                { color: colors.textMuted, marginTop: spacing.lg, marginBottom: spacing.sm },
               ]}
             >
               {section.title}
             </Text>
           )}
-          renderItem={({ item }) => (
-            <EntryRow
-              row={item}
-              onPress={() =>
-                router.push({ pathname: '/journal/[id]', params: { id: item.entry.id } })
-              }
-            />
-          )}
-          ListEmptyComponent={<EmptyJournal onWrite={newEntry} />}
+          renderItem={({ item: row }) =>
+            row.item.kind === 'practice' ? (
+              <PracticeRow row={row} onPress={() => open(row.item)} />
+            ) : (
+              <NoteRow row={row} onPress={() => open(row.item)} />
+            )
+          }
+          ListEmptyComponent={
+            filter === 'practice' ? (
+              <EmptyPractice />
+            ) : filter === 'note' ? (
+              <EmptyNotes onWrite={newEntry} />
+            ) : (
+              <EmptyJournal onWrite={newEntry} />
+            )
+          }
           onEndReachedThreshold={0.5}
           onEndReached={() => {
             if (journal.hasNextPage && !journal.isFetchingNextPage) void journal.fetchNextPage();
@@ -192,16 +231,101 @@ const SEGMENTS: Segment<JournalSegment>[] = [
   { value: 'library', label: 'My Studies', testID: 'journal-segment-library' },
 ];
 
-function EntryRow({ row, onPress }: { row: Row; onPress: () => void }) {
+const FILTERS: { value: JournalFilter; label: string; testID: string }[] = [
+  { value: 'all', label: 'All', testID: 'journal-filter-all' },
+  { value: 'note', label: 'Notes', testID: 'journal-filter-notes' },
+  { value: 'practice', label: 'I did it', testID: 'journal-filter-did-it' },
+];
+
+/** All, Notes, I did it: small pills, the chosen one filled. Switching is instant (peers). */
+function FilterChips({
+  value,
+  onChange,
+}: {
+  value: JournalFilter;
+  onChange: (value: JournalFilter) => void;
+}) {
+  const { colors, radii, spacing, typography, minTouchTarget } = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" style={[styles.chips, { gap: spacing.sm }]}>
+      {FILTERS.map((option) => {
+        const chosen = option.value === value;
+        const ink = chosen ? colors.onPrimary : colors.text;
+        return (
+          <Pressable
+            key={option.value}
+            testID={option.testID}
+            accessibilityRole="radio"
+            accessibilityLabel={
+              option.value === 'all'
+                ? 'Show everything'
+                : option.value === 'note'
+                  ? 'Show only notes'
+                  : 'Show only “I did it”s'
+            }
+            accessibilityState={{ checked: chosen }}
+            onPress={() => onChange(option.value)}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.chip,
+              {
+                minHeight: minTouchTarget - spacing.md,
+                gap: spacing.xs,
+                paddingHorizontal: spacing.md,
+                borderRadius: radii.pill,
+                borderColor: chosen ? colors.primary : colors.outline,
+                backgroundColor: chosen ? colors.primary : colors.surface,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            {option.value === 'practice' ? (
+              <Icon
+                name={PRACTICE_SYMBOL}
+                size={13}
+                tintColor={chosen ? colors.onPrimary : colors.iconAccent}
+                fallback={null}
+              />
+            ) : null}
+            <Text maxFontSizeMultiplier={1.4} style={[typography.label, { color: ink }]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The day in the margin, as in a notebook. */
+function DayMargin({ day }: { day: EntryDay }) {
+  const { colors, typography } = useTheme();
+  return (
+    <View style={styles.margin}>
+      <Text style={[typography.title, { color: colors.heading }]}>{day.dayOfMonth}</Text>
+      <Text style={[typography.caption, { color: colors.textMuted }]}>{day.weekdayShort}</Text>
+    </View>
+  );
+}
+
+/** The study's name for a line: its title, or the special's name, or "A study" once it's gone. */
+function studyName(item: JournalItem): string | null {
+  if (!item.study) return null;
+  return (
+    item.study.title ?? (item.study.specialLabel ? specialName(item.study.specialLabel) : null)
+  );
+}
+
+function NoteRow({ row, onPress }: { row: Row; onPress: () => void }) {
   const { colors, spacing, typography } = useTheme();
-  const { entry, day, index } = row;
-  const excerpt = entry.body.trim().replace(/\s+/g, ' ');
-  const studyTitle = entry.study?.title ?? null;
+  const { item, day, index } = row;
+  const excerpt = item.body.trim().replace(/\s+/g, ' ');
+  const title = studyName(item);
   return (
     <Pressable
       testID={`journal-entry-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={`Entry from ${day.full}${studyTitle ? `, about ${studyTitle}` : ''}`}
+      accessibilityLabel={`Entry from ${day.full}${title ? `, about ${title}` : ''}`}
       accessibilityHint="Opens the entry"
       onPress={onPress}
       style={({ pressed }) => [
@@ -209,20 +333,90 @@ function EntryRow({ row, onPress }: { row: Row; onPress: () => void }) {
         { paddingVertical: spacing.md, gap: spacing.md, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <View style={styles.margin}>
-        <Text style={[typography.title, { color: colors.heading }]}>{day.dayOfMonth}</Text>
-        <Text style={[typography.caption, { color: colors.textMuted }]}>{day.weekdayShort}</Text>
+      <DayMargin day={day} />
+      <View style={styles.ruleColumn}>
+        <View style={[styles.rule, { backgroundColor: colors.accent }]} />
       </View>
-      <View style={[styles.rule, { backgroundColor: colors.accent }]} />
       <View style={[styles.fill, { gap: spacing.xs }]}>
         <Text numberOfLines={3} style={[typography.body, { color: colors.text }]}>
           {excerpt}
         </Text>
-        {entry.study ? (
+        {item.study ? (
           <Text numberOfLines={1} style={[typography.caption, { color: colors.textAccent }]}>
-            {studyTitle ?? 'A study'}
+            {title ?? 'A study'}
           </Text>
         ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * An "I did it" (6.1o): the margin rule carries a bolt in an orange disc, and the words sit on a
+ * card with what it was about and where it's showing.
+ */
+function PracticeRow({ row, onPress }: { row: Row; onPress: () => void }) {
+  const { colors, radii, spacing, typography } = useTheme();
+  const { item, day, index } = row;
+  const excerpt = item.body.trim().replace(/\s+/g, ' ');
+  const title = studyName(item);
+  const shared = item.groups.length > 0;
+  const where = sharedLine(item.groups);
+  return (
+    <Pressable
+      testID={`journal-did-it-${index}`}
+      accessibilityRole="button"
+      accessibilityLabel={`“I did it” from ${day.full}${title ? `, about ${title}` : ''}. ${where}`}
+      accessibilityHint="Opens it"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        { paddingVertical: spacing.md, gap: spacing.md, opacity: pressed ? 0.7 : 1 },
+      ]}
+    >
+      <DayMargin day={day} />
+      <View style={styles.ruleColumn}>
+        <View style={[styles.node, { backgroundColor: colors.accent }]}>
+          <PracticeMark size={12} color={colors.onAccent} />
+        </View>
+        <View style={[styles.rule, styles.fill, { backgroundColor: colors.accent }]} />
+      </View>
+      <View
+        style={[
+          styles.fill,
+          styles.card,
+          {
+            gap: spacing.sm,
+            padding: spacing.md,
+            borderRadius: radii.lg,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Text style={[typography.label, { color: colors.textAccent }]}>Put into practice</Text>
+        <Text numberOfLines={4} style={[typography.body, { color: colors.text }]}>
+          {excerpt}
+        </Text>
+        {item.study ? (
+          <Text numberOfLines={1} style={[typography.caption, { color: colors.textMuted }]}>
+            {title ?? 'A study'}
+          </Text>
+        ) : null}
+        <View style={[styles.shared, { gap: spacing.xs }]}>
+          <Icon
+            name={shared ? GROUP_ICON : LOCK_ICON}
+            size={14}
+            tintColor={colors.icon}
+            fallback={null}
+          />
+          <Text
+            numberOfLines={1}
+            style={[typography.caption, styles.fill, { color: colors.textMuted }]}
+          >
+            {where}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -233,13 +427,13 @@ function EmptyJournal({ onWrite }: { onWrite: () => void }) {
   return (
     <View
       testID="journal-empty"
-      style={[styles.fill, { paddingTop: spacing.xxxl, gap: spacing.lg, maxWidth: 420 }]}
+      style={[styles.fill, { paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 420 }]}
     >
       <EmptyMark icon={EMPTY_ICONS.journal} />
       <Text style={[typography.heading, { color: colors.heading }]}>A place to write it down</Text>
       <Text style={[typography.body, { color: colors.text }]}>
-        Note what stood out in a study, a prayer, or a question to come back to. Entries are private
-        to you.
+        Note what stood out in a study, a prayer, or a question to come back to. Each time you say
+        “I did it”, it’s kept here too. Entries are private to you.
       </Text>
       <View style={styles.start}>
         <Button testID="journal-new-first" label="Write your first entry" onPress={onWrite} />
@@ -247,6 +441,42 @@ function EmptyJournal({ onWrite }: { onWrite: () => void }) {
     </View>
   );
 }
+
+function EmptyNotes({ onWrite }: { onWrite: () => void }) {
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View testID="journal-empty-notes" style={{ paddingTop: spacing.xl, gap: spacing.lg }}>
+      <Text style={[typography.heading, { color: colors.heading }]}>No notes yet</Text>
+      <Text style={[typography.body, { color: colors.text }]}>
+        Write down what stood out in a study, a prayer, or a question to come back to.
+      </Text>
+      <View style={styles.start}>
+        <Button testID="journal-new-note" label="Write a note" onPress={onWrite} />
+      </View>
+    </View>
+  );
+}
+
+function EmptyPractice() {
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View testID="journal-empty-did-it" style={{ paddingTop: spacing.xl, gap: spacing.lg }}>
+      <EmptyMark icon={PRACTICE_SYMBOL} />
+      <Text style={[typography.heading, { color: colors.heading }]}>
+        Nothing put into practice yet
+      </Text>
+      <Text style={[typography.body, { color: colors.text }]}>
+        After you’ve spent time in a study’s Practice section, tap “I did it” and say how it went.
+        It’s kept here, whether you share it with a group or not.
+      </Text>
+    </View>
+  );
+}
+
+const GROUP_ICON = { ios: 'person.2.fill', android: 'group' } as const;
+const LOCK_ICON = { ios: 'lock.fill', android: 'lock' } as const;
+
+const NODE = 22;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
@@ -258,6 +488,23 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch' },
   // The day in the margin: wide enough for "28" at large text sizes.
   margin: { width: 52, alignItems: 'center' },
-  // The notebook's margin line.
-  rule: { width: 2, borderRadius: 1 },
+  // The notebook's margin line, centred in a column wide enough for an "I did it"'s disc.
+  ruleColumn: { width: NODE, alignItems: 'center' },
+  rule: { width: 2, borderRadius: 1, flexGrow: 1 },
+  node: {
+    width: NODE,
+    height: NODE,
+    borderRadius: NODE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  card: { borderWidth: StyleSheet.hairlineWidth * 2 },
+  shared: { flexDirection: 'row', alignItems: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
 });

@@ -25,6 +25,7 @@ import { useTheme } from '@/theme';
  *
  * Task 6.1d: a group's invite (QR code and link) and the QR scanner, a full-screen camera.
  * Task 6.1f: "I did it", a form sheet over the reader.
+ * Task 6.1o: an "I did it" opened from the journal.
  */
 export default function AppLayout() {
   const headerOptions = useHeaderOptions();
@@ -75,6 +76,7 @@ export default function AppLayout() {
         <Stack.Screen name="study/about/[id]" options={sheetOptions} />
         <Stack.Screen name="study/did-it/[id]" options={sheetOptions} />
         <Stack.Screen name="journal/[id]" options={headerOptions} />
+        <Stack.Screen name="journal/practice/[id]" options={headerOptions} />
         <Stack.Screen name="groups/new" options={headerOptions} />
         <Stack.Screen name="groups/[id]" options={headerOptions} />
         <Stack.Screen name="groups/join/[id]" options={sheetOptions} />

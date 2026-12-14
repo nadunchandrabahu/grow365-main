@@ -46,9 +46,10 @@ export function practiceCountLine(count: number): string {
 
 /**
  * "I did it" (task 6.1f, R13): opened from the reader's bar once the study's Practice section is
- * on screen. A note on how the person put it into practice, shared with the groups they choose
- * (all of them to start with) as a post in each Discussion. With no group it's kept privately and
- * still counts. On success the mark lights up with the new count.
+ * on screen. A note on how the person put it into practice, saved to their journal (6.1o) and
+ * shared with the groups they choose as a post in each Discussion. No group is chosen to start
+ * with (the human's decision, 2026-12-15); with none it's kept privately and still counts. On
+ * success the mark lights up with the new count, with a way to see it in the journal.
  */
 export function DidItSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -57,7 +58,7 @@ export function DidItSheet() {
   const groups = useMyGroups();
   const record = useRecordPractice();
   const router = useRouter();
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [done, setDone] = useState<{ result: RecordedPractice; shared: number } | null>(null);
   const { control, handleSubmit } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -69,9 +70,9 @@ export function DidItSheet() {
 
   // Lou's updates is read only (6.1l): no "I did it" is shared there.
   const myGroups = (groups.data ?? []).filter((group) => !group.everyone);
-  const chosen = myGroups.filter((group) => !unticked.has(group.id));
+  const chosen = myGroups.filter((group) => ticked.has(group.id));
   const toggle = (groupId: string) =>
-    setUnticked((now) => {
+    setTicked((now) => {
       const next = new Set(now);
       if (next.has(groupId)) next.delete(groupId);
       else next.add(groupId);
@@ -93,7 +94,18 @@ export function DidItSheet() {
   });
 
   if (done) {
-    return <Celebration count={done.result.count} shared={done.shared} onDone={close} />;
+    const practiceId = done.result.practiceId;
+    return (
+      <Celebration
+        count={done.result.count}
+        shared={done.shared}
+        onDone={close}
+        onOpenJournal={() => {
+          close();
+          router.push({ pathname: '/journal/practice/[id]', params: { id: practiceId } });
+        }}
+      />
+    );
   }
   if (!study.data) {
     return (
@@ -118,7 +130,7 @@ export function DidItSheet() {
             : formatStudyDate(study.data.date)
         }
         title="You did it!"
-        description={`Tell your groups how you put “${study.data.title}” into practice.`}
+        description={`Say how you put “${study.data.title}” into practice. It’s saved to your journal.`}
       />
       <FormTextField
         control={control}
@@ -129,8 +141,8 @@ export function DidItSheet() {
           left < 200
             ? `${numberFormat.format(Math.max(left, 0))} characters left`
             : sharing
-              ? 'The groups you choose below will see this.'
-              : 'Only you will see this.'
+              ? 'You and the groups you choose will see this.'
+              : 'Only you will see this, unless you share it below.'
         }
         multiline
         minHeight={96}
@@ -142,7 +154,7 @@ export function DidItSheet() {
         loading={groups.isPending}
         failed={groups.isError}
         onRetry={() => void groups.refetch()}
-        unticked={unticked}
+        ticked={ticked}
         onToggle={toggle}
         disabled={busy}
       />
@@ -153,7 +165,7 @@ export function DidItSheet() {
       <SheetActions>
         <Button
           testID="did-it-share"
-          label={sharing ? `Share with ${groupsLabel(chosen.length)}` : 'Save it'}
+          label={sharing ? `Save and share with ${groupsLabel(chosen.length)}` : 'Save to journal'}
           block
           busy={busy}
           disabled={groups.isPending}
@@ -212,15 +224,16 @@ function MarkBadge({ celebrate = false }: { celebrate?: boolean }) {
 }
 
 /**
- * Which groups see it: every group the person is in, all chosen to start with (the human's
- * decision); a tap leaves one out. With no group, a line says it stays private and still counts.
+ * Which groups see it: every group the person is in, none chosen to start with (the human's
+ * decision, 2026-12-15, 6.1o); a tap adds one. With no group, a line says it stays private and
+ * still counts.
  */
 function GroupPicker({
   groups,
   loading,
   failed,
   onRetry,
-  unticked,
+  ticked,
   onToggle,
   disabled,
 }: {
@@ -228,7 +241,7 @@ function GroupPicker({
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
-  unticked: ReadonlySet<string>;
+  ticked: ReadonlySet<string>;
   onToggle: (groupId: string) => void;
   disabled: boolean;
 }) {
@@ -258,13 +271,18 @@ function GroupPicker({
   }
   return (
     <View style={{ gap: spacing.sm }}>
-      <Text style={[typography.label, { color: colors.text }]}>Share with</Text>
+      <View style={{ gap: spacing.xxs }}>
+        <Text style={[typography.label, { color: colors.text }]}>Share with your groups</Text>
+        <Text style={[typography.caption, { color: colors.textMuted }]}>
+          Optional. Tap a group to share it there too.
+        </Text>
+      </View>
       <View style={[styles.chips, { gap: spacing.sm }]}>
         {groups.map((group) => (
           <GroupChip
             key={group.id}
             group={group}
-            chosen={!unticked.has(group.id)}
+            chosen={ticked.has(group.id)}
             onPress={() => onToggle(group.id)}
             disabled={disabled}
           />
@@ -327,15 +345,17 @@ function GroupChip({
   );
 }
 
-/** After sharing: the mark lights up, with the count and where it went. */
+/** After saving: the mark lights up, with the count, where it went, and a way to the journal. */
 function Celebration({
   count,
   shared,
   onDone,
+  onOpenJournal,
 }: {
   count: number;
   shared: number;
   onDone: () => void;
+  onOpenJournal: () => void;
 }) {
   const { colors, spacing, typography } = useTheme();
   return (
@@ -352,7 +372,7 @@ function Celebration({
             accessibilityRole="header"
             style={[typography.title, styles.centeredText, { color: colors.heading }]}
           >
-            {shared > 0 ? `Shared with ${groupsLabel(shared)}` : 'Saved'}
+            {shared > 0 ? `Saved and shared with ${groupsLabel(shared)}` : 'Saved to your journal'}
           </Text>
           <Text
             testID="did-it-count"
@@ -364,6 +384,13 @@ function Celebration({
       </Animated.View>
       <SheetActions>
         <Button testID="did-it-finish" label="Done" block onPress={onDone} />
+        <Button
+          testID="did-it-open-journal"
+          variant="secondary"
+          label="See it in your journal"
+          block
+          onPress={onOpenJournal}
+        />
       </SheetActions>
     </SheetFrame>
   );

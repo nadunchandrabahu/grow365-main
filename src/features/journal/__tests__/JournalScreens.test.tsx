@@ -76,6 +76,39 @@ const ENTRIES = [
   },
 ];
 
+// Entries' list (6.1o): the same notes, as journal_feed returns them.
+const asFeedNote = (entry: (typeof ENTRIES)[number]) => ({
+  ...entry,
+  kind: 'note',
+  special_label: null,
+  shared_groups: null,
+});
+const FEED = ENTRIES.map(asFeedNote);
+const PRACTICE_SHARED = {
+  kind: 'practice',
+  id: ID(5),
+  body: 'I called my sister\nand said sorry.',
+  study_id: TODAY_STUDY,
+  study_title: 'Walking in the Light',
+  study_date: '2026-11-29',
+  special_label: null,
+  created_at: '2026-11-29T08:00:00Z',
+  updated_at: '2026-11-29T08:00:00Z',
+  shared_groups: [
+    { id: ID(51), name: 'Family Study' },
+    { id: ID(52), name: 'Tuesday Men' },
+  ],
+};
+const PRACTICE_PRIVATE = {
+  ...PRACTICE_SHARED,
+  id: ID(6),
+  body: 'Prayed for my boss.',
+  created_at: '2026-11-02T08:00:00Z',
+  updated_at: '2026-11-02T08:00:00Z',
+  shared_groups: [],
+};
+const MIXED_FEED = [FEED[0], PRACTICE_SHARED, PRACTICE_PRIVATE, FEED[1]];
+
 let fake: ReturnType<typeof createFakeSupabase>;
 const ALICE = fakeSession().user.id;
 const draftRecord = () => {
@@ -93,6 +126,7 @@ beforeEach(() => {
   fake = createFakeSupabase(fakeSession('alice@test.local'));
   fake.rpcResults.home_studies = { data: HOME_ROWS, error: null };
   fake.rpcResults.list_journal_entries = { data: ENTRIES, error: null };
+  fake.rpcResults.journal_feed = { data: FEED, error: null };
   fake.rpcResults.create_journal_entry = { data: ID(3), error: null };
   fake.rpcResults.update_journal_entry = { data: null, error: null };
   jest.mocked(getSupabase).mockReturnValue(fake.client);
@@ -135,17 +169,19 @@ describe('Journal tab', () => {
   });
 
   it('invites a first entry when the journal is empty', async () => {
-    fake.rpcResults.list_journal_entries = { data: [], error: null };
+    fake.rpcResults.journal_feed = { data: [], error: null };
     const journal = await openJournal();
     expect(await within(journal).findByText('A place to write it down')).toBeOnTheScreen();
     expect(within(journal).queryByTestId('journal-new')).toBeNull();
+    // Nothing to sort yet, so no filter chips.
+    expect(within(journal).queryByRole('radio', { name: 'Show everything' })).toBeNull();
     await fireEvent.press(within(journal).getByRole('button', { name: 'Write your first entry' }));
     expect(await screen.findByTestId('journal-editor-screen')).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'New entry' })).toBeOnTheScreen();
   });
 
   it('explains when it can’t load offline, and tries again', async () => {
-    fake.rpcResults.list_journal_entries = {
+    fake.rpcResults.journal_feed = {
       data: null,
       error: { code: '', message: 'TypeError: Network request failed' },
     };
@@ -155,29 +191,26 @@ describe('Journal tab', () => {
         'You’re offline. Connect to the internet to see your journal.',
       ),
     ).toBeOnTheScreen();
-    fake.rpcResults.list_journal_entries = { data: ENTRIES, error: null };
+    fake.rpcResults.journal_feed = { data: FEED, error: null };
     await fireEvent.press(within(journal).getByRole('button', { name: 'Try again' }));
     expect(await within(journal).findByTestId('journal-entry-0')).toBeOnTheScreen();
   });
 
   it('asks for the next page as the list nears its end', async () => {
     const page = Array.from({ length: 30 }, (_, i) => ({
-      ...ENTRIES[1],
+      ...FEED[1],
       id: ID(200 + i),
       created_at: `2026-11-${String(29 - (i % 28)).padStart(2, '0')}T08:00:00Z`,
     }));
     fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
-      if (name !== 'list_journal_entries')
-        return fake.rpcResults[name] ?? { data: null, error: null };
-      return { data: args?.p_before_id ? [ENTRIES[1]] : page, error: null };
+      if (name !== 'journal_feed') return fake.rpcResults[name] ?? { data: null, error: null };
+      return { data: args?.p_before_id ? [FEED[1]] : page, error: null };
     });
     const journal = await openJournal();
     await within(journal).findByTestId('journal-entry-0');
     await act(async () => within(journal).getByTestId('journal-list').props.onEndReached());
     await waitFor(() =>
-      expect(rpcCalls('list_journal_entries').some(([, a]) => a?.p_before_id === ID(229))).toBe(
-        true,
-      ),
+      expect(rpcCalls('journal_feed').some(([, a]) => a?.p_before_id === ID(229))).toBe(true),
     );
   });
 
@@ -187,6 +220,154 @@ describe('Journal tab', () => {
     const editor = await screen.findByTestId('journal-editor-screen');
     expect(within(editor).getByTestId('journal-body')).toHaveDisplayValue(ENTRIES[0]?.body ?? '');
     expect(within(editor).getByRole('header', { name: 'Sunday 29 November' })).toBeOnTheScreen();
+  });
+});
+
+describe('“I did it”s in the journal (6.1o)', () => {
+  beforeEach(() => {
+    fake.rpcResults.journal_feed = { data: MIXED_FEED, error: null };
+    fake.rpcResults.practice_status = {
+      data: [{ practice_count: 12, done_today: true, today_study_id: TODAY_STUDY }],
+      error: null,
+    };
+    fake.rpcResults.delete_practice = { data: 11, error: null };
+  });
+
+  async function openPractice(index: number) {
+    const journal = await openJournal();
+    await fireEvent.press(await within(journal).findByTestId(`journal-did-it-${index}`));
+    return await screen.findByTestId('journal-practice-screen');
+  }
+
+  it('lists them with the notes, newest first, each saying where it’s showing', async () => {
+    const journal = await openJournal();
+    const shared = await within(journal).findByTestId('journal-did-it-1');
+    expect(shared).toHaveAccessibleName(
+      '“I did it” from Sunday 29 November, about Walking in the Light. Shared with Family Study and 1 more',
+    );
+    expect(within(shared).getByText('Put into practice')).toBeOnTheScreen();
+    expect(within(shared).getByText('I called my sister and said sorry.')).toBeOnTheScreen();
+    expect(within(shared).getByText('Shared with Family Study and 1 more')).toBeOnTheScreen();
+    const private_ = within(journal).getByTestId('journal-did-it-2');
+    expect(within(private_).getByText('Just for you')).toBeOnTheScreen();
+    // The notes keep their own rows around them.
+    expect(within(journal).getByTestId('journal-entry-0')).toBeOnTheScreen();
+    expect(within(journal).getByTestId('journal-entry-3')).toHaveAccessibleName(
+      'Entry from Friday 30 October',
+    );
+  });
+
+  it('shows all, only notes or only “I did it”s', async () => {
+    const journal = await openJournal();
+    await within(journal).findByTestId('journal-did-it-1');
+    const all = within(journal).getByRole('radio', { name: 'Show everything' });
+    expect(all).toBeChecked();
+    expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: undefined });
+
+    fake.rpcResults.journal_feed = { data: [PRACTICE_SHARED, PRACTICE_PRIVATE], error: null };
+    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “I did it”s' }));
+    expect(within(journal).getByRole('radio', { name: 'Show only “I did it”s' })).toBeChecked();
+    await waitFor(() =>
+      expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: 'practice' }),
+    );
+    expect(await within(journal).findByTestId('journal-did-it-0')).toBeOnTheScreen();
+    expect(within(journal).queryByTestId(/journal-entry-/)).toBeNull();
+
+    fake.rpcResults.journal_feed = { data: FEED, error: null };
+    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only notes' }));
+    await waitFor(() =>
+      expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: 'note' }),
+    );
+    expect(await within(journal).findByTestId('journal-entry-1')).toBeOnTheScreen();
+    expect(within(journal).queryByTestId(/journal-did-it-/)).toBeNull();
+  });
+
+  it('says what goes there when there are no “I did it”s yet', async () => {
+    const journal = await openJournal();
+    await within(journal).findByTestId('journal-did-it-1');
+    fake.rpcResults.journal_feed = { data: [], error: null };
+    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “I did it”s' }));
+    expect(await within(journal).findByText('Nothing put into practice yet')).toBeOnTheScreen();
+    // The chips stay, to go back.
+    expect(within(journal).getByRole('radio', { name: 'Show everything' })).toBeOnTheScreen();
+  });
+
+  it('opens one: the day, the study, the words and the groups it’s in', async () => {
+    const page = within(await openPractice(1));
+    expect(page.getByRole('header', { name: 'You put it into practice' })).toBeOnTheScreen();
+    expect(page.getByText('Sunday 29 November')).toBeOnTheScreen();
+    // Shown whole, as written.
+    expect(page.getByTestId('journal-practice-note')).toHaveTextContent(
+      'I called my sister and said sorry.',
+    );
+    expect(page.getByRole('header', { name: 'Shared with' })).toBeOnTheScreen();
+    expect(page.getByRole('button', { name: 'Open Family Study' })).toBeOnTheScreen();
+    expect(page.getByRole('button', { name: 'Open Tuesday Men' })).toBeOnTheScreen();
+    expect(await page.findByText('You’ve put 12 studies into practice.')).toBeOnTheScreen();
+    await fireEvent.press(
+      page.getByRole('button', { name: 'Walking in the Light, Today’s study' }),
+    );
+    await waitFor(() => expect(screen).toHavePathname(`/study/${TODAY_STUDY}`));
+  });
+
+  it('a private one says no group sees it', async () => {
+    const page = within(await openPractice(2));
+    expect(page.getByRole('header', { name: 'Just for you' })).toBeOnTheScreen();
+    expect(page.getByText('No group sees this one. It still counts.')).toBeOnTheScreen();
+    expect(page.queryByRole('button', { name: /^Open / })).toBeNull();
+  });
+
+  it('opens a group it was shared with', async () => {
+    const page = within(await openPractice(1));
+    await fireEvent.press(page.getByRole('button', { name: 'Open Tuesday Men' }));
+    await waitFor(() => expect(screen).toHavePathname(`/groups/${ID(52)}`));
+  });
+
+  it('deletes one after confirming: off the count and out of its groups', async () => {
+    const page = within(await openPractice(1));
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
+    await expectDialog(
+      'Delete this “I did it”?',
+      'It comes off your count and out of the groups you shared it with. This can’t be undone.',
+    );
+    await answerDialog('Cancel');
+    expect(rpcCalls('delete_practice')).toHaveLength(0);
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
+    await answerDialog('Delete');
+    await waitFor(() =>
+      expect(rpcCalls('delete_practice')[0]?.[1]).toEqual({ p_practice_id: ID(5) }),
+    );
+    expect(await screen.findByTestId('journal-screen')).toBeOnTheScreen();
+  });
+
+  it('deleting a private one only mentions the count', async () => {
+    const page = within(await openPractice(2));
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
+    await expectDialog('Delete this “I did it”?', 'It comes off your count. This can’t be undone.');
+  });
+
+  it('says so when it no longer exists', async () => {
+    fake.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) =>
+      name === 'journal_feed' && args?.p_id
+        ? { data: [], error: null }
+        : (fake.rpcResults[name] ?? { data: null, error: null }),
+    );
+    await renderRouter(APP_ROUTES, { initialUrl: `/journal/practice/${ID(99)}` });
+    expect(await screen.findByText('This “I did it” no longer exists.')).toBeOnTheScreen();
+  });
+
+  it('explains when it can’t load offline, and tries again', async () => {
+    fake.rpcResults.journal_feed = {
+      data: null,
+      error: { code: '', message: 'TypeError: Network request failed' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/journal/practice/${ID(5)}` });
+    expect(
+      await screen.findByText('You’re offline. Connect to the internet to see this.'),
+    ).toBeOnTheScreen();
+    fake.rpcResults.journal_feed = { data: [PRACTICE_SHARED], error: null };
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('journal-practice-note')).toBeOnTheScreen();
   });
 });
 

@@ -18,6 +18,30 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-15 · Task 6.1o "I did it" in the journal · DONE
+Update (2026-12-15): the human checked it on the Pixel ("works well, tick and commit and push to github"). Ticked in PLAN, committed and pushed to GitHub at their request.
+Asked for by the human (2026-12-15): no group chosen to start with in the "I did it" sheet; every "I did it" saved to Journal → Entries, shared or not, styled differently from notes; "feel free to imagine and expand". Decisions in PLAN 6.1o.
+Changed:
+- Migration `20261214215613_journal_practice.sql`: `journal_feed` (private body + public wrapper) lists the caller's notes and "I did it"s together, newest first, with a kind filter, one item by id, one cursor, and for an "I did it" the groups it's showing in. No new table: `practice_reports` stays the one record.
+- Sheet (`DidItSheet`): no group chosen to start with, "Share with your groups — Optional", "Save to journal" / "Save and share with N groups", success view "Saved to your journal" / "Saved and shared with N groups" plus "See it in your journal".
+- Journal tab (`JournalScreen`): reads `journal_feed`; chips All / Notes / I did it (the last list stays up while switching); an "I did it" row has a bolt in an orange disc on the margin rule and a card ("Put into practice", the words, the study, "Shared with …" or "Just for you"); empty states per filter; empty journal copy mentions "I did it"s.
+- New page `journal/practice/[id]` (`JournalPracticeScreen`): the bolt pill, the day, "You put it into practice", the study card ("Today’s study" etc.; opens it), the words, "Shared with" chips (open the group) or "Just for you", the person's total, Delete with confirmation (`delete_practice`). Loading, not found, error and offline states.
+- `useDeletePractice`; saving, deleting and group post edits/deletes refresh the journal.
+- SPEC R7, R13, §4 allowlist, §6 `journal_feed`; PLAN 6.1o.
+Proof so far:
+- pgTAP `journal_practice.test.sql` 26/26; `npm run test:db` 35 files, 1510 passed; coverage: 23 tables, 135 functions, 3 buckets. `npm run gen:types` done.
+- Jest: DidItSheet 13, journal 46 (new: feed parsing, wording, Entries rows, filters, empty filter, the page, links, Delete, not found, offline). `npm run verify:fast`: 87 suites, 1472 passed. Prettier clean. The Jest tests were written alongside the code, not before it; the two they caught (filter chips vanishing while switching, the date shown twice on the page) were fixed.
+- Supabase advisors (local, security): nothing new (only the known server-only tables without policies and the test helpers).
+- Maestro, emulator, local Metro on 8082: `--include-tags practice,journal,smoke` → 5/5 passed in 15 min 37 s (Auth session, Health, Journal, Launch, I did it).
+- Screenshots checked: practice-sheet-chosen-light (no group was chosen until tapped; "Save and share with 1 group"), practice-done-light ("Saved and shared with 1 group", "See it in your journal"), journal-did-it-page-light/dark (bolt pill, day, "You put it into practice", "Today’s study" card, the words with the orange rule, "Shared with" chip, the total, Delete), journal-did-it-list-light/dark (chips, the bolt disc on the margin rule, the card with "Put into practice" and "Shared with Practice Partners").
+- Cloud dev: the human said yes (2026-12-15). Dry run listed only `20261214215613_journal_practice.sql`; pushed; a second dry run says up to date. Pixel reloaded from the 8081 Metro; app in front, no JS errors.
+Not yet: the Pixel check, tick and commit.
+Pixel checklist:
+1. Use "I did it" on a study (once its Practice section has had 20 seconds; one a day, so on an account that hasn't done today's): no group is chosen at first; tap one, the button says "Save and share with 1 group". Or tap none: "Save to journal".
+2. After saving, tap "See it in your journal": its page shows the day, the study (tap opens it), your words and the group (tap opens it).
+3. Journal → Entries: it's listed with your notes, with the orange bolt on the margin line and its card; the chips All / Notes / I did it filter the list.
+4. Optional: delete it from its page; it goes from the journal, from the group's Discussion and from the count on Home.
+
 ### 2026-12-15 · Tasks 6.1g–6.1n · DONE (the human's device sign-off)
 The human checked the Pixel after the last reload (2026-12-15) and wrote "works well, tick and commit everything". That closes the open device checks of 6.1g (specials), 6.1h (one a day, the bolt, Home buttons), 6.1i (unread counts), 6.1j (Save), 6.1k (Done today), 6.1l (Lou's updates), 6.1m (studies repeat yearly) and 6.1n (the padlock). All their migrations are on cloud dev.
 Ticked in PLAN; committed locally as one commit (the tasks share files, so they can't be split cleanly); not pushed.

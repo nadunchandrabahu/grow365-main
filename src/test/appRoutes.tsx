@@ -24,6 +24,7 @@ import PostActionsRoute from '@/app/(app)/groups/post/[id]';
 import NewGroupRoute from '@/app/(app)/groups/new';
 import ScanInviteRoute from '@/app/(app)/groups/scan';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
+import JournalPracticeRoute from '@/app/(app)/journal/practice/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
 import StudyAboutRoute from '@/app/(app)/study/about/[id]';
 import DidItRoute from '@/app/(app)/study/did-it/[id]';
@@ -44,6 +45,7 @@ export const APP_ROUTES = {
   '(app)/(tabs)/index': HomeScreen,
   '(app)/(tabs)/journal': JournalRoute,
   '(app)/journal/[id]': JournalEntryRoute,
+  '(app)/journal/practice/[id]': JournalPracticeRoute,
   '(app)/(tabs)/groups': GroupsRoute,
   '(app)/groups/new': NewGroupRoute,
   '(app)/groups/[id]': GroupRoute,

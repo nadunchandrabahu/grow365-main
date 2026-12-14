@@ -518,6 +518,11 @@ isOneToOne: false
 "join_group":
 { Args: { "p_group_id": string,"p_password"?: string }; Returns: string
                            },
+"journal_feed":
+{ Args: { "p_before_created_at"?: string,"p_before_id"?: string,"p_id"?: string,"p_kind"?: string,"p_limit"?: number }; Returns: {
+              "body": string,"created_at": string,"id": string,"kind": string,"shared_groups": Json,"special_label": string,"study_date": string,"study_id": string,"study_title": string,"updated_at": string
+            }[]
+                           },
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
                            },

@@ -3,10 +3,12 @@ import {
   nextJournalCursor,
   shouldRetryJournal,
   toJournalEntries,
+  toJournalItems,
   type JournalEntry,
 } from '@/features/journal/api/journal';
 import { linkOptions } from '@/features/journal/components/StudyLinkPicker';
-import { groupByMonth } from '@/features/journal/components/JournalScreen';
+import { groupByMonth, sharedLine } from '@/features/journal/components/JournalScreen';
+import { practiceTotalLine } from '@/features/journal/components/JournalPracticeScreen';
 import { draftSlotFor } from '@/features/journal/components/JournalEditorScreen';
 import {
   createDraftStore,
@@ -27,6 +29,81 @@ function memoryStorage() {
   };
   return { map, storage };
 }
+
+describe('journal_feed rows (6.1o)', () => {
+  const row = {
+    kind: 'practice',
+    id: ID(5),
+    body: 'I called my sister.',
+    study_id: ID(9),
+    study_title: 'Thanks',
+    study_date: '2026-11-26',
+    special_label: 'Thanksgiving',
+    created_at: '2026-11-26T10:00:00Z',
+    updated_at: '2026-11-26T10:00:00Z',
+    shared_groups: [{ id: ID(1), name: 'Psalms Group' }],
+  };
+
+  it('maps an "I did it" with its study, special and groups, and a note with none', () => {
+    expect(
+      toJournalItems([
+        row,
+        {
+          ...row,
+          kind: 'note',
+          id: ID(6),
+          study_id: null,
+          study_title: null,
+          study_date: null,
+          special_label: null,
+          shared_groups: null,
+        },
+      ]),
+    ).toEqual([
+      {
+        kind: 'practice',
+        id: ID(5),
+        body: 'I called my sister.',
+        study: { id: ID(9), title: 'Thanks', date: '2026-11-26', specialLabel: 'Thanksgiving' },
+        createdAt: '2026-11-26T10:00:00Z',
+        updatedAt: '2026-11-26T10:00:00Z',
+        groups: [{ id: ID(1), name: 'Psalms Group' }],
+      },
+      {
+        kind: 'note',
+        id: ID(6),
+        body: 'I called my sister.',
+        study: null,
+        createdAt: '2026-11-26T10:00:00Z',
+        updatedAt: '2026-11-26T10:00:00Z',
+        groups: [],
+      },
+    ]);
+  });
+
+  it('refuses a kind it doesn’t know', () => {
+    expect(() => toJournalItems([{ ...row, kind: 'bookmark' }])).toThrow();
+  });
+
+  it('says where an "I did it" is showing', () => {
+    expect(sharedLine([])).toBe('Just for you');
+    expect(sharedLine([{ id: ID(1), name: 'Psalms Group' }])).toBe('Shared with Psalms Group');
+    expect(
+      sharedLine([
+        { id: ID(1), name: 'Psalms Group' },
+        { id: ID(2), name: 'Tuesday Men' },
+        { id: ID(3), name: 'Youth' },
+      ]),
+    ).toBe('Shared with Psalms Group and 2 more');
+  });
+
+  it('counts the person’s "I did it"s at the foot of its page', () => {
+    expect(practiceTotalLine(undefined)).toBeNull();
+    expect(practiceTotalLine(0)).toBeNull();
+    expect(practiceTotalLine(1)).toBe('This is the first study you’ve put into practice.');
+    expect(practiceTotalLine(1200)).toBe('You’ve put 1,200 studies into practice.');
+  });
+});
 
 describe('list_journal_entries rows', () => {
   it('maps rows, with and without a linked study', () => {
@@ -125,7 +202,14 @@ describe('entry dates', () => {
       { id: ID(1), createdAt: '2026-12-02T10:00:00Z' },
       { id: ID(2), createdAt: '2026-11-30T10:00:00Z' },
       { id: ID(3), createdAt: '2026-11-02T10:00:00Z' },
-    ].map((e) => ({ ...e, body: 'x', study: null, updatedAt: e.createdAt }));
+    ].map((e) => ({
+      ...e,
+      kind: 'note' as const,
+      body: 'x',
+      study: null,
+      updatedAt: e.createdAt,
+      groups: [],
+    }));
     const sections = groupByMonth(entries, 'UTC');
     expect(sections.map((s) => [s.title, s.data.map((r) => r.index)])).toEqual([
       ['December 2026', [0]],

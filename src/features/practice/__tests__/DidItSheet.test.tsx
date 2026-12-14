@@ -85,31 +85,46 @@ const recordCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'recor
 const chip = (name: string) => screen.getByRole('checkbox', { name: `Share with ${name}` });
 
 describe('DidItSheet', () => {
-  it('names the study and its day, with every group chosen to start with', async () => {
+  it('names the study and its day, with no group chosen to start with (6.1o)', async () => {
     await openSheet();
     expect(screen.getByRole('header', { name: 'You did it!' })).toBeOnTheScreen();
     expect(screen.getByText('Sunday 29 November')).toBeOnTheScreen();
-    expect(screen.getByText(/Walking in the Light/)).toBeOnTheScreen();
-    expect(await screen.findByRole('checkbox', { name: 'Share with Family Study' })).toBeChecked();
-    expect(chip('Tuesday Men')).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Share with 2 groups' })).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'Say how you put “Walking in the Light” into practice. It’s saved to your journal.',
+      ),
+    ).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('checkbox', { name: 'Share with Family Study' }),
+    ).not.toBeChecked();
+    expect(chip('Tuesday Men')).not.toBeChecked();
+    expect(screen.getByText('Optional. Tap a group to share it there too.')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Only you will see this, unless you share it below.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save to journal' })).toBeOnTheScreen();
   });
 
-  it('shares the note with the chosen groups, then lights up with the new count', async () => {
+  it('shares the note with the groups tapped, then lights up with the new count', async () => {
     await openSheet();
-    await screen.findByRole('checkbox', { name: 'Share with Family Study' });
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'Share with Family Study' }));
+    await fireEvent.press(chip('Tuesday Men'));
+    expect(chip('Family Study')).toBeChecked();
+    expect(screen.getByText('You and the groups you choose will see this.')).toBeOnTheScreen();
     await fireEvent.changeText(
       screen.getByLabelText('How did you put this into practice?'),
       '  I called my sister and said sorry.  ',
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Share with 2 groups' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and share with 2 groups' }));
     await waitFor(() => expect(recordCalls()).toHaveLength(1));
     expect(recordCalls()[0]?.[1]).toEqual({
       p_study_id: STUDY_ID,
       p_note: 'I called my sister and said sorry.',
       p_group_ids: [ID(1), ID(2)],
     });
-    expect(await screen.findByRole('header', { name: 'Shared with 2 groups' })).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Saved and shared with 2 groups' }),
+    ).toBeOnTheScreen();
     expect(screen.getByText('That’s 5 times you’ve put a study into practice.')).toBeOnTheScreen();
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(
       Haptics.NotificationFeedbackType.Success,
@@ -135,26 +150,63 @@ describe('DidItSheet', () => {
       ...memberships,
     ];
     await openSheet();
-    expect(await screen.findByRole('checkbox', { name: 'Share with Family Study' })).toBeChecked();
+    expect(
+      await screen.findByRole('checkbox', { name: 'Share with Family Study' }),
+    ).toBeOnTheScreen();
     expect(screen.queryByRole('checkbox', { name: "Share with Lou's updates" })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Share with 2 groups' })).toBeOnTheScreen();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   });
 
-  it('leaves out a group that is tapped, and keeps it private when none are left', async () => {
+  it('a second tap takes a group out again, and with none it stays in the journal only', async () => {
     await openSheet();
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'Share with Tuesday Men' }));
+    expect(chip('Tuesday Men')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save and share with 1 group' })).toBeOnTheScreen();
+    await fireEvent.press(chip('Tuesday Men'));
     expect(chip('Tuesday Men')).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Share with 1 group' })).toBeOnTheScreen();
-    await fireEvent.press(chip('Family Study'));
-    expect(screen.getByText('Only you will see this.')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Only you will see this, unless you share it below.'),
+    ).toBeOnTheScreen();
     await fireEvent.changeText(
       screen.getByLabelText('How did you put this into practice?'),
       'Forgave a friend.',
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Save it' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
     await waitFor(() => expect(recordCalls()).toHaveLength(1));
     expect(recordCalls()[0]?.[1]).toMatchObject({ p_group_ids: [] });
-    expect(await screen.findByRole('header', { name: 'Saved' })).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: 'Saved to your journal' })).toBeOnTheScreen();
+  });
+
+  it('“See it in your journal” opens it there (6.1o)', async () => {
+    fake.rpcResults.journal_feed = {
+      data: [
+        {
+          kind: 'practice',
+          id: PRACTICE_ID,
+          body: 'Forgave a friend.',
+          study_id: STUDY_ID,
+          study_title: 'Walking in the Light',
+          study_date: '2026-11-29',
+          special_label: null,
+          created_at: '2026-11-29T12:00:00Z',
+          updated_at: '2026-11-29T12:00:00Z',
+          shared_groups: [],
+        },
+      ],
+      error: null,
+    };
+    await openSheet();
+    await screen.findByRole('checkbox', { name: 'Share with Family Study' });
+    await fireEvent.changeText(
+      screen.getByLabelText('How did you put this into practice?'),
+      'Forgave a friend.',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'See it in your journal' }));
+    await waitFor(() => expect(screen).toHavePathname(`/journal/practice/${PRACTICE_ID}`));
+    expect(await screen.findByTestId('journal-practice-note')).toHaveTextContent(
+      'Forgave a friend.',
+    );
   });
 
   it('with no group, says it stays private and still counts', async () => {
@@ -173,7 +225,7 @@ describe('DidItSheet', () => {
       screen.getByLabelText('How did you put this into practice?'),
       'Prayed for my boss.',
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'Save it' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
     expect(await screen.findByText(practiceCountLine(1))).toBeOnTheScreen();
     expect(practiceCountLine(1)).toBe('That’s your first time putting a study into practice.');
   });
@@ -182,7 +234,7 @@ describe('DidItSheet', () => {
     await openSheet();
     await screen.findByRole('checkbox', { name: 'Share with Family Study' });
     await fireEvent.changeText(screen.getByLabelText('How did you put this into practice?'), '   ');
-    await fireEvent.press(screen.getByRole('button', { name: 'Share with 2 groups' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
     expect(await screen.findByText('Say how you put it into practice.')).toBeOnTheScreen();
     expect(recordCalls()).toHaveLength(0);
   });
@@ -198,12 +250,12 @@ describe('DidItSheet', () => {
     await screen.findByRole('checkbox', { name: 'Share with Family Study' });
     const field = screen.getByLabelText('How did you put this into practice?');
     await fireEvent.changeText(field, 'Gave my lunch away.');
-    await fireEvent.press(screen.getByRole('button', { name: 'Share with 2 groups' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
     expect(await screen.findByText(message)).toBeOnTheScreen();
     expect(screen.getByLabelText('How did you put this into practice?').props.value).toBe(
       'Gave my lunch away.',
     );
-    expect(screen.queryByRole('header', { name: /Shared with/ })).toBeNull();
+    expect(screen.queryByRole('header', { name: /Saved/ })).toBeNull();
   });
 
   it('says when the groups didn’t load, and can try again', async () => {
@@ -214,7 +266,9 @@ describe('DidItSheet', () => {
     ).toBeOnTheScreen();
     fake.selectResults.group_members = () => ({ data: memberships, error: null });
     await fireEvent.press(screen.getByRole('link', { name: 'Load my groups' }));
-    expect(await screen.findByRole('checkbox', { name: 'Share with Family Study' })).toBeChecked();
+    expect(
+      await screen.findByRole('checkbox', { name: 'Share with Family Study' }),
+    ).not.toBeChecked();
   });
 
   it('says so when the study can’t be opened', async () => {
