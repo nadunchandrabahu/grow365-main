@@ -25,8 +25,9 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 1.8.0 | 5 |
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
+| 2.4.0 | 8 |
 
-**Next version: 2.2.0 (versionCode 7).** Update this line after each build.
+**Next version: 2.4.0 (versionCode 8).** Update this line after each build.
 
 ## How to build one
 
@@ -79,3 +80,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 1.6.0 (iOS TestFlight) | build 9 | 2026-12-12 | Same code as the 1.6.0 APK. EAS build `b090bf39`, submission `72667f9a` to ASC app 6845868042. Replaces Appetize for iPhone testers (TestFlight since build 8, 1.4.0). | on EAS / TestFlight |
 | 1.8.0 | 5 | 2026-12-14 | Adds "I did it" (6.1f), faster screens (data reused for 30 s), and the Special studies code (6.1g, not committed yet). The 6.1g migration reached cloud dev the same day, so the fourth card (Special) shows. Known bug: a special's Read more says "This study isn't on Home any more" (fixed in 2.0.0). Built from `fe019d2` plus the uncommitted 6.1g changes. | `artifacts/apk/Grow365-Preview-1.8.0.apk` |
 | 2.0.0 | 6 | 2026-12-14 | Same as 1.8.0, plus the fix for a special's Read more: it opens the summary sheet ("Christmas special, open until …") instead of "This study isn't on Home any more". Built from `fe019d2` plus the uncommitted 6.1g changes. | `artifacts/apk/Grow365-Preview-2.0.0.apk` |
+| 2.2.0 | 7 | 2026-12-15 | Everything up to 6.1o (same code as the TestFlight build below): "I did it" one a day and Home's buttons, unread counts on groups, Save, Done today, Lou's updates, studies repeating every year, the padlock, and "I did it" in the journal with no group chosen at first. Built from `5fad700`. | `artifacts/apk/Grow365-Preview-2.2.0.apk` |
+| 2.2.0 (iOS TestFlight) | build 10 | 2026-12-15 | Everything up to 6.1o: "I did it" one a day and the Home buttons (6.1h), unread counts on groups (6.1i), Save (6.1j), Done today (6.1k), Lou's updates (6.1l), studies repeating every year (6.1m), the padlock that bursts into the bolt (6.1n), and "I did it" in the journal with no group chosen at first (6.1o). Built from `5fad700`. EAS build `e9ec3e88`, submission `1a177fd5` to ASC app 6845868042; export compliance answered by the human; ready for testers. | on EAS / TestFlight |

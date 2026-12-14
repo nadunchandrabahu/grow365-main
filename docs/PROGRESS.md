@@ -18,6 +18,15 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-15 · Test build 2.2.0 (versionCode 7): TestFlight build 10 and APK · DONE
+Human: "make the new app version, but do the testflight build first, then do the apk as well, focus on finishing the testflight version as soon as possible". Recipe and log: `docs/TEST_BUILDS.md`.
+Changed: `app.config.ts` version `2.2.0`, `android.versionCode` 7 (commit `5fad700`). Code is everything up to 6.1o (`b890746`). Cloud dev needed nothing: every migration is pushed (6.1o today), and the functions changed since 1.6.0 (`notify-group-post`, `ingest-study`) were deployed with 6.1f and 6.1g.
+Proof:
+- iOS: `eas build --platform ios --profile testflight` → build `e9ec3e88` FINISHED, version 2.2.0, build number 10, credentials from EAS (team CFW7LM4TK2). `eas submit --profile testflight --id e9ec3e88…` (without `APP_VARIANT`, as before) → submission `1a177fd5`, uploaded to ASC app 6845868042. The human answered export compliance; TestFlight is ready for testers.
+- APK: `APP_VARIANT=preview` prebuild, `gradlew assembleRelease` with `.env.cloud` and `NODE_ENV=production` → BUILD SUCCESSFUL in 19m 51s (`artifacts/logs/apk-preview-2.2.0.log`). `aapt`: `net.grow365.app.preview`, versionName 2.2.0, versionCode 7, "Grow365 Preview", ABIs arm64-v8a, armeabi-v7a, x86_64. `apksigner`: SHA-1 5e:8f:16:06:…:f6:25 (the expected key). Bundle: cloud dev URL present, no `10.0.2.2` or `:54321`. Installed on the emulator: version 2.2.0, opens on Welcome with Apple, Google, Facebook, Create account and Sign in (screenshot checked). Copied to `artifacts/apk/Grow365-Preview-2.2.0.apk` (104 MB). `android/` regenerated for the dev variant; emulator stopped.
+Not verified: the TestFlight build on an iPhone (no iPhone here).
+Next (human): share the APK with Android testers (installs over 2.0.0 and keeps their sign-in); iPhone testers update in TestFlight.
+
 ### 2026-12-15 · Task 6.1o "I did it" in the journal · DONE
 Update (2026-12-15): the human checked it on the Pixel ("works well, tick and commit and push to github"). Ticked in PLAN, committed and pushed to GitHub at their request.
 Asked for by the human (2026-12-15): no group chosen to start with in the "I did it" sheet; every "I did it" saved to Journal → Entries, shared or not, styled differently from notes; "feel free to imagine and expand". Decisions in PLAN 6.1o.
