@@ -25,7 +25,16 @@ describe('toReaderStudy', () => {
       coverUrl: 'https://cdn.test/study-covers/2026-11-29.jpg',
       studyUrl: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
       pageUrl: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
+      specialLabel: null,
     });
+  });
+
+  it('carries a special’s label (6.1g), and reads a backend without it as a daily study', () => {
+    expect(toReaderStudy([{ ...ROW, special_label: 'Christmas' }], coverUrl).specialLabel).toBe(
+      'Christmas',
+    );
+    expect(toReaderStudy([{ ...ROW, special_label: null }], coverUrl).specialLabel).toBeNull();
+    expect(() => toReaderStudy([{ ...ROW, special_label: 7 }], coverUrl)).toThrow();
   });
 
   it('opens static mode when the server says so', () => {

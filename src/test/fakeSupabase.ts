@@ -145,6 +145,8 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
   const rpcResults: Record<string, { data: unknown; error: unknown }> = {
     health: { data: 'ok', error: null },
     home_studies: { data: [], error: null },
+    // 6.1g: no special open and none coming, as on most days of the year.
+    home_specials: { data: [], error: null },
     // Every tab mounts at once (native tabs, task 3.2), so the Journal tab always asks.
     list_journal_entries: { data: [], error: null },
     // My Studies (task 3.3) feeds the Journal tab's segment and the reader's bookmark toggle.

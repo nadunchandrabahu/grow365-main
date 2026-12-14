@@ -210,6 +210,8 @@ describe('Apps Script row handling', () => {
       express_url: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
       scripture_ref: '1 John 1:5-7',
       summary: '',
+      // 6.1g: no Special column in this Sheet, so blank (ingest-study reads it as a daily study).
+      special: '',
       is_published: false,
       source_row: 7,
       cover: 'none',

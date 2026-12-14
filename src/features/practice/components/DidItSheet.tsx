@@ -22,6 +22,7 @@ import {
 import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { useStudy } from '@/features/reader/api/study';
 import { formatStudyDate } from '@/lib/dates';
+import { specialName } from '@/lib/specials';
 import { practiceErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -110,7 +111,11 @@ export function DidItSheet() {
   return (
     <SheetFrame testID="did-it-sheet">
       <Heading
-        eyebrow={formatStudyDate(study.data.date)}
+        eyebrow={
+          study.data.specialLabel !== null
+            ? specialName(study.data.specialLabel)
+            : formatStudyDate(study.data.date)
+        }
         title="You did it!"
         description={`Tell your groups how you put “${study.data.title}” into practice.`}
       />

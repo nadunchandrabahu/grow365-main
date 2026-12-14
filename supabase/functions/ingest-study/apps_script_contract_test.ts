@@ -59,6 +59,7 @@ Deno.test('a Sheet row built by Code.gs passes ingest-study validation', () => {
       express_url: 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh',
       scripture_ref: '1 John 1:5-7',
       summary: null,
+      special: null,
       is_published: true,
       source_row: 9,
       cover: 'none',
@@ -113,4 +114,31 @@ Deno.test('an empty date from the Sheet is reported in plain words', () => {
     ok: false,
     message: 'Study date must be a real date (YYYY-MM-DD).',
   });
+});
+
+// 6.1g: the Form's "Special" question (an optional column; the rows above have none).
+Deno.test('the Special answer from the Sheet reaches ingest-study', () => {
+  const header = [...HEADER.slice(0, 7), 'Special', ...HEADER.slice(7)];
+  const index = gs.columnIndex(header);
+  const row = (special: string) => [
+    '',
+    '2026-12-25',
+    'The Word became flesh',
+    'https://new.express.adobe.com/webpage/abc',
+    '',
+    '',
+    '',
+    special,
+    'Published',
+    '',
+    '',
+    '',
+  ];
+  const special = (answer: string) => {
+    const result = parseRequest(gs.buildPayload(row(answer), index, 12, 'UTC'));
+    return result.ok && result.value.action === 'upsert' ? result.value.special : 'invalid';
+  };
+  assertEquals(special('Christmas'), 'Christmas');
+  assertEquals(special('No'), null);
+  assertEquals(special(''), null);
 });

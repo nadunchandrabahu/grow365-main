@@ -875,6 +875,27 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
       ).toBeOnTheScreen();
     });
 
+    it('names a special by its label, not its day (6.1g)', async () => {
+      fake.rpcResults.practice_post_studies = {
+        data: [
+          {
+            post_id: ID(38),
+            study_id: STUDY,
+            study_date: '2026-11-30',
+            title: 'The Word became flesh',
+            special_label: 'Christmas',
+          },
+        ],
+        error: null,
+      };
+      await openHome();
+      expect(
+        within(await screen.findByTestId('feed-post-0-practice')).getByText(
+          'Bob put the Christmas special into practice',
+        ),
+      ).toBeOnTheScreen();
+    });
+
     it('the author’s Delete takes the whole share back, and the count with it', async () => {
       fake.rpcResults.delete_group_post = { data: null, error: null };
       await openHome();

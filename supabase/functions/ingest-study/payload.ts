@@ -53,6 +53,19 @@ const studyDate = z
     { error: 'Study date must be a real date (YYYY-MM-DD).' },
   );
 
+/**
+ * The Form's "Special" answer (6.1g, SPEC R14). "No", "None", blank or a missing column is a daily
+ * study (null); any other answer ("Christmas", "Easter", "Other", …) is a special's label.
+ */
+const special = z
+  .string()
+  .nullish()
+  .transform((value) => (value ?? '').trim().replace(/\s+/g, ' '))
+  .refine((value) => value.length <= 30, {
+    error: 'Special must be "No" or a name of at most 30 characters.',
+  })
+  .transform((value) => (value === '' || /^no(ne)?$/i.test(value) ? null : value));
+
 const coverType = z.enum(COVER_TYPES, {
   error: 'The cover image must be a JPEG, PNG or WebP file.',
 });
@@ -70,6 +83,7 @@ const upsertSchema = z
     express_url: z.string({ error: LINK_MESSAGE }),
     scripture_ref: optionalText(200, 'Scripture reference must be at most 200 characters.'),
     summary: optionalText(300, 'Short summary must be at most 300 characters.'),
+    special,
     is_published: z.boolean().default(true),
     source_row: z
       .number()
@@ -87,6 +101,7 @@ const upsertSchema = z
 const finaliseSchema = z.object({
   action: z.literal('finalise_cover'),
   study_date: studyDate,
+  special,
   cover_type: coverType,
 });
 
@@ -97,6 +112,8 @@ export type UpsertRequest = {
   express_url: string;
   scripture_ref: string | null;
   summary: string | null;
+  /** null for a daily study; the special's label otherwise. */
+  special: string | null;
   is_published: boolean;
   source_row: number | null;
   cover: 'none' | 'upload';
@@ -105,6 +122,7 @@ export type UpsertRequest = {
 export type FinaliseRequest = {
   action: 'finalise_cover';
   study_date: string;
+  special: string | null;
   cover_type: CoverType;
 };
 export type IngestRequest = UpsertRequest | FinaliseRequest;
@@ -146,4 +164,22 @@ export function parseRequest(
 
 export function coverExtension(type: CoverType): 'jpg' | 'png' | 'webp' {
   return type === 'image/jpeg' ? 'jpg' : type === 'image/png' ? 'png' : 'webp';
+}
+
+/**
+ * Where a study's cover lives in the study-covers bucket: `<date>.<ext>` for a daily study (as
+ * before), `<date>-<label>.<ext>` for a special, so the Christmas special and the daily study on
+ * 25 December keep separate covers. The label part is lower case letters and digits joined by
+ * dashes ("new-year"), or "special" when nothing is left (a label in another script).
+ */
+export function coverPath(date: string, special: string | null, type: CoverType): string {
+  const extension = coverExtension(type);
+  if (special === null) return `${date}.${extension}`;
+  const slug = special
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `${date}-${slug === '' ? 'special' : slug}.${extension}`;
 }

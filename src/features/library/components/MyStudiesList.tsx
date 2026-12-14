@@ -17,6 +17,7 @@ import { type RowIcon } from '@/components/InfoList';
 import { Notice } from '@/components/Notice';
 import { useMyLibrary, type LibraryStudy } from '@/features/library/api/library';
 import { formatStudyDate } from '@/lib/dates';
+import { specialName } from '@/lib/specials';
 import { isOfflineError } from '@/lib/errors';
 import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
 import { useTheme } from '@/theme';
@@ -164,7 +165,10 @@ function StudyRow({
   onOpen: () => void;
 }) {
   const { colors, spacing, radii, typography } = useTheme();
-  const date = formatStudyDate(study.date);
+  // A special says which (6.1g): "Christmas special, Friday 25 December".
+  const date = study.specialLabel
+    ? `${specialName(study.specialLabel)}, ${formatStudyDate(study.date)}`
+    : formatStudyDate(study.date);
   const reasons = keptBecause(study);
   const chips = keptReasons(study);
   const locked = !study.accessible;

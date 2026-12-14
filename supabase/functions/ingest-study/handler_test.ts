@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert@1.0.13';
+import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1.0.13';
 
 import { createIngestHandler, type IngestDeps, type StudyRow } from './handler.ts';
 import { sign } from './signature.ts';
@@ -24,6 +24,11 @@ type World = {
   signedUploads: string[];
 };
 
+/** The fake table's key: a date holds one daily study and one special per label (any case). */
+function key(date: string, special: string | null): string {
+  return `${date}|${special?.toLowerCase() ?? ''}`;
+}
+
 function world(): World {
   return {
     studies: new Map(),
@@ -41,19 +46,20 @@ function deps(w: World, overrides: Partial<IngestDeps> = {}): IngestDeps {
     secret: SECRET,
     nowSeconds: () => NOW,
     studies: {
-      findByDate: (date) => Promise.resolve(w.studies.get(date) ?? null),
-      upsert: (row) => {
-        const existing = w.studies.get(row.study_date);
+      find: (date, special) => Promise.resolve(w.studies.get(key(date, special)) ?? null),
+      save: (row, id) => {
+        const existing = [...w.studies.values()].find((s) => s.id === id);
+        if (existing) w.studies.delete(key(existing.study_date, existing.special_label));
         const saved: StudyRow = {
           id: existing?.id ?? `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`,
           cover_path: existing?.cover_path ?? null,
           ...row,
         };
-        w.studies.set(row.study_date, saved);
+        w.studies.set(key(row.study_date, row.special_label), saved);
         return Promise.resolve({ id: saved.id });
       },
-      setCoverPath: (date, path) => {
-        const row = w.studies.get(date);
+      setCoverPath: (id, path) => {
+        const row = [...w.studies.values()].find((s) => s.id === id);
         if (row) row.cover_path = path;
         return Promise.resolve();
       },
@@ -195,7 +201,7 @@ Deno.test('creates a study with the normalised link and copies the og:image cove
   assertEquals(body.status, 'created');
   assertEquals(body.warnings, []);
 
-  const row = w.studies.get('2026-12-01');
+  const row = w.studies.get('2026-12-01|');
   assertEquals(body.study_id, row?.id);
   assertEquals(row?.express_url, PAGE);
   assertEquals(row?.title, 'Walking in the Light');
@@ -217,12 +223,107 @@ Deno.test('re-sending the same date updates that study and logs what changed', a
   assertEquals(second.status, 'updated');
   assertEquals(second.study_id, first.study_id);
   assertEquals(w.studies.size, 1);
-  assertEquals(w.studies.get('2026-12-01')?.title, 'Walking in the Light (revised)');
-  assertEquals(w.studies.get('2026-12-01')?.is_published, false);
+  assertEquals(w.studies.get('2026-12-01|')?.title, 'Walking in the Light (revised)');
+  assertEquals(w.studies.get('2026-12-01|')?.is_published, false);
   assertEquals(w.logs.find((entry) => entry.event === 'study_updated')?.fields, {
     study_date: '2026-12-01',
+    special: false,
     changed: ['title', 'is_published'],
   });
+});
+
+// --- Specials (6.1g, SPEC R14) ------------------------------------------------------------
+
+Deno.test('a special and the daily study can share a date, each with its own cover', async () => {
+  const w = world();
+  const handler = createIngestHandler(deps(w));
+  const daily = await json(await handler(await signedRequest(ROW)));
+  const special = await json(
+    await handler(
+      await signedRequest({ ...ROW, title: 'The Word became flesh', special: 'Christmas' }),
+    ),
+  );
+
+  assertEquals([daily.status, special.status], ['created', 'created']);
+  assertNotEquals(special.study_id, daily.study_id);
+  assertEquals(w.studies.size, 2);
+  assertEquals(w.studies.get('2026-12-01|')?.special_label, null);
+  assertEquals(w.studies.get('2026-12-01|christmas')?.special_label, 'Christmas');
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
+  assertEquals(w.studies.get('2026-12-01|christmas')?.cover_path, '2026-12-01-christmas.jpg');
+  assertEquals(w.objects.has('2026-12-01-christmas.jpg'), true);
+});
+
+Deno.test('"No" in the Special column is a daily study', async () => {
+  const w = world();
+  const response = await json(
+    await createIngestHandler(deps(w))(await signedRequest({ ...ROW, special: 'No' })),
+  );
+  assertEquals(response.status, 'created');
+  assertEquals(w.studies.get('2026-12-01|')?.special_label, null);
+});
+
+Deno.test(
+  're-sending a special matches its label in any case and keeps the new spelling',
+  async () => {
+    const w = world();
+    const handler = createIngestHandler(deps(w));
+    const first = await json(await handler(await signedRequest({ ...ROW, special: 'easter' })));
+    const second = await json(await handler(await signedRequest({ ...ROW, special: 'Easter' })));
+
+    assertEquals(second.status, 'updated');
+    assertEquals(second.study_id, first.study_id);
+    assertEquals(w.studies.size, 1);
+    assertEquals(w.studies.get('2026-12-01|easter')?.special_label, 'Easter');
+    assertEquals(w.logs.find((entry) => entry.event === 'study_updated')?.fields, {
+      study_date: '2026-12-01',
+      special: true,
+      changed: ['special_label'],
+    });
+  },
+);
+
+Deno.test('an uploaded cover for a special is finalised on the special', async () => {
+  const w = world();
+  const handler = createIngestHandler(deps(w));
+  await handler(await signedRequest(ROW));
+  const first = await json(
+    await handler(
+      await signedRequest({
+        ...ROW,
+        special: 'New Year',
+        cover: 'upload',
+        cover_type: 'image/png',
+      }),
+    ),
+  );
+  assertEquals(first.upload, {
+    path: '2026-12-01-new-year.png',
+    signed_url: 'https://storage.test/upload/2026-12-01-new-year.png?token=t',
+  });
+
+  w.objects.set('2026-12-01-new-year.png', {
+    bytes: new Uint8Array([1]),
+    contentType: 'image/png',
+  });
+  const done = await json(
+    await handler(
+      await signedRequest({
+        action: 'finalise_cover',
+        study_date: '2026-12-01',
+        special: 'New Year',
+        cover_type: 'image/png',
+      }),
+    ),
+  );
+  assertEquals(done.status, 'cover_saved');
+  assertEquals(done.study_id, first.study_id);
+  assertEquals(w.studies.get('2026-12-01|new year')?.cover_path, '2026-12-01-new-year.png');
+  assertEquals(
+    w.studies.get('2026-12-01|')?.cover_path,
+    '2026-12-01.jpg',
+    'the daily keeps its own',
+  );
 });
 
 Deno.test('re-syncing an unchanged row is safe and keeps the existing cover', async () => {
@@ -233,7 +334,7 @@ Deno.test('re-syncing an unchanged row is safe and keeps the existing cover', as
   const again = await json(await handler(await signedRequest(ROW)));
 
   assertEquals(again.status, 'unchanged');
-  assertEquals(w.studies.get('2026-12-01')?.cover_path, '2026-12-01.jpg');
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
   assertEquals(w.objects.size, 0, 'the cover is not fetched again');
 });
 
@@ -254,7 +355,7 @@ Deno.test('a new link fetches a new og:image cover', async () => {
   const body = await json(await handler(await signedRequest({ ...ROW, express_url: other })));
 
   assertEquals(body.status, 'updated');
-  assertEquals(w.studies.get('2026-12-01')?.cover_path, '2026-12-01.png');
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.png');
 });
 
 Deno.test('a page without an image still saves the study, with a warning', async () => {
@@ -263,7 +364,7 @@ Deno.test('a page without an image still saves the study, with a warning', async
   const body = await json(await createIngestHandler(deps(w))(await signedRequest(ROW)));
 
   assertEquals(body.status, 'created');
-  assertEquals(w.studies.get('2026-12-01')?.cover_path, null);
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, null);
   assertEquals(body.warnings, [
     {
       code: 'COVER_NOT_FOUND',
@@ -297,7 +398,7 @@ Deno.test('an unreachable page or image still saves the study, with a warning', 
     setup(w);
     const body = await json(await createIngestHandler(deps(w))(await signedRequest(ROW)));
     assertEquals(body.status, 'created', label);
-    assertEquals(w.studies.get('2026-12-01')?.cover_path, null, label);
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, null, label);
     assertEquals(
       (body.warnings as { code: string }[]).map((x) => x.code),
       [code],
@@ -313,7 +414,7 @@ Deno.test('copies an og:image cover of up to 5 MB', async () => {
   const body = await json(await createIngestHandler(deps(w))(await signedRequest(ROW)));
 
   assertEquals(body.warnings, []);
-  assertEquals(w.studies.get('2026-12-01')?.cover_path, '2026-12-01.jpg');
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
   assertEquals(w.objects.get('2026-12-01.jpg')?.bytes.byteLength, 5 * 1024 * 1024);
 });
 
@@ -334,7 +435,7 @@ Deno.test(
       signed_url: 'https://storage.test/upload/2026-12-01.png?token=t',
     });
     assertEquals(
-      w.studies.get('2026-12-01')?.cover_path,
+      w.studies.get('2026-12-01|')?.cover_path,
       null,
       'no og:image copy when a file is coming',
     );
@@ -353,7 +454,7 @@ Deno.test(
     );
     assertEquals(done.status, 'cover_saved');
     assertEquals(done.study_id, first.study_id);
-    assertEquals(w.studies.get('2026-12-01')?.cover_path, '2026-12-01.png');
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.png');
   },
 );
 
@@ -391,8 +492,8 @@ Deno.test('a database failure is reported without internal details', async () =>
   const response = await createIngestHandler(
     deps(w, {
       studies: {
-        findByDate: () => Promise.resolve(null),
-        upsert: () => Promise.reject(new Error('connection refused at 10.0.0.5:5432')),
+        find: () => Promise.resolve(null),
+        save: () => Promise.reject(new Error('connection refused at 10.0.0.5:5432')),
         setCoverPath: () => Promise.resolve(),
       },
     }),

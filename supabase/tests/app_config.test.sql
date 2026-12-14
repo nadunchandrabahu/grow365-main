@@ -16,16 +16,17 @@ select results_eq(
   $$ values ('min_view_seconds', '20'::jsonb),
             ('paywall_enabled', 'false'::jsonb),
             ('reader_mode', '"page"'::jsonb),
+            ('special_window_days', '14'::jsonb),
             ('support_email', '"support@grow365.net"'::jsonb) $$,
-  'seeded with the SPEC §4 keys and defaults (paywall off; support email confirmed 2026-11-28)'
+  'seeded with the SPEC §4 keys and defaults (paywall off; support email confirmed 2026-11-28; special window 6.1g)'
 );
 
 select tests.create_grow365_user('reader');
 
 -- Signed-in user: reads every flag, changes nothing.
 select tests.authenticate_as('reader');
-select is((select count(*)::int from public.app_config), 4,
-  'authenticated user reads all 4 flags');
+select is((select count(*)::int from public.app_config), 5,
+  'authenticated user reads all 5 flags');
 select throws_ok($$ insert into public.app_config (key, value) values ('new_flag', '1') $$,
   '42501', null, 'authenticated user cannot insert a flag');
 select throws_ok($$ update public.app_config set value = 'true' where key = 'paywall_enabled' $$,

@@ -1,0 +1,107 @@
+# Task 6.1g special studies (SPEC R14). The local seed has a Christmas special 7 days ahead (open:
+# 14 days either side of its date) and an Easter one 60 days ahead. After Tomorrow, Home shows the
+# open special as its own card, with its name as the badge and how long it stays open; it opens the
+# reader, whose header names it. Then 30 days pass the other way (every study date moves back 30):
+# Christmas has closed and Easter isn't open yet, so the card after Tomorrow is the quiet one, with
+# "Next: Easter". Every seed study uses the sample study page: needs internet on the emulator.
+appId: ${APP_ID}
+name: Specials
+tags:
+  - specials
+  - home
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+# Put the dates back even if a step fails, so the flows after this one see a normal week.
+onFlowComplete:
+  - runScript:
+      file: scripts/shift-study-dates.js
+      env:
+        DAYS: reset
+        STUDY_DATES_URL: ${STUDY_DATES_URL}
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-card-0
+    timeout: 30000
+    label: Today's study is showing
+
+# The open special is the card after Tomorrow (its dot is the fourth).
+- tapOn:
+    id: home-dot-special-0
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-dot-special-0
+    selected: true
+- assertVisible:
+    id: home-card-special-0
+- assertVisible: Sample Christmas special
+- assertVisible: Christmas
+- assertVisible: 'Open until .*'
+- takeScreenshot: screens/specials-card-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/specials-card-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# It opens in the reader, which names it over the title.
+- tapOn:
+    id: home-card-special-0
+- extendedWaitUntil:
+    visible:
+      id: study-reader-screen
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: study-reader-loading
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: subflows/show-reader-bars.yaml
+- assertVisible:
+    id: reader-special
+    text: Christmas special
+- takeScreenshot: screens/specials-reader-light
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+
+# Thirty days earlier for every study: Christmas has closed, Easter opens later.
+- runScript:
+    file: scripts/shift-study-dates.js
+    env:
+      DAYS: '-30'
+      STUDY_DATES_URL: ${STUDY_DATES_URL}
+- assertTrue: ${output.studyDateShift === -30}
+- swipe:
+    from:
+      id: home-scroll
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: home-dot-special
+    timeout: 15000
+    label: The quiet special card is back
+- tapOn:
+    id: home-dot-special
+- waitForAnimationToEnd
+- assertVisible:
+    id: home-special-empty
+- assertVisible: No special study right now.
+- assertVisible:
+    id: home-special-next
+    text: 'Next: Easter, from .*'
+- assertNotVisible: Sample Christmas special
+- takeScreenshot: screens/specials-empty-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/specials-empty-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd

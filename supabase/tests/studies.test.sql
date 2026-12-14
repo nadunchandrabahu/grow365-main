@@ -11,12 +11,13 @@ select plan(35);
 select has_table('public', 'studies', 'studies exists');
 select columns_are('public', 'studies', array[
   'id', 'study_date', 'title', 'express_url', 'cover_path', 'scripture_ref', 'summary',
-  'is_published', 'source_row', 'created_at', 'updated_at'
+  'special_label', 'is_published', 'source_row', 'created_at', 'updated_at'
 ], 'studies has the SPEC §4 columns');
 select tests.rls_enabled('public', 'studies');
 select policies_are('public', 'studies', array[]::text[],
   'studies has no policies: clients never read or write it directly');
-select col_is_unique('public', 'studies', 'study_date', 'one study per date');
+select has_index('public', 'studies', 'studies_daily_date', array['study_date'],
+  'one daily study per date (6.1g: specials have their own unique, specials.test.sql)');
 select throws_ok(
   $$ insert into public.studies (study_date, title, express_url)
      values ('2030-01-01', 'Bad link', 'http://example.com/study') $$,
@@ -115,7 +116,7 @@ select is(
 );
 select columns_are('public', 'studies', array[
   'id', 'study_date', 'title', 'express_url', 'cover_path', 'scripture_ref', 'summary',
-  'is_published', 'source_row', 'created_at', 'updated_at'
+  'special_label', 'is_published', 'source_row', 'created_at', 'updated_at'
 ], 'shape unchanged after the fixture');
 
 -- Nobody reads or writes studies directly ---------------------------------------------------

@@ -66,6 +66,16 @@ select d::date,
          || 'it means to put down deep roots, and how a daily rhythm of reading shapes who we become.'
   from generate_series(current_date - 10, current_date + 3, interval '1 day') as d;
 
+-- 6.1g (SPEC R14): two specials, away from the daily dates above. One is open now (14 days either
+-- side of its date) and one opens later, for the specials flow (it shifts the dates to see the
+-- quiet card with "Next"). No summary or cover, like a quick Form answer.
+insert into public.studies (study_date, title, express_url, scripture_ref, special_label)
+values
+  (current_date + 7, 'Sample Christmas special',
+   'https://new.express.adobe.com/webpage/elcHmRtsp0EJh', 'Luke 2:1-20', 'Christmas'),
+  (current_date + 60, 'Sample Easter special',
+   'https://new.express.adobe.com/webpage/elcHmRtsp0EJh', 'Luke 24:1-12', 'Easter');
+
 -- Task 4.2: one open group and one locked group (password 'grow365-test', local only), both
 -- started by Bob (SPEC §11). Carol is in the open one, so it shows 2 members. Maestro joins them
 -- with brand-new accounts. member_count is kept by its trigger.

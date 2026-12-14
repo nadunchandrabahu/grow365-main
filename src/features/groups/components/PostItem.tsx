@@ -12,6 +12,7 @@ import type {
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { postTimeLabel, practiceStudyLabel } from '@/lib/dates';
+import { specialStudyName } from '@/lib/specials';
 import { useTheme } from '@/theme';
 
 /** Shown for posts by people who have since left the group (their posts stay). */
@@ -134,7 +135,13 @@ export function PostItem({
           <PracticeCard
             testID={testID}
             name={name}
-            study={practice ? practiceStudyLabel(practice.date, current, timeZone) : 'a study'}
+            study={
+              practice === null
+                ? 'a study'
+                : practice.specialLabel !== null
+                  ? specialStudyName(practice.specialLabel)
+                  : practiceStudyLabel(practice.date, current, timeZone)
+            }
             body={post.body}
             studyLink={
               post.studyId ? (

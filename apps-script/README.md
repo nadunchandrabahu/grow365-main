@@ -18,6 +18,9 @@ Google Forms → Blank form, titled **Grow365 daily study**. Add these questions
 | Cover image | File upload | Optional. Allow only specific file types → Image. Maximum 1 file, maximum size 10 MB (the script rejects anything over 5 MB with a clear message) |
 | Scripture reference | Short answer | Optional |
 | Short summary | Paragraph | Optional. Response validation → Length → Maximum character count 300 |
+| Special | Dropdown | Optional (added 2026-12-14, task 6.1g). Options: **No** (first, so it's the usual answer), **Christmas**, **Easter**, **Other**. You can add more options later (for example *Pentecost*); keep each to 30 characters |
+
+**Special studies.** Leave Special on **No** for the daily study. Pick another answer for a special (Christmas, Easter or another event): it gets its own card on Home, to the right of Tomorrow, from 14 days before the **Study date** to 14 days after it, and it isn't counted as that day's daily study. So for Christmas, submit the daily study for 25 December as usual (Special: No), then a second answer for 25 December with Special: Christmas. "Other" shows as "Special" in the app; give an event its own option to show its name. A Sheet made before this question existed still works; its rows are daily studies.
 
 File-upload questions make people sign in to Google to answer. That's fine for the content team.
 
@@ -51,8 +54,8 @@ Within a minute, rows 1–3 should show **Sync status: OK** (Error empty), and r
 
 ## Everyday use
 - New Form answers sync on their own.
-- To fix a study, edit its row and use **Grow365 → Sync selected rows**. Re-syncing is always safe: the date identifies the study.
-- To hide a study, set **Status** to Unpublished and sync the row. To move a study to another date, mark the old row Unpublished and submit a new answer.
+- To fix a study, edit its row and use **Grow365 → Sync selected rows**. Re-syncing is always safe: the date identifies the study (the date and the Special answer, for a special).
+- To hide a study, set **Status** to Unpublished and sync the row. To move a study to another date, or change its Special answer, mark the old row Unpublished and submit a new answer.
 - **Sync all rows** re-sends everything. With many rows it stops before Google's time limit; run it again to continue.
 - **Check links** opens each Adobe link and lists any that don't load.
 - The **Error** column explains problems in plain words, including notes like "The study page has no preview image" (the study is still saved).

@@ -355,14 +355,14 @@ isOneToOne: false
                   ]
                 },"studies": {
                   Row: {
-                    "cover_path": string | null,"created_at": string,"express_url": string,"id": string,"is_published": boolean,"scripture_ref": string | null,"source_row": number | null,"study_date": string,"summary": string | null,"title": string,"updated_at": string
+                    "cover_path": string | null,"created_at": string,"express_url": string,"id": string,"is_published": boolean,"scripture_ref": string | null,"source_row": number | null,"special_label": string | null,"study_date": string,"summary": string | null,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_path"?: string | null,"created_at"?: string,"express_url": string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"study_date": string,"summary"?: string | null,"title": string,"updated_at"?: string
+                    "cover_path"?: string | null,"created_at"?: string,"express_url": string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date": string,"summary"?: string | null,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "cover_path"?: string | null,"created_at"?: string,"express_url"?: string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"study_date"?: string,"summary"?: string | null,"title"?: string,"updated_at"?: string
+                    "cover_path"?: string | null,"created_at"?: string,"express_url"?: string,"id"?: string,"is_published"?: boolean,"scripture_ref"?: string | null,"source_row"?: number | null,"special_label"?: string | null,"study_date"?: string,"summary"?: string | null,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -441,7 +441,7 @@ isOneToOne: false
                            },
 "get_study":
 { Args: { "p_study_id": string }; Returns: {
-              "cover_path": string,"express_url": string,"id": string,"reader_mode": string,"scripture_ref": string,"study_date": string,"title": string
+              "cover_path": string,"express_url": string,"id": string,"reader_mode": string,"scripture_ref": string,"special_label": string,"study_date": string,"title": string
             }[]
                            },
 "group_members":
@@ -459,6 +459,11 @@ isOneToOne: false
                            },
 "hide_post":
 { Args: { "p_post_id": string }; Returns: undefined
+                           },
+"home_specials":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "closes_on": string,"cover_path": string,"id": string,"is_open": boolean,"opens_on": string,"scripture_ref": string,"special_label": string,"study_date": string,"summary": string,"title": string
+            }[]
                            },
 "home_studies":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -483,7 +488,7 @@ isOneToOne: false
                            },
 "my_library":
 { Args: Record<PropertyKey, never>; Returns: {
-              "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"study_date": string,"study_id": string,"title": string
+              "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"special_label": string,"study_date": string,"study_id": string,"title": string
             }[]
                            },
 "practice_count":
@@ -491,7 +496,7 @@ isOneToOne: false
                            },
 "practice_post_studies":
 { Args: { "p_post_ids": (string)[] }; Returns: {
-              "post_id": string,"study_date": string,"study_id": string,"title": string
+              "post_id": string,"special_label": string,"study_date": string,"study_id": string,"title": string
             }[]
                            },
 "prayer_counts":

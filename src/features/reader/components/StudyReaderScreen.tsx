@@ -37,6 +37,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { groupsKeys } from '@/features/groups/api/groups';
+import { type HomeSpecials, useHomeSpecials } from '@/features/home/api/homeSpecials';
 import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeStudies';
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
@@ -55,6 +56,7 @@ import {
 } from '@/features/reader/lib/readerStatus';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import { bookmarkErrorMessage, isOfflineError, studyErrorMessage } from '@/lib/errors';
+import { specialName } from '@/lib/specials';
 import { useTheme, withAlpha } from '@/theme';
 
 const APP_LOGO = require('../../../../assets/images/placeholder/icon.png') as number;
@@ -91,10 +93,13 @@ type Preview = { title: string; coverUrl: string | null; scriptureRef: string | 
 function useHomePreview(studyId: string): Preview | null {
   const queryClient = useQueryClient();
   const { session } = useAuth();
-  const pages = queryClient.getQueryData<HomePage[]>(
-    homeKeys.studies(session?.user.id ?? 'signed-out'),
-  );
-  const study = pages?.find((page) => page.study?.id === studyId)?.study;
+  const userId = session?.user.id ?? 'signed-out';
+  const pages = queryClient.getQueryData<HomePage[]>(homeKeys.studies(userId));
+  // A special's card (6.1g) knows it too.
+  const specials = queryClient.getQueryData<HomeSpecials>(homeKeys.specials(userId));
+  const study =
+    pages?.find((page) => page.study?.id === studyId)?.study ??
+    specials?.open.find((special) => special.id === studyId);
   return study
     ? { title: study.title, coverUrl: study.coverUrl, scriptureRef: study.scriptureRef }
     : null;
@@ -169,6 +174,7 @@ export function StudyReaderScreen() {
       </View>
       <ReaderHeader
         title={opening ? '' : title}
+        specialLabel={study.data?.specialLabel ?? null}
         dark={opening}
         darkBackground={openingBackground}
         hidden={immersive.hidden}
@@ -282,6 +288,7 @@ function useStableTopInset(): number {
  */
 function ReaderHeader({
   title,
+  specialLabel,
   dark,
   darkBackground,
   hidden,
@@ -290,6 +297,8 @@ function ReaderHeader({
   onTouch,
 }: {
   title: string;
+  /** A special's label (6.1g): its name shows over the title. */
+  specialLabel: string | null;
   dark: boolean;
   darkBackground: string;
   hidden: boolean;
@@ -344,14 +353,26 @@ function ReaderHeader({
           />
         </Pressable>
         {title ? (
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.3}
-            style={[typography.heading, styles.headerTitle, { color: colors.heading }]}
-          >
-            {title}
-          </Text>
+          <View style={styles.headerTitle}>
+            {specialLabel !== null ? (
+              <Text
+                testID="reader-special"
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.3}
+                style={[typography.caption, { color: colors.textMuted }]}
+              >
+                {specialName(specialLabel)}
+              </Text>
+            ) : null}
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.3}
+              style={[typography.heading, { color: colors.heading }]}
+            >
+              {title}
+            </Text>
+          </View>
         ) : null}
       </Animated.View>
     </Animated.View>
@@ -575,6 +596,7 @@ function BookmarkButton({
   const reduceMotion = useReducedMotion();
   const library = useMyLibrary();
   const home = useHomePages();
+  const specials = useHomeSpecials();
   const setBookmark = useSetBookmark();
   const { confirm, dialog } = useConfirm();
   const loaded = library.data !== undefined;
@@ -599,7 +621,11 @@ function BookmarkButton({
 
   const onPress = () => {
     if (!bookmarked) return save(true);
-    const inWindow = home.data?.some((page) => page.date === study.date) ?? false;
+    // Still on Home: a daily study among the three days, a special among the open ones (6.1g).
+    const inWindow =
+      study.specialLabel === null
+        ? (home.data?.some((page) => page.date === study.date) ?? false)
+        : (specials.data?.open.some((special) => special.id === study.id) ?? false);
     if (inWindow || (item && keptWithoutBookmark(item))) return save(false);
     confirm({
       title: 'Remove bookmark?',

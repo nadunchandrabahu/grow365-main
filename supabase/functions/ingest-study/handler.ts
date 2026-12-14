@@ -1,8 +1,10 @@
 // ingest-study (SPEC R11; task 2.2). Apps Script posts one Sheet row at a time, signed with
-// HMAC. The function validates it, upserts the study by date, and sets its cover:
+// HMAC. The function validates it, saves the study (a daily study by its date, a special by its date
+// and label, 6.1g), and sets its cover:
 // - from an uploaded file: returns a signed Storage upload URL; Apps Script uploads the Drive
 //   file there, then calls again with action "finalise_cover";
-// - otherwise from the page's og:image, copied into the study-covers bucket as <date>.<ext>.
+// - otherwise from the page's og:image, copied into the study-covers bucket (coverPath:
+//   <date>.<ext>, or <date>-<label>.<ext> for a special).
 // Answers { status, study_id, warnings[] }; errors are { error: { code, message } } with plain
 // messages that Apps Script writes into the Sheet's Error column.
 //
@@ -14,7 +16,7 @@ import { extractOgImage } from './og.ts';
 import {
   COVER_TYPES,
   type CoverType,
-  coverExtension,
+  coverPath,
   parseRequest,
   type UpsertRequest,
 } from './payload.ts';
@@ -30,6 +32,7 @@ export type StudyRow = {
   express_url: string;
   scripture_ref: string | null;
   summary: string | null;
+  special_label: string | null;
   is_published: boolean;
   source_row: number | null;
   cover_path: string | null;
@@ -43,10 +46,11 @@ export type IngestDeps = {
   secret: string;
   nowSeconds: () => number;
   studies: {
-    findByDate: (date: string) => Promise<StudyRow | null>;
-    /** Insert or update by study_date; never touches cover_path. */
-    upsert: (row: StudyFields) => Promise<{ id: string }>;
-    setCoverPath: (date: string, path: string) => Promise<void>;
+    /** The daily study on a date (special null), or the special with that label, any case. */
+    find: (date: string, special: string | null) => Promise<StudyRow | null>;
+    /** Inserts (id null) or updates the row with that id; never touches cover_path. */
+    save: (row: StudyFields, id: string | null) => Promise<{ id: string }>;
+    setCoverPath: (id: string, path: string) => Promise<void>;
   };
   covers: {
     put: (path: string, bytes: Uint8Array, contentType: string) => Promise<void>;
@@ -61,6 +65,7 @@ export type IngestDeps = {
 };
 
 const COMPARED_FIELDS = [
+  'special_label',
   'title',
   'express_url',
   'scripture_ref',
@@ -86,7 +91,12 @@ function warning(code: keyof typeof WARNINGS): Warning {
 }
 
 export function createIngestHandler(deps: IngestDeps) {
-  async function copyOgCover(date: string, pageUrl: string): Promise<Warning | null> {
+  async function copyOgCover(
+    studyId: string,
+    date: string,
+    special: string | null,
+    pageUrl: string,
+  ): Promise<Warning | null> {
     let html: string;
     try {
       html = await deps.fetchPage(pageUrl);
@@ -108,10 +118,10 @@ export function createIngestHandler(deps: IngestDeps) {
     }
     if (image.bytes.byteLength > MAX_COVER_BYTES) return warning('COVER_TOO_LARGE');
 
-    const path = `${date}.${coverExtension(type as CoverType)}`;
+    const path = coverPath(date, special, type as CoverType);
     try {
       await deps.covers.put(path, image.bytes, type);
-      await deps.studies.setCoverPath(date, path);
+      await deps.studies.setCoverPath(studyId, path);
     } catch {
       return warning('COVER_SAVE_FAILED');
     }
@@ -120,13 +130,14 @@ export function createIngestHandler(deps: IngestDeps) {
   }
 
   async function upsert(request: UpsertRequest): Promise<Response> {
-    const existing = await deps.studies.findByDate(request.study_date);
+    const existing = await deps.studies.find(request.study_date, request.special);
     const fields: StudyFields = {
       study_date: request.study_date,
       title: request.title,
       express_url: request.express_url,
       scripture_ref: request.scripture_ref,
       summary: request.summary,
+      special_label: request.special,
       is_published: request.is_published,
       source_row: request.source_row,
     };
@@ -136,15 +147,16 @@ export function createIngestHandler(deps: IngestDeps) {
 
     let studyId = existing?.id ?? '';
     if (status !== 'unchanged') {
-      studyId = (await deps.studies.upsert(fields)).id;
+      studyId = (await deps.studies.save(fields, existing?.id ?? null)).id;
       deps.log(status === 'created' ? 'study_created' : 'study_updated', {
         study_date: request.study_date,
+        special: request.special !== null,
         ...(status === 'updated' ? { changed } : {}),
       });
     }
 
     if (request.cover === 'upload' && request.cover_type !== undefined) {
-      const path = `${request.study_date}.${coverExtension(request.cover_type)}`;
+      const path = coverPath(request.study_date, request.special, request.cover_type);
       const { signedUrl } = await deps.covers.createSignedUpload(path);
       return jsonResponse({
         status: 'awaiting_cover',
@@ -158,14 +170,23 @@ export function createIngestHandler(deps: IngestDeps) {
     const needsCover =
       existing === null || existing.cover_path === null || changed.includes('express_url');
     if (needsCover) {
-      const problem = await copyOgCover(request.study_date, request.express_url);
+      const problem = await copyOgCover(
+        studyId,
+        request.study_date,
+        request.special,
+        request.express_url,
+      );
       if (problem !== null) warnings.push(problem);
     }
     return jsonResponse({ status, study_id: studyId, warnings });
   }
 
-  async function finaliseCover(date: string, type: CoverType): Promise<Response> {
-    const study = await deps.studies.findByDate(date);
+  async function finaliseCover(
+    date: string,
+    special: string | null,
+    type: CoverType,
+  ): Promise<Response> {
+    const study = await deps.studies.find(date, special);
     if (study === null) {
       return errorResponse(
         404,
@@ -173,7 +194,7 @@ export function createIngestHandler(deps: IngestDeps) {
         "There's no study for that date yet. Sync the row first.",
       );
     }
-    const path = `${date}.${coverExtension(type)}`;
+    const path = coverPath(date, special, type);
     if (!(await deps.covers.exists(path))) {
       return errorResponse(
         422,
@@ -181,7 +202,7 @@ export function createIngestHandler(deps: IngestDeps) {
         "The cover image didn't arrive. Sync the row again.",
       );
     }
-    await deps.studies.setCoverPath(date, path);
+    await deps.studies.setCoverPath(study.id, path);
     deps.log('cover_uploaded', { study_date: date, path });
     return jsonResponse({ status: 'cover_saved', study_id: study.id, warnings: [] });
   }
@@ -227,7 +248,11 @@ export function createIngestHandler(deps: IngestDeps) {
     try {
       return parsed.value.action === 'upsert'
         ? await upsert(parsed.value)
-        : await finaliseCover(parsed.value.study_date, parsed.value.cover_type);
+        : await finaliseCover(
+            parsed.value.study_date,
+            parsed.value.special,
+            parsed.value.cover_type,
+          );
     } catch {
       deps.log('save_failed', { study_date: parsed.value.study_date });
       return errorResponse(

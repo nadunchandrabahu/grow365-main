@@ -18,6 +18,42 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-14 · Task 6.1g Special studies · AWAITING DEVICE CHECK (reader label and a daily study with Special "No"; full Maestro suite not rerun)
+What changed
+- Plan: PLAN 6.1g with the human's decisions (quiet card when none is open, streak daily only, ±14 days set on the server, a card for each overlapping special). The Form question is optional, not required: Google Forms can't preselect "No", and blank means "No".
+- Database (`20261213223221_special_studies.sql`, not yet on cloud dev): `studies.special_label`; one daily study per date and one special per date and label (partial uniques, replacing `studies_study_date_key`); `app_config.special_window_days` = 14 (held to 0–60); `private.study_in_window` used by `can_access_study` and `my_library.accessible`; specials left out of `home_studies`, the streak and `group_today`; new `home_specials()` (open ones, nearest first, plus the next one); `special_label` added to `get_study`, `my_library` and `practice_post_studies`. SPEC: R14, §4, §6, §10.1a matrix.
+- Ingest: Apps Script sends the "Special" column; `ingest-study` stores the label ("No", "None" or blank = daily), finds a study by date and label, and names special covers `<date>-<label>.<ext>`. It now inserts or updates by id: the old `upsert … onConflict study_date` can't work without the dropped constraint, so **the migration and this function must reach cloud dev together**. `apps-script/README.md`: the Form question and how to post a Christmas special beside the daily study.
+- App: Home shows a card per open special after Tomorrow (cream badge with the label, "Special" for Other; "Open until <date>"), or one quiet card ("No special study right now", "Next: Easter, from <date>"). The dots follow. The reader's header names the special; Library, the "I did it" sheet and Discussion's "I did it" card say "Christmas special" or "the Christmas special" instead of a day. Removing the bookmark of an open special doesn't warn as if it had left Home. Seed: a Christmas special 7 days ahead and an Easter one 60 days ahead.
+- Tests: the Push sign-out tests now wait for Welcome before ending. Each had been ending mid sign-out, and with Home's extra query the leftover work broke the next test. They check more than before; the app was fine.
+
+Commands
+- `npm run test:db`: PASS, 31 files, 1300 tests (specials.test.sql: 55, covering UTC, UTC+14, UTC−10, Sydney summer time, unpublished, anon, someone else, paywall on). `check:db-coverage`: every object named.
+- `npm run test:functions`: 184 passed (ingest-study 58, 9 new).
+- `npm run verify:fast`: typecheck and lint clean, 83 suites, 1380 tests passed.
+- Maestro `--include-tags specials`: 1/1 passed (twice; the second run was after the badge change).
+- Full Maestro suite, first try (10:53): stopped by the PC running out of memory. Claude Code closed the emulator, the cloud Metro and the run at about 11:25. The first 8 flows passed (Auth session through Groups invites); the other 20 failed in under 2 s each with no device. To run again when the human says.
+- Human (14:00): skip the full suite for now. Pixel: dev build reloaded from the cloud Metro (production mode); Preview APK 1.8.0 built, checked and installed (docs/TEST_BUILDS.md).
+- Cloud dev (human's OK, 2026-12-14 ~16:00): `db push --remote --dry-run` listed only `20261213223221_special_studies.sql`, then pushed with `--yes`; `migration list --remote` matches (28 of 28). This migration must never be edited now. On the Pixel, Preview 1.8.0 shows the fourth card, "Special studies, 4 of 4", as the quiet empty card (cloud dev has no specials yet).
+- Cloud dev (human's OK): `functions deploy ingest-study --yes` deployed to Grow365-data right after the migration (the old copy's `onConflict: 'study_date'` no longer matched). An unsigned POST is refused (401). A signed sync from the Form is the human's check below.
+- Human (Pixel, Preview 1.8.0): Form question added and new Code.gs pasted; the Christmas special synced and shows on Home. **Bug:** its Read more said "This study isn't on Home any more." The summary sheet (`StudySummarySheet`) looked only among the three days. Fixed: it also looks among the open specials (eyebrow "Christmas special, open until <date>"), waits for both lists before saying a study is gone, and Try again reloads both. Tests first (2 new in `HomeScreen.test.tsx`, failing before the fix); `verify:fast` 83 suites, 1382 tests passed. The Maestro specials flow tapped the card, never Read more, which is why it missed this.
+- Preview 1.8.0 still has this bug (the APK holds its own JS). The dev build gets the fix from Metro.
+- Pixel, dev build reloaded from Metro: the Christmas card's Read more opens the sheet with "Christmas special, open until Friday 8 January", the title, reference, summary, Open study and Close (screenshot checked, dark theme).
+- Preview 2.0.0 (versionCode 6) built with the fix: checks passed (net.grow365.app.preview, 2.0.0/6, upload-key SHA-1, cloud URL, no `10.0.2.2` or `:54321`), installed on the Pixel (`Success`, versionName 2.0.0). android/ restored to dev. A `verify:fast` run during the APK build had 26 timeouts (5 s) in `Notifications.test.tsx` from the busy PC. Rerun after the build: `verify:fast` 83 suites, 1382 tests passed, typecheck and lint clean.
+- Human (Pixel, Preview 2.0.0): "read more works now".
+- Human: commit and push now, without the Maestro flows. Committed and pushed at the human's request. Not ticked in PLAN: the full Maestro suite has not been rerun since the out-of-memory stop (8 of 28 passed then), and two device checks are still open: the reader shows "Christmas special" above the title, and a daily study sent with Special "No" syncs with the daily cards unchanged.
+
+Screenshots checked (light and dark)
+- `artifacts/screens/specials-card-{light,dark}.png`: the Christmas card after Tomorrow, cream badge, "Open until Sunday 3 January", the 4th dot selected. The first run's brand-blue badge vanished on the blue no-cover panel, so it was changed to cream with navy text.
+- `artifacts/screens/specials-empty-{light,dark}.png`: the quiet card with "Next: Easter, from Tuesday 29 December".
+- `artifacts/screens/specials-reader-light.png`: "Christmas special" above the title in the reader header.
+
+Still to do (step 6, needs the human)
+1. OK to push the migration to cloud dev and deploy `ingest-study` together (the old function breaks once the migration is in).
+2. In the dev Form: add the dropdown question **Special** (No, Christmas, Easter, Other), optional; paste the new `apps-script/Code.gs`.
+3. Pixel check: submit a Christmas special dated within 14 days, then check its card on Home, the reader header, the bookmark, and "I did it" in a group.
+
+Not verified: iOS (no Apple account yet); the Form and Apps Script against the real Sheet.
+
 ### 2026-12-14 · App feels slow on the Pixel (investigation, data reuse fix) · DONE (feel check on the Pixel open)
 Human: "the app is slow, check for any issues?"
 Found (Pixel 10 Pro, dev build `net.grow365.app.dev` on the cloud Metro):

@@ -20,9 +20,17 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import type { HomeSpecials } from '@/features/home/api/homeSpecials';
 import type { HomePage } from '@/features/home/api/homeStudies';
-import { COVER_DRIFT, minCardHeight, StudyCard } from '@/features/home/components/StudyCard';
+import {
+  COVER_DRIFT,
+  minCardHeight,
+  SpecialCard,
+  SpecialEmptyCard,
+  StudyCard,
+} from '@/features/home/components/StudyCard';
 import { relativeDayLabel } from '@/lib/dates';
+import { specialName } from '@/lib/specials';
 import { useTheme } from '@/theme';
 
 const TODAY_INDEX = 1;
@@ -36,17 +44,85 @@ const SIDE_OPACITY = 0.6;
 
 type Size = { width: number; height: number };
 
+/** One card in the row: a day, an open special, or the quiet card when none is open (6.1g). */
+export type CarouselCard =
+  | { kind: 'day'; key: string; page: HomePage }
+  | { kind: 'special'; key: string; special: HomeSpecials['open'][number]; index: number }
+  | { kind: 'special-empty'; key: string; next: HomeSpecials['next'] };
+
+/**
+ * The row's cards (SPEC §2, R14): yesterday, today, tomorrow, then one card per open special, or
+ * one quiet card when none is open. While the specials haven't loaded (or can't), the row is the
+ * three days only, so nothing claims there's no special when we don't know.
+ */
+export function carouselCards(
+  pages: HomePage[],
+  specials: HomeSpecials | undefined,
+): CarouselCard[] {
+  const days: CarouselCard[] = pages.map((page) => ({
+    kind: 'day',
+    key: `day-${page.relativeDay}`,
+    page,
+  }));
+  if (!specials) return days;
+  if (specials.open.length === 0) {
+    return [...days, { kind: 'special-empty', key: 'special-empty', next: specials.next }];
+  }
+  return [
+    ...days,
+    ...specials.open.map((special, index): CarouselCard => ({
+      kind: 'special',
+      key: special.id,
+      special,
+      index,
+    })),
+  ];
+}
+
+/** The dot's name for a screen reader: "Today’s study", "Christmas special", "Special studies". */
+function cardName(card: CarouselCard): string {
+  switch (card.kind) {
+    case 'day':
+      return `${relativeDayLabel(card.page.relativeDay)}’s study`;
+    case 'special':
+      return specialName(card.special.label);
+    case 'special-empty':
+      return 'Special studies';
+  }
+}
+
+/** The dot's testID: home-dot--1, home-dot-0, home-dot-1, home-dot-special-0…, home-dot-special. */
+function dotTestId(card: CarouselCard): string {
+  switch (card.kind) {
+    case 'day':
+      return `home-dot-${card.page.relativeDay}`;
+    case 'special':
+      return `home-dot-special-${card.index}`;
+    case 'special-empty':
+      return 'home-dot-special';
+  }
+}
+
 function cardWidthFor(width: number): number {
   return Math.min(width * CARD_WIDTH_RATIO, MAX_CARD_WIDTH);
 }
 
 /**
- * Yesterday / Today / Tomorrow as cards in a row, opening on Today (SPEC §2). The centre card
+ * Yesterday / Today / Tomorrow (and the specials, 6.1g) as cards in a row, opening on Today
+ * (SPEC §2). The centre card
  * fills most of the width and the neighbours peek in at the sides, so it's clear there's more to
  * swipe. Each swipe snaps one card. The scale, dimming, cover parallax and dots follow the finger
  * on the UI thread (no React render per frame); with Reduce Motion only the dimming stays.
  */
-export function StudyCarousel({ pages }: { pages: HomePage[] }) {
+export function StudyCarousel({
+  pages,
+  specials,
+}: {
+  pages: HomePage[];
+  /** The special cards (6.1g); undefined while loading or when they can't load. */
+  specials?: HomeSpecials;
+}) {
+  const cards = carouselCards(pages, specials);
   const { spacing } = useTheme();
   const window = useWindowDimensions();
   const list = useRef<ScrollViewInstance>(null);
@@ -89,7 +165,7 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
     if (step <= 0) return;
     const index = Math.max(
       0,
-      Math.min(pages.length - 1, Math.round(event.nativeEvent.contentOffset.x / step)),
+      Math.min(cards.length - 1, Math.round(event.nativeEvent.contentOffset.x / step)),
     );
     if (index !== current) {
       setCurrent(index);
@@ -111,8 +187,8 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
         style={[styles.fill, { minHeight: minCardHeight(window.fontScale) + gap }]}
         onLayout={onLayout}
       >
-        {/* Three cards only, so a plain ScrollView: all three render at once (no virtualising),
-            which the peeking neighbours need. */}
+        {/* A handful of cards (three days and the specials), so a plain ScrollView: they all
+            render at once (no virtualising), which the peeking neighbours need. */}
         <Animated.ScrollView
           ref={list}
           testID="home-pager"
@@ -127,10 +203,10 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
           scrollEventThrottle={16}
           onMomentumScrollEnd={settle}
         >
-          {pages.map((page, index) => (
+          {cards.map((card, index) => (
             <CarouselItem
-              key={page.relativeDay}
-              page={page}
+              key={card.key}
+              card={card}
               index={index}
               scrollX={scrollX}
               step={step}
@@ -143,7 +219,7 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
         </Animated.ScrollView>
       </View>
       <PageDots
-        pages={pages}
+        cards={cards}
         current={current}
         scrollX={scrollX}
         step={step}
@@ -155,7 +231,7 @@ export function StudyCarousel({ pages }: { pages: HomePage[] }) {
 }
 
 function CarouselItem({
-  page,
+  card,
   index,
   scrollX,
   step,
@@ -164,7 +240,7 @@ function CarouselItem({
   gap,
   reduceMotion,
 }: {
-  page: HomePage;
+  card: CarouselCard;
   index: number;
   scrollX: SharedValue<number>;
   step: number;
@@ -211,21 +287,27 @@ function CarouselItem({
       collapsable={false}
     >
       <Animated.View style={[styles.fill, cardMotion]}>
-        <StudyCard page={page} coverMotion={coverMotion} />
+        {card.kind === 'day' ? (
+          <StudyCard page={card.page} coverMotion={coverMotion} />
+        ) : card.kind === 'special' ? (
+          <SpecialCard special={card.special} index={card.index} coverMotion={coverMotion} />
+        ) : (
+          <SpecialEmptyCard next={card.next} />
+        )}
       </Animated.View>
     </View>
   );
 }
 
 function PageDots({
-  pages,
+  cards,
   current,
   scrollX,
   step,
   reduceMotion,
   onSelect,
 }: {
-  pages: HomePage[];
+  cards: CarouselCard[];
   current: number;
   scrollX: SharedValue<number>;
   step: number;
@@ -235,12 +317,12 @@ function PageDots({
   const { spacing, minTouchTarget } = useTheme();
   return (
     <View style={[styles.dots, { paddingBottom: spacing.xs }]} accessibilityRole="tablist">
-      {pages.map((page, index) => (
+      {cards.map((card, index) => (
         <Pressable
-          key={page.relativeDay}
-          testID={`home-dot-${page.relativeDay}`}
+          key={card.key}
+          testID={dotTestId(card)}
           accessibilityRole="button"
-          accessibilityLabel={`${relativeDayLabel(page.relativeDay)}’s study, ${index + 1} of ${pages.length}`}
+          accessibilityLabel={`${cardName(card)}, ${index + 1} of ${cards.length}`}
           accessibilityState={{ selected: index === current }}
           onPress={() => onSelect(index)}
           style={[styles.dotTarget, { width: minTouchTarget, height: minTouchTarget }]}

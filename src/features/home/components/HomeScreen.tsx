@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { useHomeSpecials } from '@/features/home/api/homeSpecials';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { StudyCarousel } from '@/features/home/components/StudyCarousel';
 import { ReminderOffer } from '@/features/notifications/components/ReminderOffer';
@@ -30,13 +31,15 @@ const CONTENT_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 export function HomeScreen() {
   const { colors, spacing } = useTheme();
   const home = useHomePages();
+  // The special cards (6.1g) load beside the days; Home never waits for them.
+  const specials = useHomeSpecials();
   const streak = useStreak();
   const [refreshing, setRefreshing] = useState(false);
   const offline = home.isError && isOfflineError(home.error);
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([home.refetch(), streak.refetch()]);
+    await Promise.all([home.refetch(), specials.refetch(), streak.refetch()]);
     setRefreshing(false);
   };
 
@@ -75,7 +78,7 @@ export function HomeScreen() {
               />
             ) : null}
             <Animated.View entering={CONTENT_ENTERING} style={styles.fill}>
-              <StudyCarousel pages={home.data} />
+              <StudyCarousel pages={home.data} specials={specials.data} />
             </Animated.View>
           </>
         ) : home.isPending ? (

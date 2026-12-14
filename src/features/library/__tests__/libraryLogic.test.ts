@@ -31,6 +31,7 @@ const study = (n: number, date: string, extra: Partial<LibraryStudy> = {}): Libr
   journalCount: 0,
   postCount: 0,
   accessible: true,
+  specialLabel: null,
   ...extra,
 });
 
@@ -46,9 +47,16 @@ describe('toLibraryStudies', () => {
         journalCount: 2,
         postCount: 0,
         accessible: true,
+        specialLabel: null,
       },
       expect.objectContaining({ id: ID(2), coverUrl: null }),
     ]);
+  });
+
+  it('carries a special’s label (6.1g)', () => {
+    expect(toLibraryStudies([{ ...ROW, special_label: 'Easter' }], cover)[0]?.specialLabel).toBe(
+      'Easter',
+    );
   });
 
   it.each([
@@ -72,6 +80,7 @@ describe('withBookmark', () => {
       title: 'New',
       coverUrl: null,
       pageUrl: 'https://x',
+      specialLabel: null,
     };
     const next = withBookmark(library, readerStudy, true);
     expect(next.map((s) => s.id)).toEqual([ID(3), ID(2), ID(1)]);
@@ -84,7 +93,21 @@ describe('withBookmark', () => {
       journalCount: 0,
       postCount: 0,
       accessible: true,
+      specialLabel: null,
     });
+  });
+
+  it('lists a newly bookmarked special after the daily study of its date, like the server (6.1g)', () => {
+    const daily = study(5, '2026-12-25');
+    const special = {
+      id: ID(6),
+      date: '2026-12-25',
+      title: 'The Word became flesh',
+      coverUrl: null,
+      specialLabel: 'Christmas',
+    };
+    expect(withBookmark([daily], special, true).map((s) => s.id)).toEqual([ID(5), ID(6)]);
+    expect(withBookmark([daily], special, true)[1]?.specialLabel).toBe('Christmas');
   });
 
   it('marks a study already listed for its journal entries as bookmarked', () => {
@@ -109,7 +132,11 @@ describe('withBookmark', () => {
 
   it('changes nothing when removing a study that isn’t listed', () => {
     expect(
-      withBookmark(library, { id: ID(9), date: '2026-11-01', title: 'x', coverUrl: null }, false),
+      withBookmark(
+        library,
+        { id: ID(9), date: '2026-11-01', title: 'x', coverUrl: null, specialLabel: null },
+        false,
+      ),
     ).toBe(library);
   });
 });

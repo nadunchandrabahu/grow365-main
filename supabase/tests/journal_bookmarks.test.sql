@@ -202,9 +202,9 @@ reset role;
 insert into public.studies (study_date, title, express_url, is_published) values
   (current_date, 'Real today', 'https://new.express.adobe.com/webpage/realtoday', true),
   (current_date - 30, 'Real old', 'https://new.express.adobe.com/webpage/realold', true)
-  on conflict (study_date) do nothing;
+  on conflict (study_date) where special_label is null do nothing;
 create temp table real_ids as
-  select (select id from public.studies where study_date = current_date) as today,
+  select (select id from public.studies where study_date = current_date and special_label is null) as today,
          (select id from public.studies where study_date = current_date - 30) as old;
 grant select on real_ids to authenticated;
 

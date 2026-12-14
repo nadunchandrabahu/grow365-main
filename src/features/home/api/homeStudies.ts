@@ -10,6 +10,8 @@ import type { AppSupabaseClient } from '@/lib/supabase';
 export const homeKeys = {
   all: ['home'] as const,
   studies: (userId: string) => [...homeKeys.all, 'studies', userId] as const,
+  /** The special study cards (6.1g, R14). */
+  specials: (userId: string) => [...homeKeys.all, 'specials', userId] as const,
 };
 
 // home_studies() rows (SPEC §6). Validated: the app depends on this shape.

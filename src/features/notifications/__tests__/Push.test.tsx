@@ -144,6 +144,8 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
     const signOutOrder = jest.mocked(fake.auth.signOut).mock.invocationCallOrder[0];
     expect(deleteOrder).toBeLessThan(signOutOrder);
     expect(await AsyncStorage.getItem('grow365-push-token')).toBeNull();
+    // Let the sign-out finish (Welcome shows) so none of it runs on into the next test.
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
   });
 
   it('keeps the token on the phone when the server didn’t remove it, so it can be cleared later', async () => {
@@ -156,6 +158,8 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(fake.auth.signOut).toHaveBeenCalled());
     expect(await AsyncStorage.getItem('grow365-push-token')).toBe(TOKEN);
+    // Let the sign-out finish (Welcome shows) so none of it runs on into the next test.
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
   });
 
   it('signs out normally on a phone that never registered', async () => {
@@ -167,5 +171,6 @@ describe('signing out (R9: the next person on this phone gets nothing of the las
       expect.anything(),
       expect.anything(),
     );
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
   });
 });

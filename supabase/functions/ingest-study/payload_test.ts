@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.13';
 
-import { normaliseExpressUrl, parseRequest } from './payload.ts';
+import { coverPath, normaliseExpressUrl, parseRequest } from './payload.ts';
 
 const SAMPLE = 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh';
 
@@ -71,6 +71,7 @@ Deno.test('parseRequest accepts an upsert and normalises it', () => {
       express_url: SAMPLE,
       scripture_ref: '1 John 1:5–7',
       summary: 'A short summary.',
+      special: null,
       is_published: true,
       source_row: 14,
       cover: 'none',
@@ -93,6 +94,7 @@ Deno.test('parseRequest turns blank optional fields into null and reads Unpublis
     express_url: SAMPLE,
     scripture_ref: null,
     summary: null,
+    special: null,
     is_published: false,
     source_row: null,
     cover: 'none',
@@ -137,8 +139,57 @@ Deno.test('parseRequest accepts finalise_cover with a date and cover type', () =
     parseRequest({ action: 'finalise_cover', study_date: '2026-12-01', cover_type: 'image/jpeg' }),
     {
       ok: true,
-      value: { action: 'finalise_cover', study_date: '2026-12-01', cover_type: 'image/jpeg' },
+      value: {
+        action: 'finalise_cover',
+        study_date: '2026-12-01',
+        special: null,
+        cover_type: 'image/jpeg',
+      },
     },
   );
   assertEquals(parseRequest({ action: 'finalise_cover', study_date: '2026-12-01' }).ok, false);
+});
+
+// --- Specials (6.1g, SPEC R14) ------------------------------------------------------------
+
+Deno.test('parseRequest reads the Special answer: No, blank or missing is a daily study', () => {
+  const special = (value: unknown) => {
+    const result = parseRequest({ ...VALID, special: value });
+    return result.ok && result.value.action === 'upsert' ? result.value.special : 'invalid';
+  };
+  assertEquals(special(undefined), null);
+  assertEquals(special(null), null);
+  assertEquals(special(''), null);
+  assertEquals(special('No'), null);
+  assertEquals(special(' no '), null);
+  assertEquals(special('None'), null);
+  assertEquals(special('Christmas'), 'Christmas');
+  assertEquals(special('  New   Year '), 'New Year');
+  assertEquals(special('Nothing'), 'Nothing', 'only No or None means a daily study');
+});
+
+Deno.test('parseRequest refuses a Special answer over 30 characters, in plain words', () => {
+  assertEquals(parseRequest({ ...VALID, special: 'x'.repeat(31) }), {
+    ok: false,
+    message: 'Special must be "No" or a name of at most 30 characters.',
+  });
+  assertEquals(parseRequest({ ...VALID, special: 'x'.repeat(30) }).ok, true);
+});
+
+Deno.test('parseRequest carries the Special answer on finalise_cover', () => {
+  const result = parseRequest({
+    action: 'finalise_cover',
+    study_date: '2026-12-25',
+    special: 'Christmas',
+    cover_type: 'image/png',
+  });
+  assertEquals(result.ok && result.value.special, 'Christmas');
+});
+
+Deno.test('coverPath keeps daily covers as they were and names specials apart', () => {
+  assertEquals(coverPath('2026-12-25', null, 'image/jpeg'), '2026-12-25.jpg');
+  assertEquals(coverPath('2026-12-25', 'Christmas', 'image/jpeg'), '2026-12-25-christmas.jpg');
+  assertEquals(coverPath('2027-01-01', 'New Year!', 'image/png'), '2027-01-01-new-year.png');
+  assertEquals(coverPath('2027-03-28', 'Pâques', 'image/webp'), '2027-03-28-paques.webp');
+  assertEquals(coverPath('2027-03-28', '復活節', 'image/jpeg'), '2027-03-28-special.jpg');
 });

@@ -29,6 +29,8 @@ const getStudyRows = z
       express_url: httpsUrl,
       scripture_ref: z.string().nullable(),
       reader_mode: z.string(),
+      // 6.1g. Optional so a backend without that migration still loads.
+      special_label: z.string().nullable().optional(),
     }),
   )
   .length(1);
@@ -43,6 +45,8 @@ export type ReaderStudy = {
   studyUrl: string;
   /** What the WebView loads: studyUrl in the server's reader mode. */
   pageUrl: string;
+  /** A special's label ("Christmas"), or null for a daily study (6.1g, R14). */
+  specialLabel: string | null;
 };
 
 export function toReaderStudy(rows: unknown, coverUrl: (path: string) => string): ReaderStudy {
@@ -56,6 +60,7 @@ export function toReaderStudy(rows: unknown, coverUrl: (path: string) => string)
     coverUrl: row.cover_path ? coverUrl(row.cover_path) : null,
     studyUrl: row.express_url,
     pageUrl: readerUrl(row.express_url, row.reader_mode),
+    specialLabel: row.special_label ?? null,
   };
 }
 

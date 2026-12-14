@@ -9,8 +9,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { PILL_HEIGHT, PillButton } from '@/components/PillButton';
+import type { HomeSpecial, NextSpecial } from '@/features/home/api/homeSpecials';
 import type { HomePage, HomeStudy } from '@/features/home/api/homeStudies';
 import { formatStudyDate, relativeDayLabel } from '@/lib/dates';
+import { specialBadge, specialStudyName } from '@/lib/specials';
 import { spacing as SPACE, typography as TYPE, useTheme, withAlpha } from '@/theme';
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
@@ -71,11 +73,36 @@ const MISSING: Record<HomePage['relativeDay'], string> = {
   1: 'Tomorrow’s study isn’t ready yet. Check back later.',
 };
 
+type CoverMotion = StyleProp<AnimatedStyle<StyleProp<ViewStyle>>>;
+
 type Props = {
   page: HomePage;
   /** The cover's parallax drift, driven by the carousel's scroll on the UI thread. */
-  coverMotion?: StyleProp<AnimatedStyle<StyleProp<ViewStyle>>>;
+  coverMotion?: CoverMotion;
 };
+
+/**
+ * The badge over the cover: Today in brand orange, other days in the title's dark glass, and a
+ * special in cream with navy text (it shows on a photo and on the brand-blue no-cover panel alike).
+ */
+type BadgeTone = 'accent' | 'cream' | 'glass';
+
+/** What a filled card shows, whether it's a day's study or a special (6.1g). */
+type CardContent = {
+  /** The testID suffix: the relative day (-1, 0, 1) or `special-<n>`. */
+  testKey: string;
+  badge: { label: string; tone: BadgeTone };
+  /** The line under the cover: the study's date, or how long a special stays open. */
+  caption: string;
+  /** What the card opens, in a sentence: "today’s study", "the Christmas special". */
+  name: string;
+  study: HomeStudy;
+};
+
+function useCardFrame() {
+  const { colors, radii } = useTheme();
+  return { borderRadius: radii.xl, backgroundColor: colors.surface, borderColor: colors.border };
+}
 
 /**
  * One day's card on Home (SPEC §2): the cover photo with the day, title and scripture over a dark
@@ -84,12 +111,7 @@ type Props = {
  * A day without a study keeps its card with a calm note.
  */
 export function StudyCard({ page, coverMotion }: Props) {
-  const { colors, radii } = useTheme();
-  const frame = {
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-  };
+  const frame = useCardFrame();
 
   if (!page.study) {
     return (
@@ -103,33 +125,114 @@ export function StudyCard({ page, coverMotion }: Props) {
   }
   return (
     <View style={[styles.fill, styles.card, frame]}>
-      <StudyCardBody page={page} study={page.study} coverMotion={coverMotion} />
+      <StudyCardBody
+        content={{
+          testKey: String(page.relativeDay),
+          badge: {
+            label: relativeDayLabel(page.relativeDay),
+            tone: page.relativeDay === 0 ? 'accent' : 'glass',
+          },
+          caption: formatStudyDate(page.date),
+          name: `${relativeDayLabel(page.relativeDay).toLowerCase()}’s study`,
+          study: page.study,
+        }}
+        coverMotion={coverMotion}
+      />
+    </View>
+  );
+}
+
+/**
+ * A special study open today (6.1g, SPEC R14): the same card as a day's, with the special's name
+ * as its badge and how long it stays open under the cover.
+ */
+export function SpecialCard({
+  special,
+  index,
+  coverMotion,
+}: {
+  special: HomeSpecial;
+  /** Its place among the open specials, for testIDs. */
+  index: number;
+  coverMotion?: CoverMotion;
+}) {
+  const frame = useCardFrame();
+  return (
+    <View style={[styles.fill, styles.card, frame]}>
+      <StudyCardBody
+        content={{
+          testKey: `special-${index}`,
+          badge: { label: specialBadge(special.label), tone: 'cream' },
+          caption: `Open until ${formatStudyDate(special.closesOn)}`,
+          name: specialStudyName(special.label),
+          study: special,
+        }}
+        coverMotion={coverMotion}
+      />
+    </View>
+  );
+}
+
+/**
+ * The quiet card after Tomorrow when no special is open (most of the year): what the card is for,
+ * and the next special once it's in.
+ */
+export function SpecialEmptyCard({ next }: { next: NextSpecial | null }) {
+  const frame = useCardFrame();
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <View testID="home-special-empty" style={[styles.fill, styles.card, styles.dashed, frame]}>
+      <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.sm }]}>
+        <Text style={[typography.label, { color: colors.textAccent }]}>Special</Text>
+        <Text
+          style={[
+            typography.body,
+            styles.centeredText,
+            { color: colors.text, marginTop: spacing.md },
+          ]}
+        >
+          No special study right now.
+        </Text>
+        <Text style={[typography.caption, styles.centeredText, { color: colors.textMuted }]}>
+          Studies for Christmas, Easter and other events appear here in the weeks around them.
+        </Text>
+        {next ? (
+          <Text
+            testID="home-special-next"
+            style={[
+              typography.label,
+              styles.centeredText,
+              { color: colors.text, marginTop: spacing.md },
+            ]}
+          >
+            {`Next: ${specialBadge(next.label)}, from ${formatStudyDate(next.opensOn)}`}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 function StudyCardBody({
-  page,
-  study,
+  content,
   coverMotion,
 }: {
-  page: HomePage;
-  study: HomeStudy;
-  coverMotion?: Props['coverMotion'];
+  content: CardContent;
+  coverMotion?: CoverMotion;
 }) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const { colors, spacing, typography } = useTheme();
   const [summaryCut, setSummaryCut] = useState(false);
-  const day = relativeDayLabel(page.relativeDay);
+  const { testKey, study } = content;
 
   return (
     <>
       <Pressable
-        testID={`home-card-${page.relativeDay}`}
+        testID={`home-card-${testKey}`}
         accessibilityRole="button"
         // A screen reader hears the card as one button, so its label carries what's on it.
-        accessibilityLabel={cardLabel(day, study)}
+        accessibilityLabel={studyCardLabel(content.name, study)}
         onPress={() => router.push({ pathname: '/study/[id]', params: { id: study.id } })}
         style={styles.fill}
       >
@@ -148,7 +251,7 @@ function StudyCardBody({
             ]}
           >
             <View style={[styles.fill, styles.clip]}>
-              <Cover study={study} relativeDay={page.relativeDay} coverMotion={coverMotion} />
+              <Cover study={study} testKey={testKey} coverMotion={coverMotion} />
               {/* The fade: clear at the top, near-solid where the title sits. */}
               <View
                 pointerEvents="none"
@@ -159,7 +262,7 @@ function StudyCardBody({
                   },
                 ]}
               />
-              <DayChip relativeDay={page.relativeDay} />
+              <Badge label={content.badge.label} tone={content.badge.tone} />
               <View
                 style={[
                   styles.overlay,
@@ -196,12 +299,12 @@ function StudyCardBody({
                 style={[typography.caption, { color: colors.textMuted }]}
                 maxFontSizeMultiplier={1.6}
               >
-                {formatStudyDate(page.date)}
+                {content.caption}
               </Text>
               {study.summary ? (
                 <View>
                   <Text
-                    testID={`home-summary-${page.relativeDay}`}
+                    testID={`home-summary-${testKey}`}
                     style={[typography.body, { color: colors.text }]}
                     numberOfLines={SUMMARY_LINES}
                     maxFontSizeMultiplier={1.4}
@@ -210,7 +313,7 @@ function StudyCardBody({
                   </Text>
                   {/* An invisible copy without the line limit tells whether the summary is cut. */}
                   <Text
-                    testID={`home-summary-measure-${page.relativeDay}`}
+                    testID={`home-summary-measure-${testKey}`}
                     style={[typography.body, styles.measure]}
                     maxFontSizeMultiplier={1.4}
                     accessibilityElementsHidden
@@ -237,9 +340,9 @@ function StudyCardBody({
           ]}
         >
           <PillButton
-            testID={`home-more-${page.relativeDay}`}
+            testID={`home-more-${testKey}`}
             label="Read more"
-            accessibilityLabel={`More about ${day.toLowerCase()}’s study`}
+            accessibilityLabel={`More about ${content.name}`}
             icon={{ ios: 'chevron.right', android: 'chevron_right' }}
             onPress={() => router.push({ pathname: '/study/about/[id]', params: { id: study.id } })}
           />
@@ -251,19 +354,24 @@ function StudyCardBody({
 
 /** "Open today’s study: <title>, <scripture>. <summary>" (the parts that exist). */
 export function cardLabel(day: string, study: HomeStudy): string {
+  return studyCardLabel(`${day.toLowerCase()}’s study`, study);
+}
+
+/** "Open <name>: <title>, <scripture>. <summary>", for a day's card or a special's (6.1g). */
+export function studyCardLabel(name: string, study: HomeStudy): string {
   const scripture = study.scriptureRef ? `, ${study.scriptureRef}` : '';
   const summary = study.summary ? `. ${study.summary}` : '';
-  return `Open ${day.toLowerCase()}’s study: ${study.title}${scripture}${summary}`;
+  return `Open ${name}: ${study.title}${scripture}${summary}`;
 }
 
 function Cover({
   study,
-  relativeDay,
+  testKey,
   coverMotion,
 }: {
   study: HomeStudy;
-  relativeDay: HomePage['relativeDay'];
-  coverMotion?: Props['coverMotion'];
+  testKey: string;
+  coverMotion?: CoverMotion;
 }) {
   const reduceMotion = useReducedMotion();
   const { colors, spacing, typography } = useTheme();
@@ -272,7 +380,7 @@ function Cover({
     // No cover: a quiet brand panel, so the title still sits on the fade like the others.
     return (
       <View
-        testID={`home-cover-placeholder-${relativeDay}`}
+        testID={`home-cover-placeholder-${testKey}`}
         style={[
           styles.fill,
           styles.placeholder,
@@ -297,7 +405,7 @@ function Cover({
       style={[styles.coverFrame, { left: -COVER_DRIFT, right: -COVER_DRIFT }, coverMotion]}
     >
       <Image
-        testID={`home-cover-${relativeDay}`}
+        testID={`home-cover-${testKey}`}
         source={{ uri: study.coverUrl }}
         style={styles.fill}
         contentFit="cover"
@@ -308,10 +416,12 @@ function Cover({
   );
 }
 
-/** Today in brand orange; the other days in the dark glass the title uses. */
-function DayChip({ relativeDay }: { relativeDay: HomePage['relativeDay'] }) {
+/** Today in brand orange, a special in cream, the other days in the title's dark glass. */
+function Badge({ label, tone }: { label: string; tone: BadgeTone }) {
   const { colors, spacing, radii, typography } = useTheme();
-  const today = relativeDay === 0;
+  // The scrim is dark and onScrim light in every theme, so the cream pill always reads.
+  const fill = { accent: colors.accent, cream: colors.onScrim, glass: colors.scrim }[tone];
+  const text = { accent: colors.onAccent, cream: colors.scrim, glass: colors.onScrim }[tone];
   return (
     <View
       style={[
@@ -330,16 +440,17 @@ function DayChip({ relativeDay }: { relativeDay: HomePage['relativeDay'] }) {
           StyleSheet.absoluteFill,
           {
             borderRadius: radii.pill,
-            backgroundColor: today ? colors.accent : colors.scrim,
-            opacity: today ? 1 : 0.78,
+            backgroundColor: fill,
+            opacity: tone === 'glass' ? 0.78 : 1,
           },
         ]}
       />
       <Text
-        style={[typography.label, { color: today ? colors.onAccent : colors.onScrim }]}
+        style={[typography.label, { color: text }]}
         maxFontSizeMultiplier={1.4}
+        numberOfLines={1}
       >
-        {relativeDayLabel(relativeDay)}
+        {label}
       </Text>
     </View>
   );
@@ -378,7 +489,8 @@ const styles = StyleSheet.create({
   coverFrame: { position: 'absolute', top: 0, bottom: 0 },
   scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '72%' },
   overlay: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  chip: { position: 'absolute', overflow: 'hidden' },
+  // A long special name stops short of the card's far edge (it's cut to one line).
+  chip: { position: 'absolute', overflow: 'hidden', maxWidth: '80%' },
   placeholder: { alignItems: 'center' },
   accentBar: { width: 40, height: ACCENT_BAR_HEIGHT, borderRadius: 2 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },

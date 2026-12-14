@@ -11,7 +11,7 @@ const BUCKET = 'study-covers';
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 const COLUMNS =
-  'id, study_date, title, express_url, scripture_ref, summary, is_published, source_row, cover_path';
+  'id, study_date, title, express_url, scripture_ref, summary, special_label, is_published, source_row, cover_path';
 
 /** Reads at most `limit` bytes; anything longer comes back as limit + 1 bytes (caller rejects it). */
 async function readCapped(response: Response, limit: number): Promise<Uint8Array> {
@@ -54,29 +54,37 @@ Deno.serve(async (request) => {
     secret: Deno.env.get('INGEST_HMAC_SECRET') ?? '',
     nowSeconds: () => Math.floor(Date.now() / 1000),
     studies: {
-      findByDate: async (date) => {
+      // A date holds one daily study and any number of specials (6.1g), so the match on the label
+      // (any case, as the unique index) is done here rather than with a SQL pattern.
+      find: async (date, special) => {
         const { data, error: dbError } = await admin
           .from('studies')
           .select(COLUMNS)
-          .eq('study_date', date)
-          .maybeSingle();
+          .eq('study_date', date);
         if (dbError) throw dbError;
-        return (data as StudyRow | null) ?? null;
+        const rows = (data ?? []) as StudyRow[];
+        return (
+          rows.find((row) =>
+            special === null
+              ? row.special_label === null
+              : row.special_label?.toLowerCase() === special.toLowerCase(),
+          ) ?? null
+        );
       },
-      upsert: async (row) => {
-        const { data, error: dbError } = await admin
-          .from('studies')
-          .upsert(row, { onConflict: 'study_date' })
-          .select('id')
-          .single();
+      save: async (row, id) => {
+        const query =
+          id === null
+            ? admin.from('studies').insert(row)
+            : admin.from('studies').update(row).eq('id', id);
+        const { data, error: dbError } = await query.select('id').single();
         if (dbError) throw dbError;
         return { id: (data as { id: string }).id };
       },
-      setCoverPath: async (date, path) => {
+      setCoverPath: async (id, path) => {
         const { error: dbError } = await admin
           .from('studies')
           .update({ cover_path: path })
-          .eq('study_date', date);
+          .eq('id', id);
         if (dbError) throw dbError;
       },
     },

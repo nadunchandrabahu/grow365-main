@@ -182,9 +182,21 @@ describe('tabs and prayer requests (2026-12-02)', () => {
     ]);
     const threads = toThreads([post(1, { kind: 'practice' }), post(2)], [], new Map(), studies);
     expect(threads.map((t) => t.practice)).toEqual([
-      { studyId: ID(9), date: '2026-12-13', title: 'Words that heal' },
+      { studyId: ID(9), date: '2026-12-13', title: 'Words that heal', specialLabel: null },
       null,
     ]);
+    // 6.1g: a special keeps its label, for "put the Christmas special into practice".
+    expect(
+      toPracticeStudies([
+        {
+          post_id: ID(1),
+          study_id: ID(9),
+          study_date: '2026-12-25',
+          title: 'The Word became flesh',
+          special_label: 'Christmas',
+        },
+      ]).get(ID(1))?.specialLabel,
+    ).toBe('Christmas');
     expect(() =>
       toPracticeStudies([{ post_id: ID(1), study_id: ID(9), study_date: '13/12', title: 'x' }]),
     ).toThrow();
@@ -199,7 +211,12 @@ describe('tabs and prayer requests (2026-12-02)', () => {
               ...post(1, { kind: 'practice' as const }),
               replies: [],
               prayed: null,
-              practice: { studyId: ID(9), date: '2026-12-13', title: 'Words that heal' },
+              practice: {
+                studyId: ID(9),
+                date: '2026-12-13',
+                title: 'Words that heal',
+                specialLabel: null,
+              },
             },
           ],
           nextBefore: null,

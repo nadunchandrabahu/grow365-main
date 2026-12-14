@@ -21,6 +21,8 @@ const libraryRow = z.object({
   journal_count: z.number().int().min(0),
   post_count: z.number().int().min(0),
   accessible: z.boolean(),
+  // 6.1g. Optional so a backend without that migration still loads.
+  special_label: z.string().nullable().optional(),
 });
 const libraryRows = z.array(libraryRow);
 
@@ -35,6 +37,8 @@ export type LibraryStudy = {
   postCount: number;
   /** The server's R1/R2 decision: false only behind the paywall (Phase 7). */
   accessible: boolean;
+  /** A special's label ("Christmas"), or null for a daily study (6.1g, R14). */
+  specialLabel: string | null;
 };
 
 export function toLibraryStudies(
@@ -50,6 +54,7 @@ export function toLibraryStudies(
     journalCount: row.journal_count,
     postCount: row.post_count,
     accessible: row.accessible,
+    specialLabel: row.special_label ?? null,
   }));
 }
 
@@ -61,7 +66,7 @@ export function keptWithoutBookmark(study: LibraryStudy): boolean {
 /** The library after the person adds or removes a bookmark (what the server will return). */
 export function withBookmark(
   library: LibraryStudy[],
-  study: Pick<LibraryStudy, 'id' | 'date' | 'title' | 'coverUrl'>,
+  study: Pick<LibraryStudy, 'id' | 'date' | 'title' | 'coverUrl' | 'specialLabel'>,
   bookmarked: boolean,
 ): LibraryStudy[] {
   const existing = library.find((item) => item.id === study.id);
@@ -80,9 +85,14 @@ export function withBookmark(
       postCount: 0,
       // It can only be bookmarked while it's open to the person.
       accessible: true,
+      specialLabel: study.specialLabel,
     };
-    // Newest study first, like the server.
-    return [...library, added].sort((a, b) => b.date.localeCompare(a.date));
+    // Newest study first, like the server; on one date the daily study before a special (6.1g).
+    return [...library, added].sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        Number(a.specialLabel !== null) - Number(b.specialLabel !== null),
+    );
   }
   if (!existing) return library;
   if (!keptWithoutBookmark(existing)) return library.filter((item) => item.id !== study.id);
@@ -120,7 +130,7 @@ export function useMyLibrary() {
 }
 
 export type BookmarkInput = {
-  study: Pick<LibraryStudy, 'id' | 'date' | 'title' | 'coverUrl'>;
+  study: Pick<LibraryStudy, 'id' | 'date' | 'title' | 'coverUrl' | 'specialLabel'>;
   bookmarked: boolean;
 };
 

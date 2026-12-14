@@ -26,7 +26,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
 
-**Next version: 1.8.0 (versionCode 5).** Update this line after each build.
+**Next version: 2.2.0 (versionCode 7).** Update this line after each build.
 
 ## How to build one
 
@@ -77,3 +77,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 1.4.0 (iOS sim) | 1 | 2026-12-04 | Same code as the 1.4.0 APK. EAS build `c647d17f`. For Appetize. | `artifacts/ios/grow365-preview-ios-simulator-1.4.0.tar.gz` |
 | 1.6.0 | 4 | 2026-12-12 | Adds Continue with Apple on Android (deleting the account revokes Apple's access); browser sign-ins with PKCE S256; a new Welcome with the brand hero, rounded sheets, an in-app confirm dialog, refreshed buttons and fields, Profile and empty states; secure password change (6.2); large-text fixes, offline states with Try again, and Sentry, off until a DSN is set (6.3). Up to commit `c2d969d`. | `artifacts/apk/Grow365-Preview-1.6.0.apk` |
 | 1.6.0 (iOS TestFlight) | build 9 | 2026-12-12 | Same code as the 1.6.0 APK. EAS build `b090bf39`, submission `72667f9a` to ASC app 6845868042. Replaces Appetize for iPhone testers (TestFlight since build 8, 1.4.0). | on EAS / TestFlight |
+| 1.8.0 | 5 | 2026-12-14 | Adds "I did it" (6.1f), faster screens (data reused for 30 s), and the Special studies code (6.1g, not committed yet). The 6.1g migration reached cloud dev the same day, so the fourth card (Special) shows. Known bug: a special's Read more says "This study isn't on Home any more" (fixed in 2.0.0). Built from `fe019d2` plus the uncommitted 6.1g changes. | `artifacts/apk/Grow365-Preview-1.8.0.apk` |
+| 2.0.0 | 6 | 2026-12-14 | Same as 1.8.0, plus the fix for a special's Read more: it opens the summary sheet ("Christmas special, open until …") instead of "This study isn't on Home any more". Built from `fe019d2` plus the uncommitted 6.1g changes. | `artifacts/apk/Grow365-Preview-2.0.0.apk` |

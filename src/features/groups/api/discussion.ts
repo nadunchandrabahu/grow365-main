@@ -181,7 +181,13 @@ export type GroupPost = {
 /** "I prayed" on a prayer request: how many prayed, and whether the caller did. */
 export type Prayed = { count: number; mine: boolean };
 /** The study an "I did it" is about: its day ('YYYY-MM-DD') and title. */
-export type PracticeStudy = { studyId: string; date: string; title: string };
+export type PracticeStudy = {
+  studyId: string;
+  date: string;
+  title: string;
+  /** A special's label ("Christmas"), or null for a daily study (6.1g). */
+  specialLabel: string | null;
+};
 /**
  * A top-level post with its replies, oldest reply first (one level deep, R6). Prayer requests
  * also carry their "I prayed" count, and "I did it" shares their study (null for other kinds, or
@@ -234,6 +240,8 @@ const practiceStudyRow = z.object({
   study_id: z.string().uuid(),
   study_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   title: z.string(),
+  // 6.1g. Optional so a backend without that migration still loads.
+  special_label: z.string().nullable().optional(),
 });
 
 export function toPracticeStudies(rows: unknown): Map<string, PracticeStudy> {
@@ -243,7 +251,12 @@ export function toPracticeStudies(rows: unknown): Map<string, PracticeStudy> {
       .parse(rows)
       .map((row) => [
         row.post_id,
-        { studyId: row.study_id, date: row.study_date, title: row.title },
+        {
+          studyId: row.study_id,
+          date: row.study_date,
+          title: row.title,
+          specialLabel: row.special_label ?? null,
+        },
       ]),
   );
 }

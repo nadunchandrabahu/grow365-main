@@ -22,6 +22,8 @@ var HEADERS = {
   cover: 'Cover image',
   scripture: 'Scripture reference',
   summary: 'Short summary',
+  // 6.1g: "No" (or blank, or no such question) is a daily study; anything else makes a special.
+  special: 'Special',
   status: 'Status',
   syncStatus: 'Sync status',
   syncedAt: 'Synced at',
@@ -81,8 +83,8 @@ function normaliseTitle(title) {
     .trim();
 }
 
-var FORM_QUESTION_KEYS = ['date', 'title', 'link', 'cover', 'scripture', 'summary'];
-var OPTIONAL_KEYS = ['cover', 'scripture', 'summary'];
+var FORM_QUESTION_KEYS = ['date', 'title', 'link', 'cover', 'scripture', 'summary', 'special'];
+var OPTIONAL_KEYS = ['cover', 'scripture', 'summary', 'special'];
 
 /**
  * Column positions (0-based) by header title, ignoring case, extra spaces and a trailing * or :.
@@ -131,6 +133,7 @@ function buildPayload(row, index, rowNumber, timeZone) {
     express_url: text('link'),
     scripture_ref: text('scripture'),
     summary: text('summary'),
+    special: text('special'),
     is_published: status !== 'unpublished',
     source_row: rowNumber,
     cover: 'none',
@@ -261,6 +264,7 @@ function syncRow(sheet, index, rowNumber) {
       result = callIngest({
         action: 'finalise_cover',
         study_date: body.study_date,
+        special: body.special,
         cover_type: body.cover_type,
       });
       if (result.error) {
