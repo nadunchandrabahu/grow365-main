@@ -67,6 +67,17 @@ export function formatStudyDate(isoDate: string, locale?: string): string {
   return `${weekday} ${day} ${month}`;
 }
 
+/**
+ * A calendar date's weekday (Lou's updates' "Did its today" chart, 2026-12-15): `narrow` gives
+ * "M" for the bars, `long` gives "Monday" for screen readers. The date's own day, whatever the
+ * phone's zone.
+ */
+export function weekdayOf(isoDate: string, width: 'narrow' | 'long', locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: width, timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T12:00:00Z`),
+  );
+}
+
 /** "November 2026": when an account was created (Profile, task 5.1), in the phone's zone. */
 export function formatMemberSince(instant: string, locale?: string, timeZone?: string): string {
   const date = new Date(instant);
@@ -125,6 +136,25 @@ export function entryDay(instant: Date, timeZone: string | undefined, locale?: s
     weekdayShort: fmt({ weekday: 'short' }),
     full: formatStudyDate(date, locale),
   };
+}
+
+/**
+ * The day a run of group posts was written, on the seam above them (2026-12-15): "Today",
+ * "Yesterday", then "Monday 14 December", with the year when it isn't this year. In the phone's
+ * zone.
+ */
+export function daySeamLabel(
+  instant: Date,
+  current: Date,
+  timeZone: string | undefined,
+  locale?: string,
+): string {
+  const day = localDate(instant, timeZone);
+  const today = localDate(current, timeZone);
+  if (day === today) return 'Today';
+  if (day === addDays(today, -1)) return 'Yesterday';
+  const label = formatStudyDate(day, locale);
+  return day.slice(0, 4) === today.slice(0, 4) ? label : `${label} ${day.slice(0, 4)}`;
 }
 
 /**

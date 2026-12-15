@@ -159,6 +159,16 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
       data: [{ practice_count: 0, done_today: false, today_study_id: null }],
       error: null,
     },
+    // Lou's updates' "Did its today" (2026-12-15): a quiet week ending on 30 November (the
+    // tests' usual today), nobody yet today.
+    practice_totals: {
+      data: ['24', '25', '26', '27', '28', '29', '30'].map((d) => ({
+        day: `2026-11-${d}`,
+        total: 0,
+        is_today: d === '30',
+      })),
+      error: null,
+    },
     // 6.1i: no unread posts anywhere, and marking a tab read works.
     group_unread_counts: { data: [], error: null },
     mark_group_read: { data: null, error: null },
@@ -388,7 +398,11 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
         live.push({ name, filter, handler });
         return channel;
       },
-      subscribe: () => channel,
+      // Like the real client, reports SUBSCRIBED to a status callback once joined.
+      subscribe: (onStatus?: (status: string) => void) => {
+        if (onStatus) void Promise.resolve().then(() => onStatus('SUBSCRIBED'));
+        return channel;
+      },
     };
     return channel;
   });

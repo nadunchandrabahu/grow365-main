@@ -12,6 +12,9 @@ export const practiceKeys = {
   all: ['practice'] as const,
   /** Per local day, so a new day asks the server again whether today's is done (6.1h). */
   status: (userId: string, day: string) => [...practiceKeys.all, 'status', userId, day] as const,
+  /** Everyone's "Did it"s per day (Lou's updates, 2026-12-15), per account and local day. */
+  totalsFor: (userId: string) => [...practiceKeys.all, 'totals', userId] as const,
+  totals: (userId: string, day: string) => [...practiceKeys.totalsFor(userId), day] as const,
 };
 
 /** The phone's local day, the status's key. */

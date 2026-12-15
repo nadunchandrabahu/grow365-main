@@ -18,6 +18,37 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-15 · 6.1r Seams between posts and entries · DONE
+Human: a purely visual, minimal, modern way to tell successive posts apart in group feeds and the journal; expand and implement.
+- `src/components/Seam.tsx`: a Warm Orange bead plus a hairline that fades right (CSS gradient, no new dependency). `daySeamLabel` in `src/lib/dates.ts`; `feedSeam` in `src/features/groups/lib/feedSeams.ts`.
+- Group feeds (`GroupHome.tsx`): seams between threads (day label / line / bead alone for the same person that day); replies on a 2 pt rail with rounded elbows (`ThreadRail`, `ReplyElbow`); the reply's own left border removed (`PostItem.tsx`, avatar sizes exported).
+- Journal (`JournalScreen.tsx`): same-day rows share an unbroken rule (square ends at joins, disc lead-in) and the day is written once; a seam between days.
+Proof:
+- Jest: feedSeams 4/4; dates (daySeamLabel incl. UTC+14, UTC-10, DST); journalLogic 21/21; GroupDiscussion 119/119; journal suites 49/49. `npm run verify:fast`: 91 suites, 1552 passed.
+- Emulator (scratch data, then `db reset`): feed and journal screenshots checked in light and dark; fixed a doubled reply line, short elbows and visible rule joins.
+- Maestro `discussion,journal,lou,smoke`: 7/7 flows passed in 22m 19s (Auth session, Groups discussion, Lou's updates, Health, Journal, Launch, I did it). New screenshots checked: `artifacts/screens/group-thread-rail-light|dark.png` (reply rail continuous after squaring its ends) and `journal-same-day-light|dark.png` (one rule, the day once).
+- Emulator and test Metro (8082) stopped; the Pixel reloaded on the 8081 Metro.
+Device checklist (Pixel):
+1. A group with several posters: beads, lines and day labels between posts; your own run of posts shows only beads.
+2. A post with replies: the rail runs from the avatar into each reply with a smooth elbow; light and dark.
+3. Journal with two entries on one day: one continuous orange rule, the day number once; a bead and fading line before the previous day.
+4. TalkBack: day labels read as headings; plain seams are silent.
+Device result (2026-12-15): the human confirmed every check passes on the Pixel (also 6.1q's).
+
+### 2026-12-15 · 6.1q "Did its today" on Lou's updates · DONE
+Human: a modern statistic at the top of Lou's updates with today's total of everyone's "Did it"s, updated each time anyone completes one; expand the idea, implement everything.
+- Migration `20261215041043_practice_day_totals`: `practice_reports.practiced_on` (the sayer's own day, set by a trigger, backfilled); `public.practice_day_totals` (day, total ≥ 0) kept by a trigger (insert +1, delete −1, never below 0), backfilled, RLS read-only for signed-in accounts, in the `supabase_realtime` publication; `practice_totals()` (the caller's last seven days ending on their today), allowlisted in `security.test.sql`. Types regenerated.
+- App: `DidItsToday` card under Lou's updates' name (brand-blue panel): bolt + "Did its today" + "Live" while the Realtime link is up; the big number (rolls when it changes, a "+N" rises and fades, the bolt strikes and the Live dot pings once; Reduce Motion just changes it); "person/people put a study into practice today" or "Nobody yet today. Be the first."; seven bars (today's orange) with weekday letters; "N this week"; "You're one of them" or "Add yours" (opens today's study). Loading skeleton, offline and error with Try again; pull to refresh and returning to the app ask again. Only in Lou's updates. `weekdayOf` in `src/lib/dates.ts`. SPEC R16, §4 tables/RLS, §6 RPC; PLAN 6.1q.
+Proof:
+- pgTAP `practice_day_totals.test.sql`: failed before the migration; 26/26 after (UTC+14 and UTC-10 days, a sent-in day ignored, totals up/down, delete frees the day, account deletion, never below 0, seven days incl. a DST change, NOT_ALLOWED for another user, signed-in read and no writes, anon refused, Realtime publication, triggers server-only). `npm run test:db`: 38 files, 1577 passed; coverage 26 tables, 140 functions, 3 buckets.
+- Jest: `practiceTotals.test.ts` (parsing, live changes, outside days, words), `dates.test.ts` (`weekdayOf`), GroupDiscussion +7 (number, week, chart label, Live and the channel; live moves with "+3", a UTC+14 day ignored, an earlier bar moves, junk ignored; Add yours opens today's study and leaving stops listening; one of them; offline + Try again; server error after a retry; nothing on an ordinary group). `npm run verify:fast`: 90 suites, 1541 passed.
+- Maestro `--include-tags lou,smoke` (emulator, Metro 8082): 4/4 passed in 6m 21s. The new `scripts/did-it.js` says "Did it" as the moderator from the PC and the app's number moved live to the server's total. Screenshots checked: `groups-lou-did-its-light`, `groups-lou-did-its-dark` (1 today, Live, the bars, Add yours, 1 this week).
+Device checklist (Pixel, after the cloud push):
+1. Open Lou's updates: the "Did its today" card sits under the name, with "Live".
+2. On another account or phone, say "Did it": the number rolls up within a second or two, a "+1" rises and the bolt strikes. Smooth, nothing janky; with Remove animations on it just changes.
+3. Without today's "Did it": "Add yours" opens today's study. With it: "You're one of them".
+4. Dark mode and the other themes look right; pull down refreshes it.
+
 ### 2026-12-15 · 6.1p Lou's updates: posters, links, YouTube and previews · DONE (the human's Pixel sign-off, 2026-12-15)
 Human: only the accounts with nadun.c.97@gmail.com and lou@grow365.net post in Lou's updates; they can post links, YouTube links play in the app, other links get a neat, modern preview. Choices: addresses in the migration; YouTube inline with a switch to full screen; links tappable in every group.
 - Migration `20261215031746_everyone_posters_and_links`: `private.everyone_poster_emails` (the two addresses); trigger `on_auth_user_poster` on auth.users (after insert/update of email or confirmation) adds a named account to `group_posters` once its address is confirmed and takes it off if it moves address; existing confirmed named accounts added. `public.link_previews` (RLS: every signed-in account reads; only the service role writes; https only; length checks).
@@ -37,14 +68,14 @@ Device checklist (Pixel, after the push and deploy):
 5. Signed in as anyone else: no "Post an update…"; links in other groups' posts open in the app.
 Device result (Pixel 10 Pro, the human, 2026-12-15): all five checks pass.
 
-### 2026-12-15 · Tips for Home's streak and "Did it" chips · AWAITING DEVICE CHECK
+### 2026-12-15 · Tips for Home's streak and "Did it" chips · DONE (the human's Pixel sign-off, 2026-12-15)
 Human: "Add tooltips for the streak and did it (thunderbolt) icons on the home screen too. Make them relevant and short to the point".
 - A tap on either chip shows a dark bubble under the pair, right-aligned, for 3 s (`CHIP_TIP_MS`), one at a time (a second tap replaces it); fades in and out (Reduce Motion: no movement anyway). Text = the chip's screen-reader label: "You’ve put 3 studies into practice."; "5-day streak. You’ve read today’s study.", "5-day streak. Read today’s study to keep it going.", "No streak yet. Read today’s study to start one." The chips sit in a `Pressable` hidden from screen readers (the chip already says it), testIDs `practice-chip-tap` / `streak-chip-tap`; the header is above the cards (`zIndex`) so the bubble can overlap them. SPEC R13 note updated.
 Proof:
 - Tests first (3 failed): StreakChip (tap shows the streak line, gone after 3 s; no streak line), PracticeCount (tap shows the count line; a streak tap replaces it, one tip). `npm run verify:fast`: 87 suites, 1480 passed (the a11y scan asked for the wrappers' testIDs).
 - Maestro `practice.yaml` taps both chips. First runs failed at the tip: drawn outside the header, Android reported it as an empty box (uiautomator: bounds [344,456][992,420]), so Maestro and TalkBack couldn't see it. Fixed by drawing the tip as a layer over the Home screen, under the header (bounds [569,420][1172,474]). Then `--include-tags practice`: 1/1 passed (9m 6s); smoke 3/3 passed. Screenshots `home-chip-tip-practice-light`, `home-chip-tip-streak-light` checked: the bubble sits under the chips, on top of the card.
 
-### 2026-12-15 · Bug: a replaced study's cover kept showing the old picture · AWAITING FORM CHECK
+### 2026-12-15 · Bug: a replaced study's cover kept showing the old picture · DONE (the human's check, 2026-12-15)
 Human: "when i try to replace a bible study by submitting another study for the same exact date using the google form. all the fields changed except for the cover image, investigate why".
 Cause: `ingest-study` saved every cover of a date under the same name (`<date>.<ext>`), overwriting the file. `cover_path` and so the public URL the app loads never changed, so phones (expo-image's disk cache) and the Storage CDN (uploaded with a 1-hour cache) kept serving the old picture, while the title and other fields came fresh from the database.
 Fix (`supabase/functions/ingest-study`, no Apps Script change): every cover is saved as `<name>-<8 hex>.<ext>`, fresh each time; an uploaded file goes to `incoming/<name>.<ext>` and `finalise_cover` moves it to its versioned name (the live cover stays until then); the study's previous cover file is removed after (a failure only logs `old_cover_not_removed`). SPEC §R11 and §6 updated.
@@ -53,14 +84,14 @@ Proof:
 - Local stack, through the served function and real Storage (scratch script, signed like Apps Script): two uploaded covers for 2031-03-03 → upload path `incoming/2031-03-03.jpg` both times; `cover_path` `2031-03-03-233caed8.jpg` then `2031-03-03-03f6f93f.jpg`; bucket root holds only the new one; `incoming/` empty; new cover served 200 with the new bytes; old one 400. Test row and file removed.
 Cloud dev (human's OK): `functions deploy ingest-study --yes` deployed; an unsigned POST is refused (401). Not yet: the human re-submits a cover for a date; the app shows the new one. A study replaced before the deploy keeps its stale picture on phones until its cover is replaced again (re-sync the row with a cover file, or a new link).
 
-### 2026-12-15 · Greyed-out "Did it" says why when tapped · AWAITING DEVICE CHECK
+### 2026-12-15 · Greyed-out "Did it" says why when tapped · DONE (the human's Pixel sign-off, 2026-12-15)
 Human: "when a user taps on "did it" while its greyed out (after the user has completed a "Did it" for the day) - all the rest of the now greyed out did its will show something like a tooltip saying something like : You've already practiced today".
 - Home cards and the reader tile: greyed-out ("used") buttons stay pressable; a tap opens nothing and shows "You’ve already practiced today. Come back tomorrow." in the same 3 s bubble as the locked hint (reader: with a tick, testID `reader-did-it-practiced`; Home: `home-did-it-hint-<key>`). "Done today" stays unpressable. Screen readers keep the existing hint. SPEC R13 reader note updated.
 Proof:
 - Tests changed first (3 failed): HomeDidIt (greyed buttons not disabled, tap shows the bubble, Done today shows none, all-greyed case), StudyReaderScreen (tap shows `reader-did-it-practiced`, not the locked hint). `npm run verify:fast`: 87 suites, 1477 passed; Prettier clean.
 - Maestro `practice.yaml`: taps tomorrow's greyed card and asserts the bubble and no sheet before `practice-home-used-light`. The flow failed twice at `reader-did-it-awake` before reaching it: the failure screenshot shows the last swipe carried the Practice heading to 7% from the top, above the band where Practice counts. The flow now scrolls back a little if the tile hasn't woken in 40 s. Rerun `--include-tags practice` → passed (9 min 33 s); screenshot practice-home-used-light checked (the bubble above tomorrow's greyed-out button).
 
-### 2026-12-15 · "Did it" note is optional · AWAITING DEVICE CHECK
+### 2026-12-15 · "Did it" note is optional · DONE (the human's Pixel sign-off, 2026-12-15)
 Human: "in the did it sheet, the text the user has to enter can be optional … make it clear to the user as well that this field is optional - have that modern effect where the text box says or includes the text (optional) but disappears when the box is in focus".
 - Sheet: the box shows "Optional: a few words on how it went" until it's focused (gone the moment it's tapped, back on blur if still empty); screen readers hear "How did you put this into practice? (optional)". New `optional` prop on `TextField`. Description now "It’s saved to your journal. Add how you put “<title>” into practice, if you like." Blank or only spaces saves with no words.
 - Server (migration `20261215013730_practice_note_optional`): `record_practice` saves a missing, empty or blank note as `''`; `practice_reports.note` allows `''` or real words; `group_posts_body_check` allows an empty body only on a practice post. Editing a post still needs words (adding words later is fine). `INVALID_INPUT` message now "Keep your note to 1,000 characters or fewer."
@@ -73,7 +104,7 @@ Proof:
 - Cloud dev (human's OK): `db push` (dry run listed only this migration; now up to date); `functions deploy notify-group-post` (human's OK). Pixel reloaded, no JS errors.
 Pixel checklist: 1) Did it sheet shows the optional text in the box; tapping the box hides it at once. 2) Save with no words → journal row shows the study title. 3) (another day) share with no words to a group → card has no empty space; push reads "<name> did it".
 
-### 2026-12-15 · "I did it" is called "Did it" on screen · AWAITING DEVICE CHECK
+### 2026-12-15 · "I did it" is called "Did it" on screen · DONE (the human's Pixel sign-off, 2026-12-15)
 Human: "change the "I did it" to "Did it" appwide". Everything people see or hear now says "Did it": the reader's tile and Home's card buttons (and their screen-reader names), the journal chip, "Show only “Did it”s", its rows' and page's names, "Delete this “Did it”?" / "This “Did it” no longer exists.", "Delete your “Did it”?" in a group, the "“Did it” notifications" switches in Group info and Profile → Notifications, the one-a-day message, and the Android notification category "Group “Did it”" (renamed on the next launch). Code comments, docs and push texts ("Amy did it: …") unchanged. SPEC R13 notes the on-screen name.
 Proof:
 - Tests changed first: 27 failed before the app change, all pass after. `npm run verify:fast`: 87 suites, 1472 passed; Prettier clean.

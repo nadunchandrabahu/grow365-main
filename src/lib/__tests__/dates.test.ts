@@ -1,4 +1,12 @@
-import { addDays, formatStudyDate, greetingFor, localDate, relativeDayLabel } from '@/lib/dates';
+import {
+  addDays,
+  daySeamLabel,
+  formatStudyDate,
+  greetingFor,
+  localDate,
+  relativeDayLabel,
+  weekdayOf,
+} from '@/lib/dates';
 import * as datesModule from '@/lib/dates';
 
 // Task 2.4. Fixed instants only (CLAUDE.md): UTC+14, UTC−10 and a DST change are covered.
@@ -31,6 +39,53 @@ describe('addDays', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
     expect(addDays('2026-11-18', 0)).toBe('2026-11-18');
+  });
+});
+
+describe('daySeamLabel', () => {
+  const now = new Date('2026-12-15T09:00:00Z');
+
+  it('says Today, Yesterday, then the day, with the year only when it isn’t this year', () => {
+    expect(daySeamLabel(new Date('2026-12-15T01:00:00Z'), now, 'UTC', 'en-GB')).toBe('Today');
+    expect(daySeamLabel(new Date('2026-12-14T23:30:00Z'), now, 'UTC', 'en-GB')).toBe('Yesterday');
+    expect(daySeamLabel(new Date('2026-12-13T08:00:00Z'), now, 'UTC', 'en-GB')).toBe(
+      'Sunday 13 December',
+    );
+    expect(daySeamLabel(new Date('2025-12-20T08:00:00Z'), now, 'UTC', 'en-GB')).toBe(
+      'Saturday 20 December 2025',
+    );
+  });
+
+  it('uses the phone’s zone (UTC+14 and UTC-10 against UTC)', () => {
+    // At 09:00 UTC on 15 Dec it is 23:00 on 15 Dec in Kiritimati and 23:00 on 14 Dec in Honolulu.
+    const noonUtc = new Date('2026-12-14T12:00:00Z'); // 15 Dec 02:00 / 14 Dec 02:00
+    expect(daySeamLabel(noonUtc, now, 'UTC', 'en-GB')).toBe('Yesterday');
+    expect(daySeamLabel(noonUtc, now, 'Pacific/Kiritimati', 'en-GB')).toBe('Today');
+    expect(daySeamLabel(noonUtc, now, 'Pacific/Honolulu', 'en-GB')).toBe('Today');
+    const earlier = new Date('2026-12-13T20:00:00Z'); // 14 Dec 10:00 / 13 Dec 10:00
+    expect(daySeamLabel(earlier, now, 'UTC', 'en-GB')).toBe('Sunday 13 December');
+    expect(daySeamLabel(earlier, now, 'Pacific/Kiritimati', 'en-GB')).toBe('Yesterday');
+    expect(daySeamLabel(earlier, now, 'Pacific/Honolulu', 'en-GB')).toBe('Yesterday');
+  });
+
+  it('counts calendar days across a DST change', () => {
+    const afterChange = new Date('2026-03-30T10:00:00Z');
+    expect(
+      daySeamLabel(new Date('2026-03-29T00:30:00Z'), afterChange, 'Europe/London', 'en-GB'),
+    ).toBe('Yesterday');
+  });
+});
+
+describe('weekdayOf', () => {
+  it('gives the date’s own weekday, short for the bars and long for screen readers', () => {
+    expect(weekdayOf('2026-12-14', 'narrow', 'en-GB')).toBe('M');
+    expect(weekdayOf('2026-12-14', 'long', 'en-GB')).toBe('Monday');
+    expect(weekdayOf('2026-12-20', 'long', 'en-GB')).toBe('Sunday');
+  });
+
+  it('is the same day whatever the phone’s zone (no shift at UTC+14 or UTC-10)', () => {
+    expect(weekdayOf('2026-03-29', 'long', 'en-GB')).toBe('Sunday'); // a DST change in Europe
+    expect(weekdayOf('2026-11-01', 'long', 'en-US')).toBe('Sunday'); // and in the US
   });
 });
 

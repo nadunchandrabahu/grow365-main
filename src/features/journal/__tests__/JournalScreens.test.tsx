@@ -386,6 +386,24 @@ describe('“Did it”s in the journal (6.1o)', () => {
   });
 });
 
+describe('seams between entries (2026-12-15)', () => {
+  it('entries of one day share the margin rule and the day; a new day gets a seam', async () => {
+    fake.rpcResults.journal_feed = { data: MIXED_FEED, error: null };
+    const journal = await openJournal();
+    const list = within(journal);
+    const note = await list.findByTestId('journal-entry-0');
+    const didIt = list.getByTestId('journal-did-it-1');
+    // 29 November: a note and a "Did it". The day is written once, on the newest.
+    expect(within(note).getByText('29')).toBeOnTheScreen();
+    expect(within(didIt).queryByText('29')).toBeNull();
+    // Both still say their day to screen readers.
+    expect(didIt).toHaveAccessibleName(/^“Did it” from Sunday 29 November/);
+    expect(within(list.getByTestId('journal-did-it-2')).getByText('2')).toBeOnTheScreen();
+    // One seam, between 29 and 2 November; none inside a day or across the month heading.
+    expect(list.getAllByTestId('journal-seam', { includeHiddenElements: true })).toHaveLength(1);
+  });
+});
+
 describe('Journal editor', () => {
   it('writes a new entry: Save waits for words, then creates it and goes back', async () => {
     await openJournal();

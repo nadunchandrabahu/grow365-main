@@ -216,6 +216,43 @@ describe('entry dates', () => {
       ['November 2026', [1, 2]],
     ]);
   });
+
+  it('marks entries of the same day, so their rule runs on and the day is written once', () => {
+    const entries = [
+      { id: ID(1), createdAt: '2026-12-02T18:00:00Z' },
+      { id: ID(2), createdAt: '2026-12-02T09:00:00Z' },
+      { id: ID(3), createdAt: '2026-12-02T07:00:00Z' },
+      { id: ID(4), createdAt: '2026-12-01T22:00:00Z' },
+      { id: ID(5), createdAt: '2026-11-30T23:00:00Z' },
+    ].map((e) => ({
+      ...e,
+      kind: 'note' as const,
+      body: 'x',
+      study: null,
+      updatedAt: e.createdAt,
+      groups: [],
+    }));
+    const flags = (zone: string) =>
+      groupByMonth(entries, zone).flatMap((s) =>
+        s.data.map((r) => [r.index, r.sameDayAbove, r.sameDayBelow]),
+      );
+    expect(flags('UTC')).toEqual([
+      [0, false, true],
+      [1, true, true],
+      [2, true, false],
+      [3, false, false],
+      [4, false, false],
+    ]);
+    // In UTC+14 the 1 Dec 22:00 entry is already 2 Dec and joins that day; 30 Nov 23:00 is 1 Dec
+    // there, the same month as nothing else, so it stays alone.
+    expect(flags('Pacific/Kiritimati')).toEqual([
+      [0, false, false],
+      [1, false, true],
+      [2, true, true],
+      [3, true, false],
+      [4, false, false],
+    ]);
+  });
 });
 
 describe('link options', () => {

@@ -93,7 +93,8 @@ export function PostItem({
       style={[
         styles.row,
         { gap: spacing.md, paddingVertical: spacing.md },
-        reply && { paddingLeft: spacing.md, borderLeftWidth: 2, borderLeftColor: colors.border },
+        // A reply hangs off its post's rail (GroupHome, 2026-12-15), so it needs no line of its own.
+        reply && { paddingLeft: spacing.md },
       ]}
     >
       <Pressable
@@ -104,7 +105,11 @@ export function PostItem({
         hitSlop={6}
         onPress={onAuthor}
       >
-        <MemberAvatar name={name} url={author?.avatarUrl ?? null} size={reply ? 28 : 36} />
+        <MemberAvatar
+          name={name}
+          url={author?.avatarUrl ?? null}
+          size={reply ? REPLY_AVATAR : POST_AVATAR}
+        />
       </Pressable>
       <View style={[styles.fill, { gap: spacing.xs }]}>
         <View
@@ -434,6 +439,10 @@ function MoreButton({
     </Pressable>
   );
 }
+
+/** Avatar sizes; the feed's seams and reply rail line up with their centres (2026-12-15). */
+export const POST_AVATAR = 36;
+export const REPLY_AVATAR = 28;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start' },

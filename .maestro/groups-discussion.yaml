@@ -123,6 +123,14 @@ env:
     element: A short reading at lunch helps me
     timeout: 15000
     label: Alice's reply is under Carol's question
+# The reply hangs off its question's rail, and a seam separates the next post (2026-12-15).
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-thread-rail-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-thread-rail-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 
 # A prayer request on the Prayer tab (no study link), and "I prayed".
 - scrollUntilVisible:

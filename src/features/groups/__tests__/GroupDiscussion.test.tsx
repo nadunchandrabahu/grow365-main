@@ -1706,6 +1706,106 @@ describe('Lou’s updates (6.1l)', () => {
     expect(screen.getByText('They’ll appear here as soon as they’re posted.')).toBeOnTheScreen();
   });
 
+  describe('“Did its today” (2026-12-15)', () => {
+    const week = (totals: number[]) => ({
+      data: totals.map((total, i) => ({
+        day: `2026-11-${24 + i}`,
+        total,
+        is_today: i === totals.length - 1,
+      })),
+      error: null,
+    });
+
+    it('shows how many people put a study into practice today, the week and “Live”', async () => {
+      fake.rpcResults.practice_totals = week([3, 5, 0, 8, 2, 4, 12]);
+      await openHome();
+      expect(await screen.findByLabelText(/^12 Did its today\./)).toBeOnTheScreen();
+      expect(screen.getByText('people put a study into practice today')).toBeOnTheScreen();
+      expect(screen.getByText('34 this week')).toBeOnTheScreen();
+      expect(screen.getByRole('header', { name: 'Did its today' })).toBeOnTheScreen();
+      expect(
+        screen.getByLabelText(
+          'Last 7 days: Tuesday 3, Wednesday 5, Thursday 0, Friday 8, Saturday 2, Sunday 4, today 12',
+        ),
+      ).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Live: updates as people say Did it')).toBeOnTheScreen();
+      expect(fake.channels).toHaveBeenCalledWith(`practice-totals:${ME}`);
+    });
+
+    it('moves live as anyone’s “Did it” lands, with a “+” for the ones that arrived', async () => {
+      fake.rpcResults.practice_totals = week([3, 5, 0, 8, 2, 4, 12]);
+      await openHome();
+      await screen.findByLabelText(/^12 Did its today\./);
+      await act(async () =>
+        fake.realtime.emit('practice_day_totals', { day: '2026-11-30', total: 15 }),
+      );
+      expect(await screen.findByLabelText(/^15 Did its today\./)).toBeOnTheScreen();
+      // Hidden from screen readers, who hear the new total instead.
+      expect(screen.getByText('+3', { includeHiddenElements: true })).toBeOnTheScreen();
+      expect(screen.getByText('37 this week')).toBeOnTheScreen();
+      expect(screen.getByLabelText(/today 15$/)).toBeOnTheScreen();
+      // Someone already on tomorrow (UTC+14) changes nothing here; an earlier day's bar moves.
+      await act(async () =>
+        fake.realtime.emit('practice_day_totals', { day: '2026-12-01', total: 4 }),
+      );
+      await act(async () =>
+        fake.realtime.emit('practice_day_totals', { day: '2026-11-29', total: 3 }),
+      );
+      expect(await screen.findByText('36 this week')).toBeOnTheScreen();
+      expect(screen.getByLabelText(/^15 Did its today\./)).toBeOnTheScreen();
+      // Junk from the wire is ignored.
+      await act(async () => fake.realtime.emit('practice_day_totals', { day: 'today', total: -1 }));
+      expect(screen.getByLabelText(/^15 Did its today\./)).toBeOnTheScreen();
+    });
+
+    it('“Add yours” opens today’s study; leaving the page stops listening', async () => {
+      await openHome();
+      expect(await screen.findByText('Nobody yet today. Be the first.')).toBeOnTheScreen();
+      expect(screen.getByText('0 this week')).toBeOnTheScreen();
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Add yours: open today’s study' }),
+      );
+      expect(screen).toHavePathname(`/study/${STUDY}`);
+      await waitFor(() =>
+        expect(fake.removeChannel).toHaveBeenCalledWith(
+          expect.objectContaining({ name: `practice-totals:${ME}` }),
+        ),
+      );
+    });
+
+    it('says “You’re one of them” once the reader’s own is in', async () => {
+      fake.rpcResults.practice_status = {
+        data: [{ practice_count: 4, done_today: true, today_study_id: STUDY }],
+        error: null,
+      };
+      fake.rpcResults.practice_totals = week([0, 0, 0, 0, 0, 0, 1]);
+      await openHome();
+      expect(await screen.findByText('You’re one of them')).toBeOnTheScreen();
+      expect(screen.getByText('person put a study into practice today')).toBeOnTheScreen();
+      expect(screen.queryByTestId('did-its-add')).toBeNull();
+    });
+
+    it('says when it’s offline, and tries again', async () => {
+      fake.rpcResults.practice_totals = { data: null, error: OFFLINE };
+      await openHome();
+      expect(
+        await screen.findByText('You’re offline. Today’s count will show when you’re back.'),
+      ).toBeOnTheScreen();
+      fake.rpcResults.practice_totals = week([0, 0, 0, 0, 0, 0, 2]);
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again to get today’s count' }));
+      expect(await screen.findByLabelText(/^2 Did its today\./)).toBeOnTheScreen();
+    });
+
+    it('says when the server couldn’t give it (after one more try)', async () => {
+      fake.rpcResults.practice_totals = { data: null, error: { message: 'boom', code: 'XX000' } };
+      await openHome();
+      expect(
+        await screen.findByText('We couldn’t get today’s count.', {}, { timeout: 4000 }),
+      ).toBeOnTheScreen();
+      expect(rpcCalls('practice_totals').length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
   describe('links in updates (2026-12-15)', () => {
     const VIDEO = 'jNQXAC9IVRw';
     const savedPreview = (row: Record<string, unknown> | null) => {
@@ -1914,6 +2014,93 @@ describe('Lou’s updates (6.1l)', () => {
       expect(screen.queryByTestId(id)).toBeNull();
     }
     expect(rpcCalls('group_members')).toEqual([]);
+  });
+});
+
+describe('seams between posts (2026-12-15)', () => {
+  beforeEach(() => {
+    posts = [
+      row({
+        id: ID(41),
+        author_id: BOB,
+        body: 'Second from Bob',
+        created_at: '2026-11-30T11:50:00+00:00',
+      }),
+      row({
+        id: ID(42),
+        author_id: BOB,
+        body: 'First from Bob',
+        created_at: '2026-11-30T10:00:00+00:00',
+      }),
+      row({
+        id: ID(43),
+        author_id: CAROL,
+        body: 'Carol, this morning',
+        created_at: '2026-11-30T08:00:00+00:00',
+      }),
+      row({
+        id: ID(44),
+        author_id: ME,
+        parent_id: ID(43),
+        body: 'A reply',
+        created_at: '2026-11-30T08:30:00+00:00',
+      }),
+      row({
+        id: ID(45),
+        author_id: BOB,
+        parent_id: ID(43),
+        body: 'Another reply',
+        created_at: '2026-11-30T08:40:00+00:00',
+      }),
+      row({
+        id: ID(46),
+        author_id: CAROL,
+        body: 'Carol, last night',
+        created_at: '2026-11-29T21:00:00+00:00',
+      }),
+      row({
+        id: ID(47),
+        author_id: ME,
+        body: 'From last week',
+        created_at: '2026-11-24T09:00:00+00:00',
+      }),
+    ];
+  });
+
+  it('a bead for the same person again, a line for someone new, the day for an older one', async () => {
+    await openHome();
+    await screen.findByText('From last week');
+    // Bob, Bob: a bead. Bob, Carol: a line. Carol (today), Carol (yesterday): the day.
+    expect(screen.getAllByTestId('feed-seam-bead', { includeHiddenElements: true })).toHaveLength(
+      1,
+    );
+    expect(screen.getAllByTestId('feed-seam-line', { includeHiddenElements: true })).toHaveLength(
+      1,
+    );
+    expect(screen.getAllByTestId('feed-seam-day', { includeHiddenElements: true })).toHaveLength(2);
+    expect(screen.getByRole('header', { name: 'Yesterday' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Tuesday 24 November' })).toBeOnTheScreen();
+    // Seams without words are hidden from screen readers; the days are headings.
+    expect(screen.queryByRole('header', { name: '' })).toBeNull();
+  });
+
+  it('the replies stay with their post: they are drawn under it, not separated from it', async () => {
+    await openHome();
+    const thread = await screen.findByText('Carol, this morning');
+    expect(thread).toBeOnTheScreen();
+    expect(screen.getByText('A reply')).toBeOnTheScreen();
+    expect(screen.getByText('Another reply')).toBeOnTheScreen();
+    // Five threads, four seams: none between a post and its replies.
+    expect(screen.getAllByTestId(/^feed-seam-/, { includeHiddenElements: true })).toHaveLength(4);
+  });
+});
+
+describe('“Did its today” only in Lou’s updates (2026-12-15)', () => {
+  it('isn’t on an ordinary group’s page, which never asks for it', async () => {
+    await openHome();
+    expect(screen.queryByTestId('did-its-today')).toBeNull();
+    expect(rpcCalls('practice_totals')).toEqual([]);
+    expect(fake.channels).not.toHaveBeenCalledWith(`practice-totals:${ME}`);
   });
 });
 

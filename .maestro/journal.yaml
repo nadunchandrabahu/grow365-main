@@ -133,6 +133,14 @@ env:
 - extendedWaitUntil:
     visible: Written from the reader.
     timeout: 15000
+# Two entries from one day (2026-12-15): one unbroken margin rule, the day written once.
+- waitForAnimationToEnd
+- takeScreenshot: screens/journal-same-day-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/journal-same-day-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 
 # Delete it, after confirming.
 - tapOn:

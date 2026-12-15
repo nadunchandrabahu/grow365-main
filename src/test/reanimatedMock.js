@@ -39,6 +39,11 @@ module.exports = {
   FadeIn: layoutAnimation(),
   FadeOut: layoutAnimation(),
   FadeInDown: layoutAnimation(),
+  // Lou's updates' rolling count (2026-12-15).
+  FadeInUp: layoutAnimation(),
+  FadeOutUp: layoutAnimation(),
+  FadeOutDown: layoutAnimation(),
+  LayoutAnimationConfig: ({ children }) => children,
   LinearTransition: layoutAnimation(),
   ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
   // CSS-transition helpers (task 2.4): values are irrelevant in tests.

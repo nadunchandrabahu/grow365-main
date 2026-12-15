@@ -51,6 +51,42 @@ env:
 - assertNotVisible:
     id: group-write
 
+# "Did its today" (2026-12-15): everyone's "Did it"s for today, live. The moderator (UTC, like
+# Alice) says "Did it" from the PC and the number moves to the server's new total.
+- extendedWaitUntil:
+    visible:
+      id: did-its-today
+    timeout: 15000
+    label: The Did its today card is at the top
+- assertVisible: Did its today
+- extendedWaitUntil:
+    visible:
+      id: did-its-live
+    timeout: 15000
+    label: The card is live
+- assertVisible:
+    id: did-its-week-bars
+- runScript:
+    file: scripts/did-it.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: mod@test.local
+      PASSWORD: grow365-local-1
+- extendedWaitUntil:
+    visible:
+      id: did-its-count
+      text: ${output.didItsToday}
+    timeout: 15000
+    label: The count moves live to the new total
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-did-its-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-did-its-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
 # Bob posts an update from his phone; it arrives live.
 - runScript:
     file: scripts/group-post.js

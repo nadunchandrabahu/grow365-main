@@ -311,16 +311,30 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"practice_reports": {
+                },"practice_day_totals": {
                   Row: {
-                    "created_at": string,"id": string,"note": string,"study_id": string | null,"user_id": string
+                    "day": string,"total": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"note": string,"study_id"?: string | null,"user_id": string
+                    "day": string,"total"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"note"?: string,"study_id"?: string | null,"user_id"?: string
+                    "day"?: string,"total"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"practice_reports": {
+                  Row: {
+                    "created_at": string,"id": string,"note": string,"practiced_on": string,"study_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"note": string,"practiced_on": string,"study_id"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"note"?: string,"practiced_on"?: string,"study_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -569,6 +583,11 @@ isOneToOne: false
 "practice_status":
 { Args: Record<PropertyKey, never>; Returns: {
               "done_today": boolean,"practice_count": number,"today_study_id": string
+            }[]
+                           },
+"practice_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "day": string,"is_today": boolean,"total": number
             }[]
                            },
 "prayer_counts":

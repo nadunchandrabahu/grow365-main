@@ -44,14 +44,18 @@ import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { GroupTabs } from '@/features/groups/components/GroupTabs';
 import { ICONS } from '@/features/groups/components/InfoList';
-import { PostItem } from '@/features/groups/components/PostItem';
+import { POST_AVATAR, PostItem, REPLY_AVATAR } from '@/features/groups/components/PostItem';
+import { feedSeam } from '@/features/groups/lib/feedSeams';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
 import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
+import { usePracticeTotals } from '@/features/practice/api/practiceTotals';
+import { DidItsToday } from '@/features/practice/components/DidItsToday';
 import { useMyProfile } from '@/features/profile/api/profile';
 import { deviceTimeZone, now, withinMinutes } from '@/lib/dates';
 import { isOfflineError, prayedErrorMessage } from '@/lib/errors';
 import { EMPTY_ICONS, EmptyMark } from '@/components/EmptyMark';
+import { Seam } from '@/components/Seam';
 import type { RowIcon } from '@/components/InfoList';
 import { useTheme } from '@/theme';
 
@@ -135,9 +139,16 @@ export function GroupHome({
   const current = now();
   const zone = deviceTimeZone();
 
+  // Lou's updates' "Did its today" (2026-12-15) refreshes with the page.
+  const totals = usePracticeTotals(updates);
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([feed.refetch(), today.refetch(), members.refetch()]);
+    await Promise.all([
+      feed.refetch(),
+      today.refetch(),
+      members.refetch(),
+      updates ? totals.refetch() : null,
+    ]);
     setRefreshing(false);
   };
 
@@ -202,7 +213,10 @@ export function GroupHome({
         </View>
       ) : null}
       {updates ? (
-        <UpdatesHeader group={group} mayPost={mayPost} />
+        <>
+          <UpdatesHeader group={group} mayPost={mayPost} />
+          <DidItsToday />
+        </>
       ) : (
         <HomeHeader group={group} role={role} members={members.data ?? []} onOpenInfo={openInfo} />
       )}
@@ -284,19 +298,37 @@ export function GroupHome({
         ListHeaderComponent={header}
         renderItem={({ item, index }: { item: Thread; index: number }) => (
           <View>
-            {renderPost(item, `feed-post-${index}`, false)}
+            <View>
+              {renderPost(item, `feed-post-${index}`, false)}
+              {item.replies.length > 0 ? <ThreadRail /> : null}
+            </View>
             {item.replies.length > 0 ? (
               <View style={{ marginLeft: spacing.xxxl }}>
-                {item.replies.map((reply, r) =>
-                  renderPost(reply, `feed-post-${index}-reply-${r}`, true),
-                )}
+                {item.replies.map((reply, r) => (
+                  <View key={reply.id}>
+                    <ReplyElbow last={r === item.replies.length - 1} />
+                    {renderPost(reply, `feed-post-${index}-reply-${r}`, true)}
+                  </View>
+                ))}
               </View>
             ) : null}
           </View>
         )}
-        ItemSeparatorComponent={() => (
-          <View style={[styles.separator, { backgroundColor: colors.border }]} />
-        )}
+        // FlatList hands a separator only the post above it; the one below is the next thread.
+        ItemSeparatorComponent={({ leadingItem }: { leadingItem?: Thread }) => {
+          const above = leadingItem ? threads.indexOf(leadingItem) : -1;
+          const below = above >= 0 ? threads[above + 1] : undefined;
+          if (!leadingItem || !below) return null;
+          const seam = feedSeam(leadingItem, below, current, zone);
+          return (
+            <Seam
+              testID={`feed-seam-${seam.label !== null ? 'day' : seam.kind}`}
+              beadX={POST_AVATAR / 2}
+              kind={seam.kind}
+              label={seam.label}
+            />
+          );
+        }}
         ListEmptyComponent={
           <FeedEmpty
             kind={tab}
@@ -747,6 +779,69 @@ function FeedEmpty({
   );
 }
 
+/** The reply rail's width: the journal's margin rule, in the quiet border colour. */
+const RAIL = 2;
+
+/**
+ * A conversation's rail (2026-12-15): from under the post's avatar down to its replies, so a
+ * reply reads as part of the post above it, not the next post.
+ */
+function ThreadRail() {
+  const { colors, spacing } = useTheme();
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.rail,
+        {
+          left: POST_AVATAR / 2 - RAIL / 2,
+          top: spacing.md + POST_AVATAR + spacing.xs,
+          bottom: 0,
+          backgroundColor: colors.border,
+        },
+      ]}
+    />
+  );
+}
+
+/**
+ * Where the rail turns into a reply: a rounded elbow to the reply's avatar, and the rail going on
+ * down past it unless it's the last.
+ */
+function ReplyElbow({ last }: { last: boolean }) {
+  const { colors, radii, spacing } = useTheme();
+  // Measured from the replies' own left edge, which is spacing.xxxl in from the post's.
+  const railLeft = POST_AVATAR / 2 - spacing.xxxl - RAIL / 2;
+  return (
+    <>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.elbow,
+          {
+            left: railLeft,
+            top: 0,
+            // Up to just short of the reply's avatar, which sits spacing.md in.
+            width: -railLeft + spacing.md - spacing.xs,
+            height: spacing.md + REPLY_AVATAR / 2 + RAIL / 2,
+            borderColor: colors.border,
+            borderBottomLeftRadius: radii.md,
+          },
+        ]}
+      />
+      {last ? null : (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.rail,
+            { left: railLeft, top: 0, bottom: 0, backgroundColor: colors.border },
+          ]}
+        />
+      )}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flexGrow: 1 },
@@ -766,7 +861,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   prompt: { borderWidth: 1, justifyContent: 'center' },
-  separator: { height: StyleSheet.hairlineWidth },
+  rail: { position: 'absolute', width: RAIL },
+  elbow: { position: 'absolute', borderLeftWidth: RAIL, borderBottomWidth: RAIL },
 });
 
 /**
