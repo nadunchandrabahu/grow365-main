@@ -138,6 +138,12 @@ env:
     label: The video update arrives with its player card
 - assertVisible: Me at the zoo
 - assertVisible: Our Easter message
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-player
+    timeout: 10000
+    label: At the top of the feed, the video starts on its own, with sound (2026-12-15)
+- evalScript: ${ (function () { var end = Date.now() + 6000; while (Date.now() < end) {} })() }
 - takeScreenshot: screens/groups-lou-video-light
 - scrollUntilVisible:
     element:
@@ -154,16 +160,9 @@ env:
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
-      id: feed-post-0-video-play
+      id: feed-post-0-video-player
     direction: UP
     centerElement: true
-- tapOn:
-    id: feed-post-0-video-play
-- extendedWaitUntil:
-    visible:
-      id: feed-post-0-video-player
-    timeout: 10000
-    label: The video plays in the update
 - evalScript: ${ (function () { var end = Date.now() + 8000; while (Date.now() < end) {} })() }
 - takeScreenshot: screens/groups-lou-video-playing-light
 - tapOn:
@@ -183,6 +182,133 @@ env:
       id: group-info
     timeout: 10000
     label: Back to the updates
+
+# A Facebook reel (2026-12-15): Facebook's share link, resolved by link-preview to the video (the
+# local seed holds that preview). It stands tall on the card's own poster and plays right here in
+# Facebook's player. Needs the emulator online for Facebook.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: 'A word for this week https://www.facebook.com/share/r/1CpdAsbuF9/'
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video
+    timeout: 15000
+    label: The Facebook update arrives with its video card
+- assertVisible: A word for this week
+- scrollUntilVisible:
+    element:
+      id: feed-post-0-video-facebook
+    centerElement: true
+- assertVisible: 'Facebook . Reel'
+- takeScreenshot: screens/groups-lou-facebook-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-facebook-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-player
+    timeout: 10000
+    label: The reel starts on its own, with sound
+- evalScript: ${ (function () { var end = Date.now() + 10000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-facebook-playing-light
+
+# A Clapper video (2026-12-15): Dr Lou's own Genesis 41 study. Clapper has no embedded player; the
+# local seed holds the preview link-preview saves (the page's .mp4 and poster), and the video plays
+# right here from that file. Needs the emulator online for Clapper.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: 'Genesis 41 https://www.clapperapp.com/video/b4JopkxYn30zgQKm'
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-clapper
+    timeout: 15000
+    label: The Clapper update arrives with its video card
+- scrollUntilVisible:
+    element:
+      id: feed-post-0-video-clapper
+    centerElement: true
+- assertVisible: 'Clapper . Video'
+- assertVisible: Grow365 Bible study from Genesis 41
+- takeScreenshot: screens/groups-lou-clapper-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-clapper-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-player
+    timeout: 10000
+    label: The Clapper video starts on its own, with sound
+- evalScript: ${ (function () { var end = Date.now() + 8000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-clapper-playing-light
+
+# An Instagram reel (2026-12-15): grow365net's own Acts 28 study. The local seed holds the preview
+# link-preview saves after following the share link (the post's code and shape); it plays right
+# here in Instagram's own embed, the video filling the card. Needs the emulator online.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: 'Acts 28 https://www.instagram.com/share/GI4NGLnCP'
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-instagram
+    timeout: 15000
+    label: The Instagram update arrives with its video card
+- scrollUntilVisible:
+    element:
+      id: feed-post-0-video-instagram
+    centerElement: true
+- assertVisible: 'Instagram . Reel'
+- assertVisible: Today.s Bible study from Acts 28
+- takeScreenshot: screens/groups-lou-instagram-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-instagram-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-player
+    timeout: 10000
+    label: The Instagram reel starts on its own, with sound
+- evalScript: ${ (function () { var end = Date.now() + 10000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-instagram-playing-light
+- tapOn:
+    id: feed-post-0-video-player
+- evalScript: ${ (function () { var end = Date.now() + 500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-instagram-controls-light
+
+# Scrolling on (2026-12-15): the reel that left the view stops, and the next post's video (the
+# Clapper one) starts on its own, with sound.
+- scrollUntilVisible:
+    element:
+      id: feed-post-1-video-player
+    centerElement: true
+    timeout: 20000
+- assertNotVisible:
+    id: feed-post-0-video-player
+- evalScript: ${ (function () { var end = Date.now() + 4000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-autoplay-next-light
 
 # Group info: mute and report; no members, settings or leaving.
 - tapOn:

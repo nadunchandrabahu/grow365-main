@@ -151,3 +151,35 @@ values
   ('https://www.example.org/easter', 'page', 'Easter Sunday at Grow',
    'Join us for a morning of worship, readings and breakfast together. Everyone is welcome.',
    'https://picsum.photos/seed/grow365-easter/1200/630', 'Grow Ministries');
+
+-- A Facebook reel (2026-12-15), as link-preview saves it after resolving the share link: a public,
+-- embeddable Desiring God video (vertical, 1080 × 1920). No picture: Facebook's are signed links
+-- that expire, so the card's own poster shows, as it will once a real one expires.
+insert into public.link_previews
+  (url, kind, title, description, image_url, site_name, facebook_video_id, video_aspect)
+values
+  ('https://www.facebook.com/share/r/1CpdAsbuF9/', 'video',
+   'Israel expected a warrior. But they didn’t expect the warrior we meet in Jesus.', null, null,
+   'Facebook', '1524370369546414', 0.5625);
+
+-- A Clapper video (2026-12-15), as link-preview saves it from the page's og:video: Dr Lou's own
+-- Genesis 41 study (vertical, 375 × 666). Clapper's files are plain, public .mp4s that don't
+-- expire, so the poster is kept too.
+insert into public.link_previews
+  (url, kind, title, description, image_url, site_name, clapper_video_url, video_aspect)
+values
+  ('https://www.clapperapp.com/video/b4JopkxYn30zgQKm', 'video',
+   'Grow365 Bible study from Genesis 41', null,
+   'https://v13.myclapper.com/cdn-cgi/image/width=720,quality=90/video_cover_aws/KjJ5qmbNJp/b9f7e92c-801f-11ec-a0c7-0242ac110002.jpg',
+   'Clapper', 'https://d-1.myclapper.com/watermark_video_aws/KjJ5qmbNJp/04ec8eec-8020-11ec-b38b-0242ac110002.mp4',
+   0.5630631);
+
+-- An Instagram reel (2026-12-15), as link-preview saves it after following the share link to its
+-- post and reading Instagram's embed page: grow365net's own Acts 28 study (vertical, 720 × 1280).
+-- No picture: Instagram's are signed links that expire, so the card's own poster shows, as it will
+-- once a real one expires.
+insert into public.link_previews
+  (url, kind, title, description, image_url, site_name, instagram_code, video_aspect)
+values
+  ('https://www.instagram.com/share/GI4NGLnCP', 'video',
+   'Today’s Bible study from Acts 28', null, null, 'Instagram', 'CVyZ5ZOhCYI', 0.5625);

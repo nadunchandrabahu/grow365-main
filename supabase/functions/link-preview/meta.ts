@@ -76,7 +76,8 @@ function attributes(tag: string): Map<string, string> {
   return found;
 }
 
-export function extractPageMeta(html: string, pageUrl: string): PageMeta {
+/** The page's <meta> tags by property or name (lower case), first one wins, content as written. */
+export function metaTags(html: string): Map<string, string> {
   const tags = new Map<string, string>();
   for (const tag of html.match(META_TAG) ?? []) {
     const attrs = attributes(tag);
@@ -84,6 +85,11 @@ export function extractPageMeta(html: string, pageUrl: string): PageMeta {
     const content = attrs.get('content');
     if (key !== '' && content !== undefined && !tags.has(key)) tags.set(key, content);
   }
+  return tags;
+}
+
+export function extractPageMeta(html: string, pageUrl: string): PageMeta {
+  const tags = metaTags(html);
   const first = (keys: string[]) => keys.map((key) => tags.get(key)).find((v) => v?.trim());
 
   let imageUrl: string | null = null;

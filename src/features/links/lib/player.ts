@@ -11,7 +11,9 @@ import { z } from 'zod';
  *   (the Android package / iOS bundle id), and the referrer isn't suppressed;
  * - the player is at least 200 × 200 (PLAYER_MIN_HEIGHT; the width is the card's);
  * - nothing is drawn over the player (our controls sit under it);
- * - one autoplaying player at a time (videoStore), and only once it's on screen (after a tap).
+ * - one autoplaying player at a time (videoStore), started only once more than half of it is on
+ *   screen: after a tap, or on its own as its post scrolls into view (2026-12-15).
+ *   https://developers.google.com/youtube/terms/required-minimum-functionality
  *
  * The page talks back with two messages, checked with zod: the time (so full screen carries on
  * where the card was) and YouTube's error codes (so a video that can't be embedded offers YouTube).

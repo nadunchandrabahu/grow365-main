@@ -12,9 +12,14 @@ type Row = {
   description: string | null;
   image_url: string | null;
   site_name: string | null;
+  facebook_video_id: string | null;
+  clapper_video_url: string | null;
+  instagram_code: string | null;
+  video_aspect: number | null;
 };
 
-const COLUMNS = 'url, kind, title, description, image_url, site_name';
+const COLUMNS =
+  'url, kind, title, description, image_url, site_name, facebook_video_id, clapper_video_url, instagram_code, video_aspect';
 
 function fromRow(row: Row): Preview {
   return {
@@ -24,6 +29,15 @@ function fromRow(row: Row): Preview {
     description: row.description,
     imageUrl: row.image_url,
     siteName: row.site_name,
+    ...(row.facebook_video_id !== null && row.video_aspect !== null
+      ? { facebookVideoId: row.facebook_video_id, videoAspect: row.video_aspect }
+      : {}),
+    ...(row.clapper_video_url !== null && row.video_aspect !== null
+      ? { clapperVideoUrl: row.clapper_video_url, videoAspect: row.video_aspect }
+      : {}),
+    ...(row.instagram_code !== null && row.video_aspect !== null
+      ? { instagramCode: row.instagram_code, videoAspect: row.video_aspect }
+      : {}),
   };
 }
 
@@ -63,6 +77,10 @@ const handler = createLinkPreviewHandler({
           description: preview.description,
           image_url: preview.imageUrl,
           site_name: preview.siteName,
+          facebook_video_id: preview.facebookVideoId ?? null,
+          clapper_video_url: preview.clapperVideoUrl ?? null,
+          instagram_code: preview.instagramCode ?? null,
+          video_aspect: preview.videoAspect ?? null,
           fetched_at: new Date().toISOString(),
         });
         if (saveError !== null) throw new Error('SAVE_FAILED');

@@ -102,3 +102,12 @@ describe('the full-screen route’s params', () => {
     });
   });
 });
+
+describe('a video that starts on its own as it scrolls into view (2026-12-15)', () => {
+  it('YouTube’s player starts with sound, the same page as after a tap', () => {
+    const html = playerHtml('dQw4w9WgXcQ', 0, '#000000');
+    expect(html).toContain('autoplay:1');
+    expect(html).toContain('onReady:function(e){e.target.playVideo();}');
+    expect(html).not.toMatch(/mute/i);
+  });
+});

@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/form/Button';
 import { Notice } from '@/components/Notice';
 import { PillButton } from '@/components/PillButton';
+import { useVideoStore } from '@/features/links/lib/videoStore';
 import {
   mergeFeed,
   readTodayLabel,
@@ -60,6 +61,31 @@ import type { RowIcon } from '@/components/InfoList';
 import { useTheme } from '@/theme';
 
 /** Avatars shown beside "N of M read today" before the rest are summed up. */
+/** What FlatList says about each post in view. */
+type InViewToken = { item: unknown; index?: number | null; isViewable: boolean };
+
+/** The ids of a thread in view: its post and its replies. */
+function threadPostIds(item: unknown): string[] {
+  if (typeof item !== 'object' || item === null || !('id' in item) || typeof item.id !== 'string') {
+    return [];
+  }
+  const replies = 'replies' in item && Array.isArray(item.replies) ? item.replies : [];
+  return [
+    item.id,
+    ...replies.flatMap((reply: unknown) =>
+      typeof reply === 'object' && reply !== null && 'id' in reply && typeof reply.id === 'string'
+        ? [reply.id]
+        : [],
+    ),
+  ];
+}
+
+/**
+ * A post is in view once 70% of it shows for a quarter second: its video then starts
+ * (videoStore.ts). The card is most of the post, so well over half the player shows first
+ * (YouTube's rule for autoplay); a card is at most half the screen, so 70% is always reachable.
+ */
+const VIDEO_VIEWABILITY = { itemVisiblePercentThreshold: 70, minimumViewTime: 250 };
 const AVATARS_SHOWN = 5;
 /** Faces shown beside the member count under the group's name. */
 const FACES_SHOWN = 4;
@@ -136,6 +162,29 @@ export function GroupHome({
     [members.data],
   );
   const threads = mergeFeed(feed.data?.pages);
+
+  // Videos start on their own, with sound, as their post scrolls into view, and stop as it leaves
+  // (2026-12-15; videoStore.ts). Not with Reduce Motion: then they wait for a tap.
+  const reduceVideoMotion = useReducedMotion();
+  const autoplay = useRef(!reduceVideoMotion);
+  const inView = useRef<readonly string[]>([]);
+  // FlatList refuses a new callback: made once, it reads the latest setting from the ref.
+  const [onViewableItemsChanged] = useState(
+    () =>
+      ({ viewableItems }: { viewableItems: readonly InViewToken[] }) => {
+        inView.current = viewableItems
+          .filter((token) => token.isViewable)
+          .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+          .flatMap(({ item }) => threadPostIds(item));
+        useVideoStore.getState().setVisible(inView.current, autoplay.current);
+      },
+  );
+  useEffect(() => {
+    autoplay.current = !reduceVideoMotion;
+    useVideoStore.getState().setVisible(inView.current, !reduceVideoMotion);
+  }, [reduceVideoMotion]);
+  // Leaving the group stops its videos.
+  useEffect(() => () => useVideoStore.getState().setVisible([], false), []);
   const current = now();
   const zone = deviceTimeZone();
 
@@ -289,6 +338,8 @@ export function GroupHome({
         keyExtractor={(thread: Thread) => thread.id}
         onScroll={onScroll}
         scrollEventThrottle={16}
+        viewabilityConfig={VIDEO_VIEWABILITY}
+        onViewableItemsChanged={onViewableItemsChanged}
         // New and removed posts move the others smoothly; nothing moves with Reduce Motion.
         itemLayoutAnimation={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
         contentContainerStyle={[

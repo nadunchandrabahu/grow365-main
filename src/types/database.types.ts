@@ -285,14 +285,14 @@ isOneToOne: false
                   ]
                 },"link_previews": {
                   Row: {
-                    "description": string | null,"fetched_at": string,"image_url": string | null,"kind": string,"site_name": string | null,"title": string | null,"url": string
+                    "clapper_video_url": string | null,"description": string | null,"facebook_video_id": string | null,"fetched_at": string,"image_url": string | null,"instagram_code": string | null,"kind": string,"site_name": string | null,"title": string | null,"url": string,"video_aspect": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "description"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"kind": string,"site_name"?: string | null,"title"?: string | null,"url": string
+                    "clapper_video_url"?: string | null,"description"?: string | null,"facebook_video_id"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"instagram_code"?: string | null,"kind": string,"site_name"?: string | null,"title"?: string | null,"url": string,"video_aspect"?: number | null
                   }
                   Update: {
-                    "description"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"kind"?: string,"site_name"?: string | null,"title"?: string | null,"url"?: string
+                    "clapper_video_url"?: string | null,"description"?: string | null,"facebook_video_id"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"instagram_code"?: string | null,"kind"?: string,"site_name"?: string | null,"title"?: string | null,"url"?: string,"video_aspect"?: number | null
                   }
                   Relationships: [
                     

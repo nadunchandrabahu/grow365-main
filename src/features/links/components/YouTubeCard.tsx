@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
@@ -10,7 +10,7 @@ import { YouTubePlayer } from '@/features/links/components/YouTubePlayer';
 import { youtubeThumbnail } from '@/features/links/lib/links';
 import { openOutside } from '@/features/links/lib/openLink';
 import { PLAYER_MIN_HEIGHT, watchUrl } from '@/features/links/lib/player';
-import { useVideoStore } from '@/features/links/lib/videoStore';
+import { useInlineVideo } from '@/features/links/lib/useInlineVideo';
 import { useTheme, withAlpha } from '@/theme';
 
 type Props = {
@@ -19,6 +19,8 @@ type Props = {
   url: string;
   /** Which card this is, so only one video plays at a time. */
   playerKey: string;
+  /** The feed post it's in: it then starts on its own, with sound, when it scrolls into view. */
+  feedPostId?: string;
   testID: string;
 };
 
@@ -26,30 +28,25 @@ const PLAYER_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
 
 /**
  * A YouTube link in Lou's updates (the human's request, 2026-12-15): the video's picture with a
- * play button; a tap plays it right here. Under it, the title and channel and a full-screen button
+ * play button; a tap plays it right here, and in the feed it starts on its own, with sound, as it
+ * scrolls into view. Under it, the title and channel and a full-screen button
  * that carries on from the same moment. Nothing is drawn over the playing video (YouTube's rule).
  * Leaving the screen stops it.
  */
-export function YouTubeCard({ videoId, url, playerKey, testID }: Props) {
+export function YouTubeCard({ videoId, url, playerKey, feedPostId, testID }: Props) {
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const router = useRouter();
-  const focused = useIsFocused();
   const preview = useLinkPreview(url).data ?? null;
-  const play = useVideoStore((state) => state.play);
-  const stop = useVideoStore((state) => state.stop);
-  const playing = useVideoStore((state) => state.playing === playerKey) && focused;
+  const { playing, play, stop } = useInlineVideo(playerKey, feedPostId);
   const [failed, setFailed] = useState(false);
   // Where the video is (from the player), and where a new play starts: from where it stopped.
   const seconds = useRef(0);
   const [startAt, setStartAt] = useState(0);
 
-  // A card that scrolls away for good, or a post that's deleted, stops its video.
-  useEffect(() => () => stop(playerKey), [playerKey, stop]);
-
   const title = preview?.kind === 'video' ? preview.title : null;
   const channel = preview?.kind === 'video' ? preview.description : null;
   const fullScreen = () => {
-    stop(playerKey);
+    stop();
     router.push({
       pathname: '/video/[id]',
       params: { id: videoId, t: String(seconds.current), ...(title ? { title } : {}) },
@@ -103,7 +100,7 @@ export function YouTubeCard({ videoId, url, playerKey, testID }: Props) {
               }}
               onError={() => {
                 setFailed(true);
-                stop(playerKey);
+                stop();
               }}
             />
           </Animated.View>
@@ -114,7 +111,7 @@ export function YouTubeCard({ videoId, url, playerKey, testID }: Props) {
             accessibilityLabel={title ? `Play video: ${title}` : 'Play video'}
             onPress={() => {
               setStartAt(seconds.current);
-              play(playerKey);
+              play();
             }}
             style={({ pressed }) => [StyleSheet.absoluteFill, { opacity: pressed ? 0.85 : 1 }]}
           >

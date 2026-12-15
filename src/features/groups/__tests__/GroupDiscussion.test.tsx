@@ -5,8 +5,9 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
-import { StyleSheet } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 
+import { useVideoStore } from '@/features/links/lib/videoStore';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { GROUPS_OFFLINE } from '@/lib/errors';
@@ -1891,6 +1892,455 @@ describe('Lou’s updates (6.1l)', () => {
       );
       expect(await screen.findByTestId('feed-post-1-video-player')).toBeOnTheScreen();
       expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+    });
+
+    describe('Facebook videos and reels (2026-12-15)', () => {
+      const SHARE = 'https://www.facebook.com/share/r/1CpdAsbuF9/';
+      const FB_ID = '1524370369546414';
+      const reel = (extra: Record<string, unknown> = {}) => ({
+        url: SHARE,
+        kind: 'video',
+        title: 'Israel expected a warrior.',
+        description: null,
+        image_url: 'https://scontent.example.fbcdn.net/poster.jpg',
+        site_name: 'Facebook',
+        facebook_video_id: FB_ID,
+        video_aspect: 0.5625,
+        ...extra,
+      });
+
+      it('a Facebook reel plays in the update, in Facebook’s own player', async () => {
+        posts[0] = { ...posts[0], body: `Watch this ${SHARE}` };
+        savedPreview(reel());
+        await openHome();
+        expect(await screen.findByText('Israel expected a warrior.')).toBeOnTheScreen();
+        expect(screen.getByText('Facebook · Reel')).toBeOnTheScreen();
+        // The card shows the link, so the words don't repeat it.
+        expect(screen.getByTestId('feed-post-0-text')).toHaveTextContent('Watch this', {
+          exact: true,
+        });
+        expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+
+        await fireEvent.press(
+          screen.getByRole('button', { name: 'Play video: Israel expected a warrior.' }),
+        );
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        const uri: string = player.props.source.uri;
+        expect(
+          uri.startsWith(
+            `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(
+              `https://www.facebook.com/watch/?v=${FB_ID}`,
+            )}&`,
+          ),
+        ).toBe(true);
+        // Facebook ignores autoplay: the app starts the video (with sound) once it's there.
+        expect(player.props.injectedJavaScript).toContain('video.play()');
+        expect(player.props.mediaPlaybackRequiresUserAction).toBe(false);
+        expect(player.props.scalesPageToFit).toBe(false);
+        expect(player.props.injectedJavaScriptBeforeContentLoaded).toContain('width=device-width');
+        expect(player.props.incognito).toBe(true);
+        expect(player.props.onMessage).toBeUndefined();
+        // Taps on Facebook's name or logo leave the app; the player's own frames load inside.
+        const go = (url: string, isTopFrame: boolean) =>
+          player.props.onShouldStartLoadWithRequest({ url, isTopFrame });
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        expect(go(uri, true)).toBe(true);
+        expect(go('https://www.facebook.com/plugins/video.php?x', false)).toBe(true);
+        expect(go('https://www.facebook.com/desiringGod', true)).toBe(false);
+        expect(openURL).toHaveBeenCalledWith('https://www.facebook.com/desiringGod');
+        expect(go('intent://evil', true)).toBe(false);
+      });
+
+      it('“Watch on Facebook” opens the link in Facebook and stops the video', async () => {
+        posts[0] = { ...posts[0], body: SHARE };
+        savedPreview(reel());
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        await openHome();
+        await fireEvent.press(
+          await screen.findByRole('button', { name: 'Play video: Israel expected a warrior.' }),
+        );
+        expect(await screen.findByTestId('feed-post-0-video-player')).toBeOnTheScreen();
+        await fireEvent.press(screen.getByRole('link', { name: 'Watch on Facebook' }));
+        expect(openURL).toHaveBeenCalledWith(SHARE);
+        await waitFor(() => expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull());
+        // A post that was only the link has no words left to show.
+        expect(screen.queryByTestId('feed-post-0-text')).toBeNull();
+      });
+
+      it('a wide video says so; with no picture saved, the card shows its own poster', async () => {
+        posts[0] = { ...posts[0], body: SHARE };
+        savedPreview(reel({ title: null, image_url: null, video_aspect: 16 / 9 }));
+        await openHome();
+        expect(await screen.findByText('Facebook · Video')).toBeOnTheScreen();
+        expect(
+          screen.getByTestId('feed-post-0-video-poster', { includeHiddenElements: true }),
+        ).toBeOnTheScreen();
+        expect(screen.getByRole('button', { name: 'Play Facebook video' })).toBeOnTheScreen();
+      });
+
+      it('a Facebook link saved without a video (private, removed) is an ordinary card', async () => {
+        posts[0] = { ...posts[0], body: SHARE };
+        savedPreview(reel({ kind: 'page', facebook_video_id: null, video_aspect: null }));
+        await openHome();
+        expect(
+          await screen.findByRole('link', {
+            name: 'Open Israel expected a warrior., from facebook.com',
+          }),
+        ).toBeOnTheScreen();
+        expect(screen.queryByTestId('feed-post-0-video')).toBeNull();
+      });
+
+      it('a poster writing a Facebook link sees the video as it will be', async () => {
+        poster = true;
+        fake.functions.invoke.mockImplementation(async (_name, options) => ({
+          data: {
+            preview: {
+              url: (options?.body as { url: string }).url,
+              kind: 'video',
+              title: 'Israel expected a warrior.',
+              description: null,
+              imageUrl: null,
+              siteName: 'Facebook',
+              facebookVideoId: FB_ID,
+              videoAspect: 0.5625,
+            },
+          },
+          error: null,
+        }));
+        await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+        await fireEvent.changeText(await screen.findByTestId('compose-body'), `Watch ${SHARE}`);
+        expect(
+          await screen.findByTestId('compose-url-video', {}, { timeout: 3000 }),
+        ).toBeOnTheScreen();
+        expect(screen.getByText('Facebook · Reel')).toBeOnTheScreen();
+        expect(fake.functions.invoke).toHaveBeenCalledWith('link-preview', {
+          method: 'POST',
+          body: { url: SHARE },
+        });
+      });
+    });
+
+    describe('Clapper videos (2026-12-15)', () => {
+      const CLAPPER =
+        'https://www.clapperapp.com/video/b4JopkxYn30zgQKm?m=co&fbclid=IwY2&is_invite=1&r=KjJ5qmbNJp&c=sh';
+      const FILE =
+        'https://d-1.myclapper.com/watermark_video_aws/KjJ5qmbNJp/04ec8eec-8020-11ec-b38b-0242ac110002.mp4';
+      const POSTER =
+        'https://v13.myclapper.com/cdn-cgi/image/width=720,quality=90/video_cover_aws/a.jpg';
+      const clip = (extra: Record<string, unknown> = {}) => ({
+        url: CLAPPER,
+        kind: 'video',
+        title: 'Grow365 Bible study from Genesis 41',
+        description: null,
+        image_url: POSTER,
+        site_name: 'Clapper',
+        facebook_video_id: null,
+        clapper_video_url: FILE,
+        video_aspect: 375 / 666,
+        ...extra,
+      });
+
+      it('a Clapper video plays in the update, from Clapper’s own file', async () => {
+        posts[0] = { ...posts[0], body: `Genesis 41 ${CLAPPER}` };
+        savedPreview(clip());
+        await openHome();
+        expect(await screen.findByText('Grow365 Bible study from Genesis 41')).toBeOnTheScreen();
+        expect(screen.getByText('Clapper · Video')).toBeOnTheScreen();
+        expect(screen.getByTestId('feed-post-0-text')).toHaveTextContent('Genesis 41', {
+          exact: true,
+        });
+        expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+
+        await fireEvent.press(
+          screen.getByRole('button', { name: 'Play video: Grow365 Bible study from Genesis 41' }),
+        );
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        const html: string = player.props.source.html;
+        expect(html).toContain(`<video src="${FILE}" poster="${POSTER}"`);
+        expect(html).toContain('playsinline');
+        // The tap on the card was the tap to play: it starts at once, with sound.
+        expect(html).toContain('v.play()');
+        expect(player.props.mediaPlaybackRequiresUserAction).toBe(false);
+        expect(player.props.allowsFullscreenVideo).toBe(true);
+        expect(player.props.incognito).toBe(true);
+        expect(player.props.onMessage).toBeUndefined();
+        // The page is ours; nothing in it may take the view anywhere else.
+        const go = (url: string, isTopFrame: boolean) =>
+          player.props.onShouldStartLoadWithRequest({ url, isTopFrame });
+        expect(go(player.props.source.baseUrl, true)).toBe(true);
+        expect(go('intent://evil', true)).toBe(false);
+      });
+
+      it('“Watch on Clapper” opens the link in Clapper and stops the video', async () => {
+        posts[0] = { ...posts[0], body: CLAPPER };
+        savedPreview(clip());
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        await openHome();
+        await fireEvent.press(
+          await screen.findByRole('button', {
+            name: 'Play video: Grow365 Bible study from Genesis 41',
+          }),
+        );
+        expect(await screen.findByTestId('feed-post-0-video-player')).toBeOnTheScreen();
+        await fireEvent.press(screen.getByRole('link', { name: 'Watch on Clapper' }));
+        expect(openURL).toHaveBeenCalledWith(CLAPPER);
+        await waitFor(() => expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull());
+      });
+
+      it('a saved file that isn’t Clapper’s own .mp4 is never played: an ordinary card', async () => {
+        posts[0] = { ...posts[0], body: CLAPPER };
+        savedPreview(clip({ clapper_video_url: 'https://evil.example.com/a.mp4' }));
+        await openHome();
+        expect(
+          await screen.findByRole('link', {
+            name: 'Open Grow365 Bible study from Genesis 41, from clapperapp.com',
+          }),
+        ).toBeOnTheScreen();
+        expect(screen.queryByTestId('feed-post-0-video')).toBeNull();
+      });
+
+      it('a poster writing a Clapper link sees the video as it will be', async () => {
+        poster = true;
+        fake.functions.invoke.mockImplementation(async (_name, options) => ({
+          data: {
+            preview: {
+              url: (options?.body as { url: string }).url,
+              kind: 'video',
+              title: 'Grow365 Bible study from Genesis 41',
+              description: null,
+              imageUrl: POSTER,
+              siteName: 'Clapper',
+              clapperVideoUrl: FILE,
+              videoAspect: 375 / 666,
+            },
+          },
+          error: null,
+        }));
+        await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+        await fireEvent.changeText(await screen.findByTestId('compose-body'), `Watch ${CLAPPER}`);
+        expect(
+          await screen.findByTestId('compose-url-video', {}, { timeout: 3000 }),
+        ).toBeOnTheScreen();
+        expect(screen.getByText('Clapper · Video')).toBeOnTheScreen();
+      });
+
+      it('the poster’s phone reads Clapper’s page and sends what it says with the link', async () => {
+        // Clapper's site refuses the server (403) but answers phones (2026-12-15).
+        poster = true;
+        const page = `<head><meta property="og:title" content="Genesis 41 - Clapper">
+<meta property="og:video:secure_url" content="${FILE}">
+<meta property="og:video:width" content="375"><meta property="og:video:height" content="666">
+<meta property="og:image" content="${POSTER}"></head>`;
+        const pageFetch = jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(new Response(page, { status: 200 }));
+        fake.functions.invoke.mockResolvedValue({ data: { preview: null }, error: null });
+        await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+        await fireEvent.changeText(await screen.findByTestId('compose-body'), `Watch ${CLAPPER}`);
+        await waitFor(() => expect(fake.functions.invoke).toHaveBeenCalled(), { timeout: 3000 });
+        expect(pageFetch).toHaveBeenCalledWith(
+          'https://www.clapperapp.com/video/b4JopkxYn30zgQKm',
+          expect.anything(),
+        );
+        expect(fake.functions.invoke).toHaveBeenCalledWith('link-preview', {
+          method: 'POST',
+          body: {
+            url: CLAPPER,
+            clapper: {
+              file: FILE,
+              poster: POSTER,
+              title: 'Genesis 41 - Clapper',
+              width: 375,
+              height: 666,
+            },
+          },
+        });
+      });
+
+      it('when Clapper’s page can’t be read on the phone, the link goes alone', async () => {
+        poster = true;
+        jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('Network request failed'));
+        fake.functions.invoke.mockResolvedValue({ data: { preview: null }, error: null });
+        await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+        await fireEvent.changeText(await screen.findByTestId('compose-body'), `Watch ${CLAPPER}`);
+        await waitFor(
+          () =>
+            expect(fake.functions.invoke).toHaveBeenCalledWith('link-preview', {
+              method: 'POST',
+              body: { url: CLAPPER },
+            }),
+          { timeout: 3000 },
+        );
+        expect(await screen.findByTestId('compose-url-note')).toHaveTextContent(
+          'This page has no preview. The link will still work.',
+        );
+      });
+    });
+
+    describe('Instagram videos (2026-12-15)', () => {
+      const INSTAGRAM = 'https://www.instagram.com/share/GI4NGLnCP';
+      const CODE = 'CVyZ5ZOhCYI';
+      const POSTER = 'https://instagram.fsyd15-2.fna.fbcdn.net/v/t51.71878-15/628884989_n.jpg?x=1';
+      const reel = (extra: Record<string, unknown> = {}) => ({
+        url: INSTAGRAM,
+        kind: 'video',
+        title: 'Today’s Bible study from Acts 28',
+        description: null,
+        image_url: POSTER,
+        site_name: 'Instagram',
+        facebook_video_id: null,
+        clapper_video_url: null,
+        instagram_code: CODE,
+        video_aspect: 720 / 1280,
+        ...extra,
+      });
+
+      it('an Instagram reel plays in the update, in Instagram’s own embed', async () => {
+        posts[0] = { ...posts[0], body: `Acts 28 ${INSTAGRAM}` };
+        savedPreview(reel());
+        await openHome();
+        expect(await screen.findByText('Today’s Bible study from Acts 28')).toBeOnTheScreen();
+        expect(screen.getByText('Instagram · Reel')).toBeOnTheScreen();
+        expect(screen.getByTestId('feed-post-0-text')).toHaveTextContent('Acts 28', {
+          exact: true,
+        });
+        expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+
+        await fireEvent.press(
+          screen.getByRole('button', { name: 'Play video: Today’s Bible study from Acts 28' }),
+        );
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        const embed = `https://www.instagram.com/p/${CODE}/embed/`;
+        expect(player.props.source).toEqual({ uri: embed });
+        // The tap on the card was the tap to play: it starts at once, with sound.
+        expect(player.props.injectedJavaScript).toContain('video.play()');
+        expect(player.props.injectedJavaScriptBeforeContentLoaded).toContain('width=device-width');
+        expect(player.props.mediaPlaybackRequiresUserAction).toBe(false);
+        expect(player.props.allowsFullscreenVideo).toBe(true);
+        expect(player.props.incognito).toBe(true);
+        expect(player.props.onMessage).toBeUndefined();
+        // Instagram's links open outside the app; the view itself never leaves the embed.
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        const go = (url: string, isTopFrame: boolean) =>
+          player.props.onShouldStartLoadWithRequest({ url, isTopFrame });
+        expect(go(embed, true)).toBe(true);
+        expect(go('https://www.instagram.com/grow365net/', true)).toBe(false);
+        expect(openURL).toHaveBeenCalledWith('https://www.instagram.com/grow365net/');
+        expect(go('intent://evil', true)).toBe(false);
+      });
+
+      it('“Watch on Instagram” opens the link in Instagram and stops the video', async () => {
+        posts[0] = { ...posts[0], body: INSTAGRAM };
+        savedPreview(reel());
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+        await openHome();
+        await fireEvent.press(
+          await screen.findByRole('button', {
+            name: 'Play video: Today’s Bible study from Acts 28',
+          }),
+        );
+        expect(await screen.findByTestId('feed-post-0-video-player')).toBeOnTheScreen();
+        await fireEvent.press(screen.getByRole('link', { name: 'Watch on Instagram' }));
+        expect(openURL).toHaveBeenCalledWith(INSTAGRAM);
+        await waitFor(() => expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull());
+      });
+
+      it('a wide Instagram video says Video, not Reel', async () => {
+        posts[0] = { ...posts[0], body: INSTAGRAM };
+        savedPreview(reel({ video_aspect: 16 / 9 }));
+        await openHome();
+        expect(await screen.findByText('Instagram · Video')).toBeOnTheScreen();
+      });
+
+      it('a saved code that isn’t a post code is never played: an ordinary card', async () => {
+        posts[0] = { ...posts[0], body: INSTAGRAM };
+        savedPreview(reel({ instagram_code: 'a/../../evil' }));
+        await openHome();
+        expect(
+          await screen.findByRole('link', {
+            name: 'Open Today’s Bible study from Acts 28, from instagram.com',
+          }),
+        ).toBeOnTheScreen();
+        expect(screen.queryByTestId('feed-post-0-video')).toBeNull();
+      });
+
+      it('in the feed, a video starts on its own, with sound, as it scrolls into view', async () => {
+        posts[0] = { ...posts[0], body: `Acts 28 ${INSTAGRAM}` };
+        savedPreview(reel());
+        await openHome();
+        expect(await screen.findByText('Today’s Bible study from Acts 28')).toBeOnTheScreen();
+        expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+
+        // The feed reports the post in view (FlatList's viewability, which Jest doesn't lay out).
+        await act(async () => useVideoStore.getState().setVisible([posts[0].id], true));
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        // The same start as a tap: with sound (the human's choice), nothing to turn on.
+        expect(player.props.injectedJavaScript).toContain('video.muted = false');
+        expect(player.props.injectedJavaScript).not.toContain('video.muted = true');
+        expect(player.props.mediaPlaybackRequiresUserAction).toBe(false);
+        expect(screen.queryByRole('button', { name: /sound/i })).toBeNull();
+
+        // Scrolled away: it stops.
+        await act(async () => useVideoStore.getState().setVisible(['someone-else'], true));
+        await waitFor(() => expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull());
+      });
+
+      it('with Reduce Motion nothing starts on its own', async () => {
+        posts[0] = { ...posts[0], body: INSTAGRAM };
+        savedPreview(reel());
+        await openHome();
+        expect(await screen.findByText('Today’s Bible study from Acts 28')).toBeOnTheScreen();
+        await act(async () => useVideoStore.getState().setVisible([posts[0].id], false));
+        expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+        // A tap plays it, with sound.
+        await fireEvent.press(
+          screen.getByRole('button', { name: 'Play video: Today’s Bible study from Acts 28' }),
+        );
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        expect(player.props.injectedJavaScript).toContain('video.muted = false');
+      });
+
+      it('in the feed, a YouTube video that starts on its own plays with sound', async () => {
+        posts[0] = { ...posts[0], body: `Our Easter message https://youtu.be/${VIDEO}` };
+        savedPreview(null);
+        await openHome();
+        await screen.findByTestId('feed-post-0-video');
+        await act(async () => useVideoStore.getState().setVisible([posts[0].id], true));
+        const player = await screen.findByTestId('feed-post-0-video-player');
+        const html = (player.props.source as { html: string }).html;
+        expect(html).toContain('autoplay:1');
+        expect(html).not.toMatch(/mute/i);
+      });
+
+      it('a poster writing an Instagram link sees the reel as it will be', async () => {
+        poster = true;
+        fake.functions.invoke.mockImplementation(async (_name, options) => ({
+          data: {
+            preview: {
+              url: (options?.body as { url: string }).url,
+              kind: 'video',
+              title: 'Today’s Bible study from Acts 28',
+              description: null,
+              imageUrl: POSTER,
+              siteName: 'Instagram',
+              instagramCode: CODE,
+              videoAspect: 720 / 1280,
+            },
+          },
+          error: null,
+        }));
+        await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+        await fireEvent.changeText(await screen.findByTestId('compose-body'), `Watch ${INSTAGRAM}`);
+        expect(
+          await screen.findByTestId('compose-url-video', {}, { timeout: 3000 }),
+        ).toBeOnTheScreen();
+        expect(screen.getByText('Instagram · Reel')).toBeOnTheScreen();
+        // The server reads Instagram itself: the link goes alone.
+        expect(fake.functions.invoke).toHaveBeenCalledWith('link-preview', {
+          method: 'POST',
+          body: { url: INSTAGRAM },
+        });
+      });
     });
 
     it('a link to a page shows its saved preview; a tap opens it in the app', async () => {
