@@ -435,6 +435,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: SPEC R16 (videos start as they scroll into view). In Lou's updates the topmost post in view with a video plays it, with sound; scrolling on stops it and starts the next; one at a time; a tapped video carries on while in view; a stopped video waits for a tap until it has left the view; nothing starts on its own with Reduce Motion; other groups and the composer are unchanged. No new dependency.
   - Proof: Jest (`videoStore.test.ts`, the YouTube page never muted, GroupDiscussion autoplay tests); `npm run verify:fast`; the full Maestro suite (the human asked for it) with the autoplay screenshots (`groups-lou-video-light`, `groups-lou-autoplay-next-light`); device check on the Pixel (feel, sound, Reduce Motion); Lou's phone needs the next test build.
 
+- [ ] **6.1w The fading line between every post** `[human]` (asked for by the human on 2026-12-16: "there needs to be a seperator between posts in Lou's updates group - i think we did this for the other groups but i don't see it here. i'm talking about something purely visual", then "make sure the fading line is in between every single post")
+  - Acceptance: SPEC §8 "Seams between posts". In every group feed, every two posts (threads) have 6.1r's bead and fading line, the same person's included (a day label when the day changes); no bead-only seam is left; in group feeds the bead is the line's colour, not orange (the journal's stays orange); Lou's updates' seams have more air above and below; replies stay on their rail; the journal is unchanged.
+  - Proof: Jest (`feedSeams.test.ts`, GroupDiscussion); `npm run verify:fast`; Maestro `lou` + smoke with screenshots in light and dark; device check on the Pixel.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.

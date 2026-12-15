@@ -1,17 +1,18 @@
-import type { SeamKind } from '@/components/Seam';
 import { daySeamLabel, localDate } from '@/lib/dates';
 
-/** What a feed post needs for its seam: who wrote it and when. */
-type Posted = { authorId: string; createdAt: string };
+/** What a feed post needs for its seam: when it was written. */
+type Posted = { createdAt: string };
 
-export type FeedSeam = { kind: SeamKind; label: string | null };
+export type FeedSeam = { label: string | null };
 
 /**
- * The seam between two successive posts in a group's feed (newest first; 2026-12-15):
- * - an older day below: bead, the day ("Yesterday", "Monday 14 December") and the line;
- * - another person, same day: bead and line;
- * - the same person again, same day: just the bead, so a run of their posts reads as one.
- * Days are the phone's calendar days.
+ * The seam between two successive posts in a group's feed (newest first; 2026-12-15): the bead and
+ * fading line between every two posts, and the day ("Yesterday", "Monday 14 December") when the
+ * post below is from an older day. Days are the phone's calendar days.
+ *
+ * Every post gets the line, the same person's included (the human, 2026-12-16: "make sure the
+ * fading line is in between every single post"); 6.1r had drawn only the bead between one
+ * person's posts on the same day, which left Lou's updates with no visible break.
  */
 export function feedSeam(
   newer: Posted,
@@ -21,7 +22,7 @@ export function feedSeam(
 ): FeedSeam {
   const olderAt = new Date(older.createdAt);
   if (localDate(new Date(newer.createdAt), timeZone) !== localDate(olderAt, timeZone)) {
-    return { kind: 'line', label: daySeamLabel(olderAt, current, timeZone) };
+    return { label: daySeamLabel(olderAt, current, timeZone) };
   }
-  return { kind: newer.authorId === older.authorId ? 'bead' : 'line', label: null };
+  return { label: null };
 }

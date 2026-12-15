@@ -373,10 +373,11 @@ export function GroupHome({
           const seam = feedSeam(leadingItem, below, current, zone);
           return (
             <Seam
-              testID={`feed-seam-${seam.label !== null ? 'day' : seam.kind}`}
+              testID={`feed-seam-${seam.label !== null ? 'day' : 'line'}`}
               beadX={POST_AVATAR / 2}
-              kind={seam.kind}
               label={seam.label}
+              quiet
+              roomy={updates}
             />
           );
         }}

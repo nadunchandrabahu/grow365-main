@@ -5,29 +5,36 @@ import { useTheme, withAlpha } from '@/theme';
 /** The bead's size: small enough to read as a beat, not a bullet. */
 export const BEAD = 6;
 
-export type SeamKind = 'line' | 'bead';
-
 /**
  * The seam between two things in a list (2026-12-15, the human's request for a purely visual way
  * to tell successive posts and journal entries apart): a small orange bead, the brand's warm
  * accent, then a fine line that fades out to the right, so nothing ends in a hard edge.
  *
- * - `line`: bead and line, between two separate things (a new person, a new day).
- * - `bead`: the bead alone, a lighter beat (the same person again).
+ * Always the bead and line, between every two things (2026-12-16: the bead-alone variant for the
+ * same person again was dropped at the human's request).
  * - `label`: words after the bead (the day of the posts below it); a heading for screen readers.
+ *
+ * `quiet` draws the bead in the line's own colour instead of orange (group feeds, 2026-12-16, the
+ * human: "change the color of the dot to the same color as the seperator"). The journal keeps the
+ * orange bead, which sits on its orange margin rule.
+ *
+ * `roomy` gives it more air above and below, for feeds of big posts (Lou's updates' videos and
+ * cards, 2026-12-16).
  *
  * `beadX` is where the bead's centre sits from the left, so it lines up with what it belongs to
  * (an avatar's centre, the journal's margin rule). Decorative unless it has a label.
  */
 export function Seam({
   beadX,
-  kind = 'line',
   label = null,
+  quiet = false,
+  roomy = false,
   testID,
 }: {
   beadX: number;
-  kind?: SeamKind;
   label?: string | null;
+  quiet?: boolean;
+  roomy?: boolean;
   testID?: string;
 }) {
   const { colors, spacing, typography } = useTheme();
@@ -40,10 +47,13 @@ export function Seam({
       accessibilityLabel={label ?? undefined}
       importantForAccessibility={label !== null ? 'yes' : 'no-hide-descendants'}
       accessibilityElementsHidden={label === null}
-      style={[styles.row, { paddingVertical: spacing.xs }]}
+      style={[styles.row, { paddingVertical: roomy ? spacing.md : spacing.xs }]}
     >
       <View style={{ width: Math.max(0, beadX - BEAD / 2) }} />
-      <View style={[styles.bead, { backgroundColor: colors.accent }]} />
+      <View
+        testID={testID !== undefined ? `${testID}-bead` : undefined}
+        style={[styles.bead, { backgroundColor: quiet ? colors.border : colors.accent }]}
+      />
       {label !== null ? (
         <Text
           numberOfLines={1}
@@ -56,11 +66,7 @@ export function Seam({
           {label}
         </Text>
       ) : null}
-      {kind === 'line' ? (
-        <View
-          style={[styles.line, { marginLeft: spacing.sm, experimental_backgroundImage: fade }]}
-        />
-      ) : null}
+      <View style={[styles.line, { marginLeft: spacing.sm, experimental_backgroundImage: fade }]} />
     </View>
   );
 }

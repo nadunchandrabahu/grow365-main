@@ -18,6 +18,20 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · 6.1w The fading line between every post · AWAITING DEVICE CHECK
+The human: "there needs to be a seperator between posts in Lou's updates group - i think we did this for the other groups but i don't see it here. i'm talking about something purely visual. implement!", then "make sure the fading line is in between every single post", then "change the color of the dot to the same color as the seperator".
+- Why it was missing: 6.1r's seams are there, but between two posts by the same person on the same day the feed drew only the small orange bead (so a run of one person's posts read as one). Nearly every update in Lou's updates is by the same poster, so between big video cards there was only a 6 px dot (seen in `artifacts/screens/groups-lou-facebook-dark.png`).
+- First pass (Lou's updates only) replaced the same day by the human's second message: every group feed now draws the bead and fading line between every two threads, whoever wrote them; the day label where the day changes, as before. Replies stay on their rail (no seam between a post and its replies); the journal is unchanged.
+- `feedSeams.ts`: `feedSeam` returns only the day label (or none); who wrote the posts no longer matters. `Seam.tsx`: the bead-only kind removed; `roomy` (12 pt above and below instead of 4) used by Lou's updates for its big posts. `GroupHome.tsx`: `feed-seam-line` / `feed-seam-day`. SPEC §8 "Seams between posts" updated.
+- The dot: in group feeds the bead is now the line's colour (`colors.border`) instead of Warm Orange (`Seam` `quiet`). The journal keeps the orange bead, since it sits on the journal's orange margin rule.
+- Proof: Jest `feedSeams.test.ts` (same day → line; same person again → still the line; older day → the day; UTC+14 / UTC-10) and GroupDiscussion (a group: line, line, day, day for Bob/Bob/Carol/Carol/me; Lou's updates: three updates by one poster → line, line; the feed's bead has the border colour); the Lou's updates test failed first (two bead-only seams). `npm run verify:fast`: 95 suites, 1,613 passed; Prettier clean.
+- Not yet: Maestro (`lou`, `discussion` + smoke) and light/dark screenshots: not started, the PC ran out of memory on the emulator last night; waiting for the human's go-ahead. The Pixel is on Metro 8081, so it has the change after a reload.
+- Device checklist (Pixel dev build, after a reload):
+  1. Lou's updates: an orange bead and a fine line fading to the right between every two posts, with a little more space; a day label where the day changes.
+  2. Another group with several of your own posts in a row: the line between each of them too; replies still hang off their post on the rail.
+  3. The dot before each line is the same grey as the line in groups; the journal's dot is still orange.
+  4. Light and dark themes both look right.
+
 ### 2026-12-15 · 6.1v Videos start as they scroll into view in Lou's updates · DONE
 The human: "can we make it so that the videos start playing automatically as the user scrolls. so if the user scrolls to the next post, the previous post that was on the page if there is a video stops playing and the new screen's post if it has a video starts playing". Asked first: data → "Wi-Fi and mobile data" (no network check, no new dependency); sound → first "Muted, tap for sound", then later the same evening (queued until their usage reset): "videos autoplay with sound ON rather than off … after building that - go on to do a full emulator flow e2e of the whole suite".
 - YouTube's Required Minimum Functionality allows autoplay once more than half the player is on screen, one autoplaying player at a time (https://developers.google.com/youtube/terms/required-minimum-functionality). A post counts as in view at 70% for 250 ms; cards are at most half the screen, so that is always reachable and most of the player shows.

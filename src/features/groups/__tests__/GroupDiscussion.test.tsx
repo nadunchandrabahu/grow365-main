@@ -15,6 +15,7 @@ import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession, type SelectCall } from '@/test/fakeSupabase';
+import { themes } from '@/theme';
 import { palette } from '@/theme/tokens';
 
 // Task 4.3: a member's group home (today's study, "N of M read today", the live discussion, in
@@ -1690,6 +1691,34 @@ describe('Lou’s updates (6.1l)', () => {
     );
   });
 
+  it('draws a full seam between every update, even from the same poster (2026-12-16)', async () => {
+    posts = [
+      row({
+        id: ID(31),
+        author_id: BOB,
+        body: 'Update one',
+        created_at: '2026-11-30T11:50:00+00:00',
+      }),
+      row({
+        id: ID(32),
+        author_id: BOB,
+        body: 'Update two',
+        created_at: '2026-11-30T10:00:00+00:00',
+      }),
+      row({
+        id: ID(33),
+        author_id: BOB,
+        body: 'Update three',
+        created_at: '2026-11-30T09:00:00+00:00',
+      }),
+    ];
+    await openHome();
+    await screen.findByText('Update three');
+    // Three updates by one poster on one day: a line between each, nothing else.
+    const seams = screen.getAllByTestId(/^feed-seam-(line|day)$/, { includeHiddenElements: true });
+    expect(seams.map((seam) => seam.props.testID)).toEqual(['feed-seam-line', 'feed-seam-line']);
+  });
+
   it('gives its posters the prompt to post an update', async () => {
     poster = true;
     await openHome();
@@ -2517,16 +2546,21 @@ describe('seams between posts (2026-12-15)', () => {
     ];
   });
 
-  it('a bead for the same person again, a line for someone new, the day for an older one', async () => {
+  it('a line between every two posts, the same person’s too, and the day for an older one', async () => {
     await openHome();
     await screen.findByText('From last week');
-    // Bob, Bob: a bead. Bob, Carol: a line. Carol (today), Carol (yesterday): the day.
-    expect(screen.getAllByTestId('feed-seam-bead', { includeHiddenElements: true })).toHaveLength(
-      1,
-    );
-    expect(screen.getAllByTestId('feed-seam-line', { includeHiddenElements: true })).toHaveLength(
-      1,
-    );
+    // Bob, Bob: a line (2026-12-16). Bob, Carol: a line. Carol (today), Carol (yesterday): the day.
+    const seams = screen.getAllByTestId(/^feed-seam-(line|day)$/, { includeHiddenElements: true });
+    expect(seams.map((seam) => seam.props.testID)).toEqual([
+      'feed-seam-line',
+      'feed-seam-line',
+      'feed-seam-day',
+      'feed-seam-day',
+    ]);
+    // The dot is the line's colour, not orange (2026-12-16).
+    expect(
+      screen.getAllByTestId('feed-seam-line-bead', { includeHiddenElements: true })[0],
+    ).toHaveStyle({ backgroundColor: themes.light.colors.border });
     expect(screen.getAllByTestId('feed-seam-day', { includeHiddenElements: true })).toHaveLength(2);
     expect(screen.getByRole('header', { name: 'Yesterday' })).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Tuesday 24 November' })).toBeOnTheScreen();
@@ -2541,7 +2575,9 @@ describe('seams between posts (2026-12-15)', () => {
     expect(screen.getByText('A reply')).toBeOnTheScreen();
     expect(screen.getByText('Another reply')).toBeOnTheScreen();
     // Five threads, four seams: none between a post and its replies.
-    expect(screen.getAllByTestId(/^feed-seam-/, { includeHiddenElements: true })).toHaveLength(4);
+    expect(
+      screen.getAllByTestId(/^feed-seam-(line|day)$/, { includeHiddenElements: true }),
+    ).toHaveLength(4);
   });
 });
 
