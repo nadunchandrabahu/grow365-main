@@ -18,6 +18,40 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · Task 6.1e iOS catch-up resumed; 0.1, 0.3, 0.7 and 1.3 DONE · 6.1e AWAITING DEVICE CHECK (steps 3, 5–14)
+Human: "can we do step 6. the 6.1e iOS catch-up, so we can complete the early setup tasks as well".
+Where 6.1e stands: stage A partly, B replaced by TestFlight (step 1 DONE 2026-12-11), C DONE, step 3 (PKCE S256) and step 4 (D7) DONE. Left: **stage D, the iPhone session** (deferred 2026-12-11: no iPhone at hand), then E is a handover to 6.4/6.5. Since then cloud dev has an iPhone push token (from 2026-12-14), so a TestFlight build ran on an iPhone, but no checklist step was reported.
+What each early task still needs:
+- 0.1: SETUP §1–3 done or dated. Tools re-checked today (below): every §2 item is now in place. Open in §1: D-U-N-S, Google Play Console (organisation), Expo organisation (D14: personal until before 6.4), Supabase organisation, ministry Google account (D14: before 6.5). These need target dates from the human.
+- 0.3: the iOS half. The plan says a dev build that opens and hot-reloads on the iPhone; since 2026-12-11 the iPhone route is TestFlight (no hot reload). The human decides whether "TestFlight build opens" closes it, or a dev build is still wanted (needs the iPhone registered with `eas device:create` and Developer Mode).
+- 0.7: the reader on the iPhone (checklist step 4).
+- 1.3: a real sign-up on the iPhone (step 2).
+Tool checks (2026-12-16): `node -v` v26.13.0 (even-numbered, newer than SETUP's 24 LTS; every build and test this month ran on it); `git --version` 2.47.0.windows.2, `core.longpaths` true; `docker --version` 29.9.2; `deno --version` 2.9.8; `maestro --version` 2.12.1; `eas --version` eas-cli/28.2.0; `java -version` OpenJDK 17.0.21.1 (Zulu), `JAVA_HOME` set; `ANDROID_HOME` set; `adb devices` (Pixel unplugged right now; it was listed as `57021FDCH0031G` all month).
+iPhone checklist (replaces the 2026-12-11 one; TestFlight build 12, version 2.6.0, cloud dev; the Pixel as the second person):
+1. Install (0.3): TestFlight → Grow365 Preview → 2.6.0 (12). It opens.
+2. Sign-up (1.3): a new account with email and password; the 6-digit code arrives and works; sign out and in; quit fully and reopen: still signed in. Forgot password with a code.
+3. Sign-in: Apple shows the native sheet (Face ID), not a browser; Google completes and comes back; Facebook completes or fails with a friendly message.
+4. Reader (0.7): yesterday, today and tomorrow; the page fits and scrolls; a tap toggles full screen; links don't leave the reader; the bookmark sticks.
+5. Home and motion: the carousel swipes smoothly; the streak haptic once; light and dark; with Reduce Motion on, nothing slides.
+6. "I did it": in today's study, stay on the Practice section about 20 s, the button unlocks; share it to a group with a note; the Pixel sees it and gets a push.
+7. Push via APNs: from the Pixel post in a shared group (Discussion, then Prayer): the iPhone gets each, and a tap opens the right tab. The daily reminder set 2 minutes ahead fires.
+8. Lou's updates: the Facebook, Clapper and Instagram videos play in the post with sound, one at a time.
+9. Photo picker: a profile picture and a group picture (16:9 crop) show after reopening.
+10. Camera QR: Groups → Scan a QR code; permission asked only there; scanning an invite shown on the Pixel opens the group with Join.
+11. Invite link: tapped in Messages or Notes, it opens Grow365 Preview on the group; signed out, it opens after sign-in.
+12. Journal, groups, Report and Block: write an entry; Report and Block are offered on a group post.
+13. One Apple ID on both phones: the same Apple ID on the iPhone and the Pixel reaches the same account.
+14. Last, with a throwaway Apple account: delete the account in the app; it signs out; in iOS Settings → Sign in with Apple, Grow365 Preview is gone.
+The human's answers (2026-12-16):
+- iPhone: "only briefly". So the steps that close the early tasks go first: 1 (0.3), 2 (1.3), 4 (0.7). The rest stays open in 6.1e.
+- 0.3 iOS: "TestFlight opens" closes it (no dev build with live reload on the iPhone).
+- 0.1: "except for expo organisation, supabase organisation and ministry google account, we have everything else, and to be honest we can leave as is without any issues". So the D-U-N-S number and the Google Play Console organisation account are done (SETUP §1 ticked). Expo and the content Google account are already personal by D14's changes; the Supabase organisation isn't covered by D14 yet, and D14 still plans to move Expo and Google before 6.4/6.5. Recording "leave as is" means changing DECISIONS D14: asked the human.
+- The human: "yes update D14, all three steps pass".
+  - DECISIONS D14: new change entry (2026-12-16): Expo, Supabase and the content Google account stay personal, release included; the planned moves are dropped; a prod `INGEST_HMAC_SECRET` is still needed; give the ministry a way into Expo and Supabase before release. PLAN 6.5 and 6.1e and SETUP §1 updated to match.
+  - iPhone (TestFlight build 12, cloud dev): step 1 install and open, step 2 sign-up (code, sign out and in, still signed in after a full quit; forgot password was "if there's time" and is counted in the human's "pass"), step 4 reader (three days, page fit and scroll, tap for full screen, links stay in, bookmark sticks): **all PASSED**.
+  - Ticked in PLAN: 0.1 (SETUP §1–3 done or decided; tools logged above), 0.3 (iOS: TestFlight opens, the human's choice), 0.7 (iOS reader), 1.3 (iOS sign-up).
+  - 6.1e stays open: checklist steps 3 and 5–14 need a longer iPhone session.
+
 ### 2026-12-16 · Fix: `InvalidCredentials` on group pushes · DONE
 Human: "look into why this error might be happening, fix it, prove you've fixed and also make sure there are no additional bugs".
 What the logs and database show (cloud dev, read only):

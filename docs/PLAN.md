@@ -22,10 +22,11 @@ UI tasks (2.4, 2.5, 2.6, 3.2, 3.3, 4.2, 4.3, 5.1–5.3, and any screen in other 
 
 Goal: an empty app runs on both phones, every test harness works, and the Adobe Express reader approach is proven on real devices before anything depends on it.
 
-- [ ] **0.1 Accounts and machine setup** `[human]`
+- [x] **0.1 Accounts and machine setup** `[human]`
   - Acceptance: everything in `docs/SETUP.md` sections 1–3 is done or has a date. The Apple and Google developer accounts are enrolled as the ministry's organisation (or the decision to start personal is written in DECISIONS.md).
   - Proof: SETUP checklist copied into PROGRESS.md with ticks; `node -v`, `git --version`, `docker --version`, `deno --version`, `maestro --version`, `eas --version`, `adb devices` outputs logged.
   - Human: create the accounts; install the tools; enable USB debugging on the Android phone.
+  - Status (2026-12-16): `DONE`. Apple Developer and Google Play Console are the ministry's organisation accounts (D-U-N-S done); Expo, Supabase and the content Google account stay personal (DECISIONS D14, changed 2026-12-16 with the human's OK); every SETUP §2 tool installed and its version logged in PROGRESS; §3 Pixel on USB and the iPhone through TestFlight.
 
 - [x] **0.2 Scaffold the app**
   - Acceptance:
@@ -37,7 +38,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - `git init` and a first commit.
   - Proof: `npm run verify:fast` passes, including one smoke test that renders the root layout; `npm run doctor` reports no errors; the Stop hook ran once (exit 0) after the scripts existed.
 
-- [ ] **0.3 Development builds on both phones** `[human]`
+- [x] **0.3 Development builds on both phones** `[human]`
   - Acceptance:
     - `app.config.ts` with name "Grow365", scheme `grow365`, and variants from `APP_VARIANT`: production `net.grow365.app`, `net.grow365.app.preview`, `net.grow365.app.dev` (all three can sit side by side on one phone).
     - `eas.json` profiles: `development` (dev client, internal distribution), `preview` (internal), `production`, `e2e-test` (Android APK without credentials, cleartext allowed to `10.0.2.2` only).
@@ -48,6 +49,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: run the iOS EAS build when asked (needs the Apple account); confirm on both phones that the app opens and that a text change hot-reloads. Put phone screenshots in `artifacts/device/`.
   - If the Apple account isn't ready: mark the iOS half `BLOCKED` and continue on Android. Later tasks don't wait for it, but Phase 0 doesn't close without it.
   - Status (2026-11-21): Android `DONE` (built and installed on the emulator and Pixel 10 Pro; human confirmed launch and hot reload on the Pixel); iOS `BLOCKED: Apple Developer account`, expected around 2026-12-05.
+  - Status (2026-12-16): iOS `DONE`. The human chose TestFlight as the iPhone route (no dev build with live reload): TestFlight build 12 (2.6.0) installs and opens on the iPhone (6.1e stage D step 1). Task `DONE`.
 
 - [x] **0.4 Maestro and agent tooling**
   - Acceptance: `.maestro/` with a `launch.yaml` flow that opens the dev build connected to Metro (through the dev client's deep link) or the `e2e-test` APK, waits for the first screen and runs `takeScreenshot` into `artifacts/screens/`; `npm run e2e` runs every flow. Optional: Maestro MCP and the Expo plugin connected (SETUP §4).
@@ -73,7 +75,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: create the dev project in the ministry's Supabase organisation and share the publishable key.
   - Status (2026-11-22): `DONE`. Local stack, migration, 34 pgTAP tests, env + client, health() on the emulator; dev project "Grow365-data" (Sydney) linked and migrated; human confirmed "Connected to the dev server" on the Pixel.
 
-- [ ] **0.7 SPIKE: Adobe Express reader on real devices** `[plan-first]` `[human]`
+- [x] **0.7 SPIKE: Adobe Express reader on real devices** `[plan-first]` `[human]`
   - Why: the study viewer is the core experience and the riskiest part. Adobe offers no native viewer, so the live page has to be drawn by the system web engine inside a native screen (decision D4). Prove it feels good before building on it.
   - Acceptance: a throwaway `src/app/spike-reader.tsx` loads the sample study (`https://new.express.adobe.com/webpage/elcHmRtsp0EJh`) in react-native-webview, in two modes:
     - (a) the normal page;
@@ -83,6 +85,8 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Human: try both modes on the iPhone and the Android phone and pick one. **Gate:** Phase 2 doesn't start until this is signed off.
   - Status (2026-11-22): Android `DONE`. The human checked the Pixel and chose **page mode** (D4 updated; `reader_mode` is already `"page"`). iOS `BLOCKED: Apple Developer account` (around 2026-12-05): repeat the check on the iPhone, then delete the spike screen and tick this task. The human decided (2026-11-22) that **Android sign-off is enough to open the Phase 2 gate for now**; the iPhone check still happens when the account arrives. Everything must keep working on iOS meanwhile: no Android-only APIs without an iOS path, and the iOS-specific settings from SPEC §7 stay in place.
   - Status (2026-12-13): the spike screen, its Profile link, its Maestro flow and its `scroll`/`metrics` messages were removed at the human's request ("we don't need it anymore"). The iPhone check now uses the real reader (task 2.5) in 6.1e stage D, which ticks this task when it passes.
+The iPhone check now uses the real reader (task 2.5) in 6.1e stage D, which ticks this task when it passes.
+  - Status (2026-12-16): iOS `DONE`. On the iPhone (TestFlight build 12) yesterday's, today's and tomorrow's studies fit and scroll in page mode, a tap toggles full screen, links stay in the reader and bookmarks stick (6.1e stage D step 4; the human: pass). Task `DONE`.
 
 **Phase 0 gate:** `/phase-gate`. The Android half of 0.3 and the 0.7 sign-off are required; the iOS half of 0.3 may stay BLOCKED only while the Apple account is pending, with an expected date.
 
@@ -98,11 +102,12 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: the session is encrypted with a random AES key stored in SecureStore and the ciphertext kept in AsyncStorage (Supabase's "LargeSecureStore" pattern; SecureStore alone is too small for a session). Auto-refresh starts and stops with AppState. An auth provider plus Expo Router guards: signed-out users only see the auth stack.
   - Proof: unit tests for the storage adapter (round trip; data unreadable without the key; corrupt data is cleared) and for the guards.
 
-- [ ] **1.3 Sign up, verify, sign in, forgot password**
+- [x] **1.3 Sign up, verify, sign in, forgot password**
   - Acceptance: sign up with display name, email, password (≥ 8 characters with letters and numbers) and Terms/Privacy acceptance. Email confirmation uses a 6-digit code (`{{ .Token }}` in the email template, `verifyOtp` in the app), so no deep links are needed. Sign in and sign out. Forgot password: email → code → new password. Friendly error messages for every Supabase error code the flows can hit.
   - Proof: RNTL tests for validation and error states; Maestro flow sign-up → read the code from the local mail catcher (`http://127.0.0.1:54324`, via a small script that passes it to Maestro) → verify → land on Home; same for forgot password.
   - Human: set up custom SMTP on the dev project (SETUP §1). Supabase's built-in email only reaches project team members, two emails an hour. Then do one real sign-up on each phone.
   - Status (2026-11-28): Android `DONE`. Local stack: unit tests and Maestro flows. Cloud dev project: the human did a real sign-up, sign-in and forgot-password with a code on the Pixel, confirmed in the cloud auth logs. iOS `BLOCKED: Apple Developer account` (around 2026-12-05): repeat the real sign-up on the iPhone, then tick this task. Android sign-off is accepted for now, as with 0.3 and 0.7.
+  - Status (2026-12-16): iOS `DONE`. A real sign-up on the iPhone (TestFlight build 12, cloud dev): the 6-digit code worked, sign-out and sign-in, still signed in after a full quit, forgot password with a code (6.1e stage D step 2; the human: pass). Task `DONE`.
 
 - [x] **1.4 Change password**
   - Acceptance: Profile → Change password asks for the current password (re-authenticates with it), then the new one twice; on success other sessions are signed out.
@@ -318,7 +323,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
     - No database or function change. The Pixel has the new dev build with the camera.
     - iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **6.1e iOS catch-up** `[human]` (added 2026-12-10, when the human's Apple Developer account arrived: enrolled as the ministry organisation, matching D14; the Expo project stays on the personal account until before 6.4, the human's choice)
+- [ ] **6.1e iOS catch-up** `[human]` (added 2026-12-10, when the human's Apple Developer account arrived: enrolled as the ministry organisation, matching D14; the Expo project stays on the personal account, the human's choice; for good since 2026-12-16, D14)
   - Why: every task since 0.3 has an iOS half marked `BLOCKED: Apple Developer account`. This task clears them in order, then hands the store-only parts to 6.4 and 6.5.
   - Stages (each one logged in PROGRESS.md as it finishes):
     - A. Account basics (human): Team ID, your role (Admin or Account Holder), the iPhone's iOS version; register the iPhone (`eas device:create`), Developer Mode on.
@@ -332,6 +337,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
       2. The borrowed-iPhone session through TestFlight (stage D): push, camera QR, native Apple and Google sign-in, reader feel, haptics, and an Apple ID used on both an iPhone and Android (one stored token per person).
       3. Security follow-up (for 6.2): browser sign-ins use PKCE `plain` because supabase-js finds no WebCrypto on the phone; give it a `crypto.subtle.digest` (e.g. via expo-crypto) so it uses S256. DONE (2026-12-11): `src/lib/auth/webCrypto.ts`; Jest and full Maestro (see PROGRESS); a sign-in check on a real phone is still to do.
       4. DECISIONS D7 "Known gap" sentence: update to "closed on Android (2026-12-10)" once the human OKs editing DECISIONS. DONE (2026-12-11, the human's OK).
+    - Status (2026-12-16): stage D steps 1 (install), 2 (sign-up) and 4 (reader) PASSED on the iPhone with TestFlight build 12, closing the iOS halves of 0.3, 1.3 and 0.7 (0.1 closed too). Steps 3 and 5–14 of the checklist in PROGRESS (2026-12-16) wait for a longer iPhone session; 6.1e stays open until then.
     - E. Handover to 6.4/6.5 (recorded, not done here): export-compliance answer (the session store uses the app's own AES-256-GCM, not only Apple's HTTPS, so `ios.config.usesNonExemptEncryption` is a legal statement for the ministry to make, not a default; unset, App Store Connect asks on each build); real app icon, App Store Connect app record, privacy manifest check, App Privacy labels, age rating, screenshots, legal pages (1.6), demo account, Expo project to the ministry organisation, prod build, TestFlight.
   - Proof: per stage, as above.
 
@@ -461,7 +467,7 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: prod Supabase project on the Pro plan in US East, migrations applied, secrets set, custom SMTP; EAS production builds; TestFlight and Google Play testing tracks live; a feedback channel for testers.
   - EAS production environment (found 2026-12-10, 6.1e): rename `EXPO_PUBLIC_SUPABASE_ANON_KEY` to `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, add `EXPO_PUBLIC_APP_ENV=prod`, the Google Web and production iOS client IDs (a third iOS client for `net.grow365.app`), all pointing at the prod project.
   - Prod auth settings (from 6.2): leaked-password protection on (Pro plan), auth rate limits reviewed (sign-ins and sign-ups, token verifications, emails sent; local values in `supabase/config.toml`), email code expiry well under the local 1 hour (6-digit codes; e.g. 15 minutes) with token-verification limits to match, custom SMTP, secure password change on (Auth → Email; chosen in 6.2, as in `supabase/config.toml`); then `npx supabase db advisors --remote` on prod shows no ERROR or WARN for our schemas.
-  - Account migrations (deferred by the human while developing): move the content pipeline (Form, Sheet, Apps Script) from the developer's Google account to the ministry's, with a new prod `INGEST_HMAC_SECRET`; move the Expo project to a ministry organisation (DECISIONS D14).
+  - Accounts (DECISIONS D14, changed 2026-12-16): Expo, Supabase and the content Google account stay on the developer's personal accounts; no migration. Still: the prod content pipeline with a **new** prod `INGEST_HMAC_SECRET`, and give the ministry a way into Expo and Supabase (a second owner or member) before release.
   - Proof: build IDs, migration list, smoke test against prod logged.
 
 **Phase 6 gate:** `/phase-gate` plus a full regression on both phones.

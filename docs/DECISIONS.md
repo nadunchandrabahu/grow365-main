@@ -102,6 +102,7 @@ Each entry: the decision, why, what else was considered, and when to revisit. Re
 1. Create the Form and Sheet again in the ministry account (`apps-script/README.md` steps 1–4), with a **new** `INGEST_HMAC_SECRET` for the production project.
 2. Copy over any real study rows and run Sync all.
 3. Delete the developer-account Form, Sheet and script, or remove its Script Properties.
+**Change (2026-12-16, the human's choice: "we can leave as is without any issues"):** the Expo project, the Supabase organisation (dev and the future prod project) and the content Google account (Form, Sheet, Apps Script, covers folder) **stay on the developer's personal accounts**, release included. The moves planned above (Expo before 6.4, Google before 6.5) are dropped. Unchanged: Apple Developer and Google Play Console are the ministry's organisation accounts (both done), so the app is still published under the ministry's name. Still needed for prod (6.5), on the personal accounts: a prod content Form and Sheet (or the same pipeline pointed at prod) with a **new** prod `INGEST_HMAC_SECRET`. Trade-off accepted: the ministry depends on the developer's accounts for the backend, builds and content, so the developer should give the ministry a way in (for example a second owner or member on Expo and Supabase) before release.
 
 ## D15. Data access: RPC-only study reads and a private-schema allowlist
 Decided 2026-11-29 (task 2.1, approved by the human).

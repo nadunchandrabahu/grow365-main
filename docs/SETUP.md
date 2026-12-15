@@ -3,16 +3,16 @@
 Everything Claude can't do for you: accounts, installs on your Windows PC, and getting the app onto your iPhone and Android phone. Do section 1 first; some steps take days.
 
 ## 1. Accounts (start now)
-- [ ] **D-U-N-S number for Grow Ministries International.** Needed for the organisation accounts below. Free to request through Apple's D-U-N-S lookup; it can take several business days.
+- [x] **D-U-N-S number for Grow Ministries International.** (done; confirmed by the human 2026-12-16) Needed for the organisation accounts below. Free to request through Apple's D-U-N-S lookup; it can take several business days.
 - [x] **Apple Developer Program** (ready 2026-12-10, enrolled as the ministry organisation; iOS catch-up is task 6.1e) as an organisation (Grow Ministries International), using the grow365.net domain and someone with authority to sign for the ministry. Add yourself as Admin. $99 a year; US nonprofits that publish only free apps can request a fee waiver, which ends once in-app purchases ship.
   Needed for: installing development builds on the iPhone, TestFlight, push notifications, Sign in with Apple, in-app purchases.
-- [ ] **Google Play Console** as an organisation ($25 once). Organisation accounts skip the "12 testers for 14 days" rule that new personal accounts have. Add yourself as Admin.
-- [ ] **Expo**: create a free account and an organisation called `grow365`, owned by a ministry email, with you as a member.
-- [ ] **Supabase**: an organisation owned by a ministry email, with you as a member. Create the **dev** project in Sydney (`ap-southeast-2`) on the free plan (D3, changed 2026-11-22). Keep the future **prod** project in a separate organisation that moves to Pro at beta.
-- [ ] **Google (ministry account)**: owns the content Form, response Sheet, Apps Script and the Drive folder for uploaded covers. For now (2026-11-29, the human's choice) these live in the developer's own Google account while developing. Migrate before release (DECISIONS D14, task 6.5).
+- [x] **Google Play Console** as an organisation ($25 once; done, confirmed by the human 2026-12-16). Organisation accounts skip the "12 testers for 14 days" rule that new personal accounts have. Add yourself as Admin.
+- [x] **Expo**: ~~an organisation called `grow365`, owned by a ministry email~~. Decided (D14, 2026-11-21 and 2026-12-16): the project stays on the developer's personal account `@nadunchandrabahu/grow365`.
+- [x] **Supabase**: ~~an organisation owned by a ministry email~~ the developer's own organisation (D14, 2026-12-16). Create the **dev** project in Sydney (`ap-southeast-2`) on the free plan (D3, changed 2026-11-22). Keep the future **prod** project in a separate organisation that moves to Pro at beta.
+- [x] **Google (content account)**: the developer's own Google account, for good (D14, 2026-12-16). Owns the content Form, response Sheet, Apps Script and the Drive folder for uploaded covers.
 - [x] **Email sending (custom SMTP)** (dev project: Brevo, done 2026-11-28; prod still to do in 6.5): pick a provider with a free tier (Resend or Brevo, for example), verify grow365.net by adding the DNS records it gives you wherever the domain's DNS is managed (the site is built on Wix, so probably Wix's Domains page), then enter the SMTP details in Supabase → Authentication → SMTP. Until this is done, sign-up emails only reach people on the Supabase team, at two emails an hour.
   - In Brevo, turn **off** the authorised-IP restriction (Security → Authorised IPs). Supabase sends from changing IP addresses, so with it on, Brevo rejects emails at random (`525 5.7.1 Unauthorized IP address`).
-- [ ] **Auth settings on each cloud project** (task 1.3; local already has them in `supabase/config.toml`). In the Supabase dashboard for the dev project (and prod later):
+- [x] **Auth settings on each cloud project** (dev: done for 1.3, real sign-ups with a 6-digit code on the Pixel 2026-11-28 and the iPhone 2026-12-16; prod in 6.5) (task 1.3; local already has them in `supabase/config.toml`). In the Supabase dashboard for the dev project (and prod later):
   1. Authentication → Sign In / Providers → Email: **Confirm email** on; **Email OTP length** 6; **Email OTP expiration** 3600 seconds.
   2. Authentication → Policies (password security): **Minimum password length** 8; **Password requirements** "Letters and digits".
   3. Authentication → Email Templates: paste `supabase/templates/confirmation.html` into **Confirm signup** (subject "Your Grow365 code") and `supabase/templates/recovery.html` into **Reset password** (subject "Reset your Grow365 password"). Both show a 6-digit code (`{{ .Token }}`) and no link.
@@ -20,17 +20,17 @@ Everything Claude can't do for you: accounts, installs on your Windows PC, and g
   Claude can do 1–3 with `npx supabase config push` instead, but only with your OK, because it changes the cloud project.
 
 ## 2. Windows PC
-- [ ] **Node.js 24 LTS** (Expo SDK 58 needs 22.13+ or 24.3+; odd-numbered versions like 25 aren't supported).
-- [ ] **Git for Windows** (Claude Code uses Git Bash), then: `git config --global core.longpaths true`
-- [ ] **VS Code** with the **Claude Code** extension.
-- [ ] **Android Studio**: install the Android SDK (Platform 36), create an emulator (a Pixel with API 36), set `ANDROID_HOME` and add `platform-tools` to PATH.
-- [ ] **JDK 17** (Expo's Android setup guide for Windows recommends Azul Zulu 17); set `JAVA_HOME`. Maestro needs Java 17+ too.
-- [ ] **Docker Desktop** (WSL 2 backend), needed for local Supabase.
-- [ ] **Deno**, for Edge Function tests: `winget install DenoLand.Deno`
-- [ ] **Maestro CLI**, Windows install from https://docs.maestro.dev (needs Java 17+).
-- [ ] **EAS CLI**: `npm install -g eas-cli`, then `eas login`
-- [ ] **Firewall**: when Windows asks, allow Node.js on private networks so phones can reach the dev server.
-- [ ] Put the project at a short path **outside OneDrive**, for example `C:\Users\<you>\projects\grow365`. OneDrive syncing node_modules slows everything down and can lock files; very long paths break Android builds.
+- [x] **Node.js 24 LTS** (Expo SDK 58 needs 22.13+ or 24.3+; odd-numbered versions like 25 aren't supported).
+- [x] **Git for Windows** (Claude Code uses Git Bash), then: `git config --global core.longpaths true`
+- [x] **VS Code** with the **Claude Code** extension.
+- [x] **Android Studio**: install the Android SDK (Platform 36), create an emulator (a Pixel with API 36), set `ANDROID_HOME` and add `platform-tools` to PATH.
+- [x] **JDK 17** (Expo's Android setup guide for Windows recommends Azul Zulu 17); set `JAVA_HOME`. Maestro needs Java 17+ too.
+- [x] **Docker Desktop** (WSL 2 backend), needed for local Supabase.
+- [x] **Deno**, for Edge Function tests: `winget install DenoLand.Deno`
+- [x] **Maestro CLI**, Windows install from https://docs.maestro.dev (needs Java 17+).
+- [x] **EAS CLI**: `npm install -g eas-cli`, then `eas login`
+- [x] **Firewall**: when Windows asks, allow Node.js on private networks so phones can reach the dev server.
+- [x] Put the project at a short path **outside OneDrive**, for example `C:\Users\<you>\projects\grow365`. OneDrive syncing node_modules slows everything down and can lock files; very long paths break Android builds.
 
 ## 3. Phones
 **Android phone**
