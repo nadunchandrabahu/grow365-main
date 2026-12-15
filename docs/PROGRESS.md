@@ -18,7 +18,7 @@ Next: <next task or what is needed from the human>
 
 ---
 
-### 2026-12-16 · Task 6.1e iOS catch-up resumed; 0.1, 0.3, 0.7 and 1.3 DONE · 6.1e AWAITING DEVICE CHECK (steps 3, 5–14)
+### 2026-12-16 · Task 6.1e iOS catch-up; 0.1, 0.3, 0.7 and 1.3 · DONE
 Human: "can we do step 6. the 6.1e iOS catch-up, so we can complete the early setup tasks as well".
 Where 6.1e stands: stage A partly, B replaced by TestFlight (step 1 DONE 2026-12-11), C DONE, step 3 (PKCE S256) and step 4 (D7) DONE. Left: **stage D, the iPhone session** (deferred 2026-12-11: no iPhone at hand), then E is a handover to 6.4/6.5. Since then cloud dev has an iPhone push token (from 2026-12-14), so a TestFlight build ran on an iPhone, but no checklist step was reported.
 What each early task still needs:
@@ -51,6 +51,7 @@ The human's answers (2026-12-16):
   - iPhone (TestFlight build 12, cloud dev): step 1 install and open, step 2 sign-up (code, sign out and in, still signed in after a full quit; forgot password was "if there's time" and is counted in the human's "pass"), step 4 reader (three days, page fit and scroll, tap for full screen, links stay in, bookmark sticks): **all PASSED**.
   - Ticked in PLAN: 0.1 (SETUP §1–3 done or decided; tools logged above), 0.3 (iOS: TestFlight opens, the human's choice), 0.7 (iOS reader), 1.3 (iOS sign-up).
   - 6.1e stays open: checklist steps 3 and 5–14 need a longer iPhone session.
+- The human, later the same day: "i can say 6.1e checks pass on both devices too". Checklist steps 3 and 5–14 PASSED on the iPhone (TestFlight build 12) and the Pixel. 6.1e ticked; stage E (export compliance, store records, privacy labels, screenshots, legal pages, demo account, prod build) stays with 6.4/6.5 as planned.
 
 ### 2026-12-16 · Fix: `InvalidCredentials` on group pushes · DONE
 Human: "look into why this error might be happening, fix it, prove you've fixed and also make sure there are no additional bugs".

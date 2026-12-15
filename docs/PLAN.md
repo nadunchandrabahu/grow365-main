@@ -323,7 +323,7 @@ The iPhone check now uses the real reader (task 2.5) in 6.1e stage D, which tick
     - No database or function change. The Pixel has the new dev build with the camera.
     - iOS: `BLOCKED: Apple Developer account`.
 
-- [ ] **6.1e iOS catch-up** `[human]` (added 2026-12-10, when the human's Apple Developer account arrived: enrolled as the ministry organisation, matching D14; the Expo project stays on the personal account, the human's choice; for good since 2026-12-16, D14)
+- [x] **6.1e iOS catch-up** `[human]` (added 2026-12-10, when the human's Apple Developer account arrived: enrolled as the ministry organisation, matching D14; the Expo project stays on the personal account, the human's choice; for good since 2026-12-16, D14)
   - Why: every task since 0.3 has an iOS half marked `BLOCKED: Apple Developer account`. This task clears them in order, then hands the store-only parts to 6.4 and 6.5.
   - Stages (each one logged in PROGRESS.md as it finishes):
     - A. Account basics (human): Team ID, your role (Admin or Account Holder), the iPhone's iOS version; register the iPhone (`eas device:create`), Developer Mode on.
@@ -338,6 +338,7 @@ The iPhone check now uses the real reader (task 2.5) in 6.1e stage D, which tick
       3. Security follow-up (for 6.2): browser sign-ins use PKCE `plain` because supabase-js finds no WebCrypto on the phone; give it a `crypto.subtle.digest` (e.g. via expo-crypto) so it uses S256. DONE (2026-12-11): `src/lib/auth/webCrypto.ts`; Jest and full Maestro (see PROGRESS); a sign-in check on a real phone is still to do.
       4. DECISIONS D7 "Known gap" sentence: update to "closed on Android (2026-12-10)" once the human OKs editing DECISIONS. DONE (2026-12-11, the human's OK).
     - Status (2026-12-16): stage D steps 1 (install), 2 (sign-up) and 4 (reader) PASSED on the iPhone with TestFlight build 12, closing the iOS halves of 0.3, 1.3 and 0.7 (0.1 closed too). Steps 3 and 5–14 of the checklist in PROGRESS (2026-12-16) wait for a longer iPhone session; 6.1e stays open until then.
+    - Status (2026-12-16, later): the human: "i can say 6.1e checks pass on both devices too". Every step of the iPhone checklist passed, on the iPhone (TestFlight build 12) and the Pixel. Stage D `DONE`; stage E stays a handover to 6.4/6.5. Task `DONE`.
     - E. Handover to 6.4/6.5 (recorded, not done here): export-compliance answer (the session store uses the app's own AES-256-GCM, not only Apple's HTTPS, so `ios.config.usesNonExemptEncryption` is a legal statement for the ministry to make, not a default; unset, App Store Connect asks on each build); real app icon, App Store Connect app record, privacy manifest check, App Privacy labels, age rating, screenshots, legal pages (1.6), demo account, Expo project to the ministry organisation, prod build, TestFlight.
   - Proof: per stage, as above.
 
