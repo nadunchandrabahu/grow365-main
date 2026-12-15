@@ -30,7 +30,7 @@ The human: on the Pixel this morning yesterday's card's "I did it" was fully unl
   1. Home: every card's "I did it" is locked again (the time saved before this change is dropped once).
   2. Open today's study, stay in Practice for 20 seconds: it unlocks; back on Home, today's card is unlocked too.
   3. Tomorrow: yesterday's card (today's study now) is still unlocked.
-- Device (Pixel, dev build, cloud dev, 2026-12-16): the human: "those pixel checks work". Check 3 can only be seen tomorrow. Still open for the tick: Maestro `practice` + smoke.
+- Device (Pixel, dev build, cloud dev, 2026-12-16): the human: "those pixel checks work". Check 3 can only be seen tomorrow. Still open for the tick: Maestro `practice` + smoke. Human (2026-12-16): leave Maestro for later (for 6.1w and 6.1x, with the full-suite rerun).
 
 ### 2026-12-16 · 6.1w The fading line between every post · AWAITING DEVICE CHECK
 The human: "there needs to be a seperator between posts in Lou's updates group - i think we did this for the other groups but i don't see it here. i'm talking about something purely visual. implement!", then "make sure the fading line is in between every single post", then "change the color of the dot to the same color as the seperator".
