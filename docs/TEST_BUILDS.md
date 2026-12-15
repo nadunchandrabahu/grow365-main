@@ -26,8 +26,9 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.0.0 | 6 |
 | 2.2.0 | 7 |
 | 2.4.0 | 8 |
+| 2.6.0 | 9 |
 
-**Next version: 2.4.0 (versionCode 8).** Update this line after each build.
+**Next version: 2.6.0 (versionCode 9).** Update this line after each build.
 
 ## How to build one
 
@@ -82,3 +83,5 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 2.0.0 | 6 | 2026-12-14 | Same as 1.8.0, plus the fix for a special's Read more: it opens the summary sheet ("Christmas special, open until …") instead of "This study isn't on Home any more". Built from `fe019d2` plus the uncommitted 6.1g changes. | `artifacts/apk/Grow365-Preview-2.0.0.apk` |
 | 2.2.0 | 7 | 2026-12-15 | Everything up to 6.1o (same code as the TestFlight build below): "I did it" one a day and Home's buttons, unread counts on groups, Save, Done today, Lou's updates, studies repeating every year, the padlock, and "I did it" in the journal with no group chosen at first. Built from `5fad700`. | `artifacts/apk/Grow365-Preview-2.2.0.apk` |
 | 2.2.0 (iOS TestFlight) | build 10 | 2026-12-15 | Everything up to 6.1o: "I did it" one a day and the Home buttons (6.1h), unread counts on groups (6.1i), Save (6.1j), Done today (6.1k), Lou's updates (6.1l), studies repeating every year (6.1m), the padlock that bursts into the bolt (6.1n), and "I did it" in the journal with no group chosen at first (6.1o). Built from `5fad700`. EAS build `e9ec3e88`, submission `1a177fd5` to ASC app 6845868042; export compliance answered by the human; ready for testers. | on EAS / TestFlight |
+| 2.4.0 (iOS TestFlight) | build 11 | 2026-12-15 | Fixes the push-token loop that made every build slow (the app re-registered about 10 times a second while open; PROGRESS 2026-12-15). Also has, not yet device-checked or committed: Facebook videos and reels inline in Lou's updates (6.1s) and Clapper videos (6.1t; Clapper's site refuses the server, so Clapper links still get no card, see PROGRESS). Built from `0d29169` plus the uncommitted changes. EAS build `15fda9d9`, submission `bcff205c` to ASC app 6845868042. | on EAS / TestFlight |
+| 2.4.0 | 8 | 2026-12-15 | Same code as TestFlight build 11. Checked: package `net.grow365.app.preview`, 2.4.0 / 8, SHA-1 `5E:8F:16…F6:25`, cloud dev URL and no local addresses in the bundle; installs and opens to Welcome on the emulator. | `artifacts/apk/Grow365-Preview-2.4.0.apk` |
