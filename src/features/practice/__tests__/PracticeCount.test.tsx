@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo } from 'react-native';
-import { renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
 import * as dates from '@/lib/dates';
 import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
@@ -76,6 +76,17 @@ describe('Home: the "I did it" chip', () => {
     };
     walk(header);
     expect(ids.indexOf('practice-chip')).toBeLessThan(ids.indexOf('streak-chip'));
+  });
+
+  it('a tap says what the bolt counts; one tip at a time with the streak’s (2026-12-15)', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByTestId('practice-chip'));
+    expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
+      'You’ve put 3 studies into practice.',
+    );
+    await fireEvent.press(await screen.findByTestId('streak-chip'));
+    expect(screen.getAllByTestId('home-chip-tip')).toHaveLength(1);
+    expect(screen.getByTestId('home-chip-tip')).not.toHaveTextContent(/into practice/);
   });
 
   it('says "1 study" for the first one', async () => {

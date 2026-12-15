@@ -23,6 +23,7 @@ import GroupPasswordRoute from '@/app/(app)/groups/password/[id]';
 import PostActionsRoute from '@/app/(app)/groups/post/[id]';
 import NewGroupRoute from '@/app/(app)/groups/new';
 import ScanInviteRoute from '@/app/(app)/groups/scan';
+import VideoRoute from '@/app/(app)/video/[id]';
 import JournalEntryRoute from '@/app/(app)/journal/[id]';
 import JournalPracticeRoute from '@/app/(app)/journal/practice/[id]';
 import StudyRoute from '@/app/(app)/study/[id]';
@@ -48,6 +49,7 @@ export const APP_ROUTES = {
   '(app)/journal/practice/[id]': JournalPracticeRoute,
   '(app)/(tabs)/groups': GroupsRoute,
   '(app)/groups/new': NewGroupRoute,
+  '(app)/video/[id]': VideoRoute,
   '(app)/groups/[id]': GroupRoute,
   '(app)/groups/join/[id]': JoinGroupRoute,
   '(app)/groups/compose/[id]': ComposeRoute,

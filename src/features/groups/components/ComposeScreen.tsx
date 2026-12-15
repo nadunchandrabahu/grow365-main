@@ -14,12 +14,13 @@ import {
   useGroupPost,
   type GroupPost,
 } from '@/features/groups/api/discussion';
-import { GROUP_LIMITS } from '@/features/groups/api/groups';
+import { GROUP_LIMITS, useGroup } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { FORMER_MEMBER } from '@/features/groups/components/PostItem';
 import { postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 import { charCount, postBodyProblem } from '@/features/groups/schemas';
 import { StudyLinkPicker } from '@/features/journal/components/StudyLinkPicker';
+import { ComposeLinkPreview } from '@/features/links/components/ComposeLinkPreview';
 import { isOfflineError, postErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -111,6 +112,8 @@ function Composer({
   const create = useCreatePost();
   const edit = useEditPost();
   const members = useGroupMembers(groupId);
+  // Lou's updates (2026-12-15): its posters see how a link in their update will look.
+  const updates = useGroup(groupId).data?.everyone === true;
   const [body, setBody] = useState(editing?.body ?? '');
   const [studyId, setStudyId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,7 +151,8 @@ function Composer({
       : NEW_POST[kind].title;
   return (
     <AuthScreenLayout testID="compose-screen" title={title}>
-      {parent ? (
+      {/* A "Did it" with no words (2026-12-15) has nothing to quote. */}
+      {parent?.body.trim() ? (
         <View
           testID="compose-parent"
           style={[styles.quote, { paddingLeft: spacing.md, borderLeftColor: colors.border }]}
@@ -177,6 +181,7 @@ function Composer({
         }
         minHeight={COMPOSE_MIN_HEIGHT}
       />
+      {updates ? <ComposeLinkPreview body={body} /> : null}
       {editing ? (
         <Text style={[typography.caption, { color: colors.textMuted }]}>
           You can change the words for 15 minutes after posting.

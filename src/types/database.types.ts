@@ -283,6 +283,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"link_previews": {
+                  Row: {
+                    "description": string | null,"fetched_at": string,"image_url": string | null,"kind": string,"site_name": string | null,"title": string | null,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "description"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"kind": string,"site_name"?: string | null,"title"?: string | null,"url": string
+                  }
+                  Update: {
+                    "description"?: string | null,"fetched_at"?: string,"image_url"?: string | null,"kind"?: string,"site_name"?: string | null,"title"?: string | null,"url"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"notification_prefs": {
                   Row: {
                     "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_practice": boolean,"group_prayer": boolean,"group_questions": boolean,"updated_at": string,"user_id": string

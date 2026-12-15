@@ -167,7 +167,7 @@ export function coverExtension(type: CoverType): 'jpg' | 'png' | 'webp' {
 }
 
 /**
- * Where a study's cover lives in the study-covers bucket: `<date>.<ext>` for a daily study (as
+ * A study's cover name in the study-covers bucket: `<date>.<ext>` for a daily study (as
  * before), `<date>-<label>.<ext>` for a special, so the Christmas special and the daily study on
  * 25 December keep separate covers. The label part is lower case letters and digits joined by
  * dashes ("new-year"), or "special" when nothing is left (a label in another script).
@@ -182,4 +182,23 @@ export function coverPath(date: string, special: string | null, type: CoverType)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return `${date}-${slug === '' ? 'special' : slug}.${extension}`;
+}
+
+/** Where Apps Script uploads a cover file; finalise then moves it to its own name. */
+export function incomingCoverPath(date: string, special: string | null, type: CoverType): string {
+  return `incoming/${coverPath(date, special, type)}`;
+}
+
+/**
+ * Where a cover is kept: the name plus a version, `<date>-<version>.<ext>`, fresh for every cover
+ * (bug, 2026-12-15). A replaced cover used to overwrite the same file, so its address never
+ * changed and phones and the CDN kept showing the old picture.
+ */
+export function versionedCoverPath(
+  date: string,
+  special: string | null,
+  type: CoverType,
+  version: string,
+): string {
+  return `${coverPath(date, special, type).replace(/\.[a-z]+$/, '')}-${version}.${coverExtension(type)}`;
 }

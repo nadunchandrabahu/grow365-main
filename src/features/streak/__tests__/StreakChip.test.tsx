@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
 
+import { CHIP_TIP_MS } from '@/features/home/components/HomeScreen';
 import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
 import { seenStreakKey } from '@/features/streak/lib/seenStreakStore';
 
@@ -124,6 +125,28 @@ describe('streak chip', () => {
     expect(
       await screen.findByLabelText('No streak yet. Read today’s study to start one.'),
     ).toHaveTextContent('0');
+  });
+
+  it('a tap says what the streak means, for a moment (2026-12-15)', async () => {
+    await openHome();
+    const chip = await screen.findByTestId('streak-chip');
+    expect(screen.queryByTestId('home-chip-tip')).toBeNull();
+    jest.useFakeTimers();
+    await fireEvent.press(chip);
+    expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
+      '2-day streak. Read today’s study to keep it going.',
+    );
+    await act(async () => jest.advanceTimersByTime(CHIP_TIP_MS));
+    expect(screen.queryByTestId('home-chip-tip')).toBeNull();
+  });
+
+  it('a tap with no streak says how to start one', async () => {
+    streakIs(0, 0, false);
+    await openHome();
+    await fireEvent.press(await screen.findByTestId('streak-chip'));
+    expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
+      'No streak yet. Read today’s study to start one.',
+    );
   });
 
   it('shows a placeholder while loading', async () => {

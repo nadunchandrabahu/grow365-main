@@ -286,7 +286,7 @@ export function practiceErrorMessage(error: unknown): string {
     return 'You’re offline. Your note is still here. Share it when you’re connected.';
   const message = rpcMessage(error);
   if (message === 'I_DID_IT_TODAY')
-    return 'You’ve already said “I did it” today. You can share your next one tomorrow.';
+    return 'You’ve already said “Did it” today. You can share your next one tomorrow.';
   if (message === 'I_DID_IT_LIMIT')
     return 'You’ve shared 10 times in the last hour. Wait a little, then share this one.';
   if (message === 'BLOCKED_CONTENT')
@@ -295,8 +295,7 @@ export function practiceErrorMessage(error: unknown): string {
     return 'You’re no longer in one of these groups. Close this and open it again to see your groups.';
   if (message === 'STUDY_NOT_ACCESSIBLE') return 'This study can’t be shared now.';
   if (message === 'READ_ONLY_GROUP') return READ_ONLY_GROUP;
-  if (message === 'INVALID_INPUT')
-    return 'Say how you put it into practice, in up to 1,000 characters.';
+  if (message === 'INVALID_INPUT') return 'Keep your note to 1,000 characters or fewer.';
   return 'We couldn’t share it. Try again.';
 }
 

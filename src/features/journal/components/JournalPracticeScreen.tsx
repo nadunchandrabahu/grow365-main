@@ -53,7 +53,7 @@ export function JournalPracticeScreen() {
             style={[typography.body, styles.centeredText, { color: colors.text }]}
           >
             {practice.data === null
-              ? 'This “I did it” no longer exists.'
+              ? 'This “Did it” no longer exists.'
               : isOfflineError(practice.error)
                 ? 'You’re offline. Connect to the internet to see this.'
                 : 'We couldn’t load this.'}
@@ -85,7 +85,7 @@ function PracticePage({ item }: { item: JournalItem }) {
 
   const onDelete = () =>
     confirm({
-      title: 'Delete this “I did it”?',
+      title: 'Delete this “Did it”?',
       message: shared
         ? 'It comes off your count and out of the groups you shared it with. This can’t be undone.'
         : 'It comes off your count. This can’t be undone.',
@@ -135,15 +135,21 @@ function PracticePage({ item }: { item: JournalItem }) {
 
         {item.study ? <StudyLink item={item} /> : null}
 
-        <View
-          style={[styles.quote, { paddingLeft: spacing.lg, borderLeftColor: colors.accent }]}
-          accessible
-          accessibilityLabel={`What you did: ${item.body}`}
-        >
-          <Text testID="journal-practice-note" style={[typography.heading, { color: colors.text }]}>
-            {item.body}
-          </Text>
-        </View>
+        {/* The note is optional (2026-12-15): with no words there's no quote. */}
+        {item.body.trim() ? (
+          <View
+            style={[styles.quote, { paddingLeft: spacing.lg, borderLeftColor: colors.accent }]}
+            accessible
+            accessibilityLabel={`What you did: ${item.body}`}
+          >
+            <Text
+              testID="journal-practice-note"
+              style={[typography.heading, { color: colors.text }]}
+            >
+              {item.body}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={{ gap: spacing.sm }}>
           <Text accessibilityRole="header" style={[typography.label, { color: colors.text }]}>
@@ -195,7 +201,7 @@ function PracticePage({ item }: { item: JournalItem }) {
           <Button
             testID="journal-practice-delete"
             variant="link"
-            label="Delete this “I did it”"
+            label="Delete this “Did it”"
             busy={remove.isPending}
             onPress={onDelete}
           />

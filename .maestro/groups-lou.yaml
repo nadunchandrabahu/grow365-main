@@ -76,6 +76,78 @@ env:
 - setDarkMode: disabled
 - waitForAnimationToEnd
 
+# Links in updates (2026-12-15): a page's card, and a YouTube video that plays here and goes
+# full screen. The local seed holds both previews (the link-preview function saves them while a
+# poster writes). Needs the emulator online for YouTube.
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: 'This Sunday at Grow: https://www.example.org/easter'
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: bob@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      BODY: 'Our Easter message https://youtu.be/jNQXAC9IVRw'
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video
+    timeout: 15000
+    label: The video update arrives with its player card
+- assertVisible: Me at the zoo
+- assertVisible: Our Easter message
+- takeScreenshot: screens/groups-lou-video-light
+- scrollUntilVisible:
+    element:
+      id: feed-post-1-preview
+    centerElement: true
+- assertVisible: Easter Sunday at Grow
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-link-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-link-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: feed-post-0-video-play
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: feed-post-0-video-play
+- extendedWaitUntil:
+    visible:
+      id: feed-post-0-video-player
+    timeout: 10000
+    label: The video plays in the update
+- evalScript: ${ (function () { var end = Date.now() + 8000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-video-playing-light
+- tapOn:
+    id: feed-post-0-video-full-screen
+- extendedWaitUntil:
+    visible:
+      id: video-screen
+    timeout: 10000
+    label: Full screen, from the same moment
+- assertVisible: Me at the zoo
+- evalScript: ${ (function () { var end = Date.now() + 8000; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/groups-lou-video-full
+- tapOn:
+    id: video-close
+- extendedWaitUntil:
+    visible:
+      id: group-info
+    timeout: 10000
+    label: Back to the updates
+
 # Group info: mute and report; no members, settings or leaving.
 - tapOn:
     id: group-info

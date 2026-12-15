@@ -559,7 +559,7 @@ describe('StudyReaderScreen full-screen reading', () => {
 // shows "Done today" once today's is done (one a day).
 describe('StudyReaderScreen "I did it"', () => {
   // The bars slide away after 5 s of full-screen reading; the tile is still there.
-  const didIt = () => screen.getByRole('button', { name: 'I did it', includeHiddenElements: true });
+  const didIt = () => screen.getByRole('button', { name: 'Did it', includeHiddenElements: true });
   const ASLEEP = 'Unlocks after 20 seconds in the Practice section';
   const AWAKE = 'Tell your groups how you put this study into practice';
   const DONE = 'You did it for this study today. You can share your next one tomorrow.';
@@ -582,14 +582,14 @@ describe('StudyReaderScreen "I did it"', () => {
     await openReader();
     await screen.findByRole('button', { name: 'Save this study' });
     const bar = screen.getByTestId('reader-bar');
-    const words = ['Journal', 'Save', 'I did it'].map((word) => screen.getByText(word));
+    const words = ['Journal', 'Save', 'Did it'].map((word) => screen.getByText(word));
     for (const word of words) expect(bar).toContainElement(word);
     expect(
       screen
         .getAllByRole('button')
         .map((b) => b.props.accessibilityLabel)
         .slice(-3),
-    ).toEqual(['Write a journal entry about this study', 'Save this study', 'I did it']);
+    ).toEqual(['Write a journal entry about this study', 'Save this study', 'Did it']);
   });
 
   it('sleeps until Practice is reached, and a tap says how to wake it', async () => {
@@ -727,11 +727,18 @@ describe('StudyReaderScreen "I did it"', () => {
     await pageSays('{"type":"section","practice":true}');
     await advance(20_100);
     await waitFor(() => expect(state()).toBe(USED));
-    expect(didIt()).toBeDisabled();
+    // Greyed out, but a tap says why (the human's request, 2026-12-15).
+    expect(didIt()).not.toBeDisabled();
     expect(screen.queryByText('Done today')).toBeNull();
-    expect(screen.getByText('I did it')).toBeOnTheScreen();
+    expect(screen.getByText('Did it')).toBeOnTheScreen();
     expect(mark('reader-did-it-used')).toBeOnTheScreen();
     expect(mark('reader-did-it-tick')).toBeNull();
+    await fireEvent.press(didIt());
+    expect(screen).toHavePathname(`/study/${STUDY_ID}`);
+    expect(await screen.findByTestId('reader-did-it-practiced')).toHaveTextContent(
+      'You’ve already practiced today. Come back tomorrow.',
+    );
+    expect(screen.queryByTestId('reader-did-it-locked')).toBeNull();
   });
 
   it('ignores Practice news from another page', async () => {

@@ -72,3 +72,12 @@ Deno.test('an "I did it" says who did it, on its own channel, opening Discussion
   assertEquals(push.channelId, 'group-practice');
   assertEquals(push.data.tab, 'message');
 });
+
+Deno.test(
+  'a "Did it" with no words says just who did it (the note is optional, 2026-12-15)',
+  () => {
+    const push = composePush({ ...POST, kind: 'practice', tab: 'message', body: '' });
+    assertEquals(push.body, 'Bob did it');
+    assertEquals(push.channelId, 'group-practice');
+  },
+);

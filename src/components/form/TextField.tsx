@@ -17,6 +17,11 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'accessibilityLabel'
   password?: boolean;
   /** For long writing (group posts, task 4.3): the field starts this tall and grows. */
   minHeight?: number;
+  /**
+   * The field can be left empty (2026-12-15): its placeholder says so inside the box and goes the
+   * moment the box is focused, and screen readers hear "(optional)" after the label.
+   */
+  optional?: boolean;
   ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
@@ -32,6 +37,7 @@ export function TextField({
   password = false,
   editable = true,
   minHeight,
+  optional = false,
   ref,
   onFocus,
   onBlur,
@@ -67,7 +73,7 @@ export function TextField({
         <TextInput
           ref={ref}
           testID={testID}
-          accessibilityLabel={label}
+          accessibilityLabel={optional ? `${label} (optional)` : label}
           accessibilityHint={describedBy}
           aria-invalid={error !== undefined}
           editable={editable}
@@ -78,6 +84,7 @@ export function TextField({
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           {...inputProps}
+          placeholder={optional && focused ? undefined : inputProps.placeholder}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);

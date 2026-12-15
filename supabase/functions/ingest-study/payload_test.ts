@@ -1,6 +1,12 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.13';
 
-import { coverPath, normaliseExpressUrl, parseRequest } from './payload.ts';
+import {
+  coverPath,
+  incomingCoverPath,
+  normaliseExpressUrl,
+  parseRequest,
+  versionedCoverPath,
+} from './payload.ts';
 
 const SAMPLE = 'https://new.express.adobe.com/webpage/elcHmRtsp0EJh';
 
@@ -193,3 +199,22 @@ Deno.test('coverPath keeps daily covers as they were and names specials apart', 
   assertEquals(coverPath('2027-03-28', 'Pâques', 'image/webp'), '2027-03-28-paques.webp');
   assertEquals(coverPath('2027-03-28', '復活節', 'image/jpeg'), '2027-03-28-special.jpg');
 });
+
+Deno.test(
+  'every cover gets its own name, and uploads arrive in incoming/ (bug, 2026-12-15)',
+  () => {
+    assertEquals(
+      versionedCoverPath('2026-12-25', null, 'image/jpeg', '3f9a1c2e'),
+      '2026-12-25-3f9a1c2e.jpg',
+    );
+    assertEquals(
+      versionedCoverPath('2026-12-25', 'Christmas', 'image/webp', '3f9a1c2e'),
+      '2026-12-25-christmas-3f9a1c2e.webp',
+    );
+    assertEquals(incomingCoverPath('2026-12-25', null, 'image/png'), 'incoming/2026-12-25.png');
+    assertEquals(
+      incomingCoverPath('2027-01-01', 'New Year!', 'image/jpeg'),
+      'incoming/2027-01-01-new-year.jpg',
+    );
+  },
+);

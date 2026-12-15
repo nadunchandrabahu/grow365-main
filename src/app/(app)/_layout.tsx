@@ -91,6 +91,10 @@ export default function AppLayout() {
           name="groups/scan"
           options={{ headerShown: false, presentation: 'fullScreenModal' }}
         />
+        <Stack.Screen
+          name="video/[id]"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+        />
         <Stack.Screen name="report" options={sheetOptions} />
         <Stack.Screen name="moderation" options={headerOptions} />
       </Stack.Protected>

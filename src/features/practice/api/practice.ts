@@ -22,11 +22,10 @@ function today(): string {
 /** The note's limits, as the server checks them (private.valid_practice_note, R13). */
 export const PRACTICE_NOTE_MAX = 1000;
 
-/** The note: required, not only spaces, at most 1,000 characters (R13). */
+/** The note: optional (2026-12-15; blank is saved as no words), at most 1,000 characters (R13). */
 export const practiceNoteSchema = z
   .string()
   .trim()
-  .min(1, 'Say how you put it into practice.')
   .max(
     PRACTICE_NOTE_MAX,
     `Keep it to ${PRACTICE_NOTE_MAX.toLocaleString('en')} characters or fewer.`,

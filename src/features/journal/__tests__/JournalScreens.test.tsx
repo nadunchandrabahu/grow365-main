@@ -223,7 +223,7 @@ describe('Journal tab', () => {
   });
 });
 
-describe('“I did it”s in the journal (6.1o)', () => {
+describe('“Did it”s in the journal (6.1o)', () => {
   beforeEach(() => {
     fake.rpcResults.journal_feed = { data: MIXED_FEED, error: null };
     fake.rpcResults.practice_status = {
@@ -243,7 +243,7 @@ describe('“I did it”s in the journal (6.1o)', () => {
     const journal = await openJournal();
     const shared = await within(journal).findByTestId('journal-did-it-1');
     expect(shared).toHaveAccessibleName(
-      '“I did it” from Sunday 29 November, about Walking in the Light. Shared with Family Study and 1 more',
+      '“Did it” from Sunday 29 November, about Walking in the Light. Shared with Family Study and 1 more',
     );
     expect(within(shared).getByText('Put into practice')).toBeOnTheScreen();
     expect(within(shared).getByText('I called my sister and said sorry.')).toBeOnTheScreen();
@@ -257,7 +257,22 @@ describe('“I did it”s in the journal (6.1o)', () => {
     );
   });
 
-  it('shows all, only notes or only “I did it”s', async () => {
+  it('shows one with no words by its study, with no empty quote (the note is optional)', async () => {
+    fake.rpcResults.journal_feed = { data: [{ ...PRACTICE_PRIVATE, body: '' }], error: null };
+    const journal = await openJournal();
+    const row = await within(journal).findByTestId('journal-did-it-0');
+    expect(within(row).getByText('Put into practice')).toBeOnTheScreen();
+    // The study takes the words' place, once.
+    expect(within(row).getAllByText('Walking in the Light')).toHaveLength(1);
+    expect(within(row).getByText('Just for you')).toBeOnTheScreen();
+    await fireEvent.press(row);
+    const page = within(await screen.findByTestId('journal-practice-screen'));
+    expect(page.getByRole('header', { name: 'You put it into practice' })).toBeOnTheScreen();
+    expect(page.queryByTestId('journal-practice-note')).toBeNull();
+    expect(page.getByRole('header', { name: 'Just for you' })).toBeOnTheScreen();
+  });
+
+  it('shows all, only notes or only “Did it”s', async () => {
     const journal = await openJournal();
     await within(journal).findByTestId('journal-did-it-1');
     const all = within(journal).getByRole('radio', { name: 'Show everything' });
@@ -265,8 +280,8 @@ describe('“I did it”s in the journal (6.1o)', () => {
     expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: undefined });
 
     fake.rpcResults.journal_feed = { data: [PRACTICE_SHARED, PRACTICE_PRIVATE], error: null };
-    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “I did it”s' }));
-    expect(within(journal).getByRole('radio', { name: 'Show only “I did it”s' })).toBeChecked();
+    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “Did it”s' }));
+    expect(within(journal).getByRole('radio', { name: 'Show only “Did it”s' })).toBeChecked();
     await waitFor(() =>
       expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: 'practice' }),
     );
@@ -282,11 +297,11 @@ describe('“I did it”s in the journal (6.1o)', () => {
     expect(within(journal).queryByTestId(/journal-did-it-/)).toBeNull();
   });
 
-  it('says what goes there when there are no “I did it”s yet', async () => {
+  it('says what goes there when there are no “Did it”s yet', async () => {
     const journal = await openJournal();
     await within(journal).findByTestId('journal-did-it-1');
     fake.rpcResults.journal_feed = { data: [], error: null };
-    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “I did it”s' }));
+    await fireEvent.press(within(journal).getByRole('radio', { name: 'Show only “Did it”s' }));
     expect(await within(journal).findByText('Nothing put into practice yet')).toBeOnTheScreen();
     // The chips stay, to go back.
     expect(within(journal).getByRole('radio', { name: 'Show everything' })).toBeOnTheScreen();
@@ -325,14 +340,14 @@ describe('“I did it”s in the journal (6.1o)', () => {
 
   it('deletes one after confirming: off the count and out of its groups', async () => {
     const page = within(await openPractice(1));
-    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “Did it”' }));
     await expectDialog(
-      'Delete this “I did it”?',
+      'Delete this “Did it”?',
       'It comes off your count and out of the groups you shared it with. This can’t be undone.',
     );
     await answerDialog('Cancel');
     expect(rpcCalls('delete_practice')).toHaveLength(0);
-    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “Did it”' }));
     await answerDialog('Delete');
     await waitFor(() =>
       expect(rpcCalls('delete_practice')[0]?.[1]).toEqual({ p_practice_id: ID(5) }),
@@ -342,8 +357,8 @@ describe('“I did it”s in the journal (6.1o)', () => {
 
   it('deleting a private one only mentions the count', async () => {
     const page = within(await openPractice(2));
-    await fireEvent.press(page.getByRole('link', { name: 'Delete this “I did it”' }));
-    await expectDialog('Delete this “I did it”?', 'It comes off your count. This can’t be undone.');
+    await fireEvent.press(page.getByRole('link', { name: 'Delete this “Did it”' }));
+    await expectDialog('Delete this “Did it”?', 'It comes off your count. This can’t be undone.');
   });
 
   it('says so when it no longer exists', async () => {
@@ -353,7 +368,7 @@ describe('“I did it”s in the journal (6.1o)', () => {
         : (fake.rpcResults[name] ?? { data: null, error: null }),
     );
     await renderRouter(APP_ROUTES, { initialUrl: `/journal/practice/${ID(99)}` });
-    expect(await screen.findByText('This “I did it” no longer exists.')).toBeOnTheScreen();
+    expect(await screen.findByText('This “Did it” no longer exists.')).toBeOnTheScreen();
   });
 
   it('explains when it can’t load offline, and tries again', async () => {

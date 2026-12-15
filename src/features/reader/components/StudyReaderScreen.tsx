@@ -42,6 +42,7 @@ import { homeKeys, type HomePage, useHomePages } from '@/features/home/api/homeS
 import { keptWithoutBookmark, useMyLibrary, useSetBookmark } from '@/features/library/api/library';
 import { useMarkReminderOfferDue } from '@/features/notifications/api/reminderOffer';
 import { doneTodayFor, usePracticeStatus } from '@/features/practice/api/practice';
+import { PRACTICED_TODAY } from '@/features/practice/components/CardDidItButton';
 import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { usePracticeRead, usePracticeTimer } from '@/features/practice/hooks/usePracticeReads';
 import { recordStudyView, type ReaderStudy, useStudy } from '@/features/reader/api/study';
@@ -484,8 +485,9 @@ function ReadingBar({
     const timer = setTimeout(() => setLockedHint(0), LOCKED_HINT_MS);
     return () => clearTimeout(timer);
   }, [lockedHint]);
-  // Waking makes the explanation moot (React's "adjust state when a prop changes" pattern).
-  if (didItState !== 'asleep' && didItState !== 'counting' && lockedHint !== 0) setLockedHint(0);
+  // Waking or finishing makes the explanation moot (React's "adjust state when a prop changes"
+  // pattern). A greyed-out tile keeps it: its tap says today's is done (2026-12-15).
+  if ((didItState === 'awake' || didItState === 'done') && lockedHint !== 0) setLockedHint(0);
   return (
     // The slide (outer) and the rise on arrival and colour change (inner) are separate layers.
     <Animated.View
@@ -495,9 +497,7 @@ function ReadingBar({
       onTouchStart={onTouch}
       style={[styles.barDock, motion]}
     >
-      {lockedHint !== 0 && !hidden ? (
-        <LockedHint key={lockedHint} counting={didItState === 'counting'} />
-      ) : null}
+      {lockedHint !== 0 && !hidden ? <LockedHint key={lockedHint} state={didItState} /> : null}
       <Animated.View
         testID="reader-bar"
         entering={FadeInDown.duration(280).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
@@ -793,7 +793,7 @@ function JournalButton({ studyId, dark }: { studyId: string; dark: boolean }) {
  * then the brand orange, the padlock bursting into the bolt. Awake, it opens the sheet; asleep, a tap says how to wake it, so it stays pressable
  * (and its hint says so to a screen reader; a disabled state would stop the tap). Once today's is
  * done (one a day) it can't be used: on the study it was for it says "Done today" with a tick; on
- * any other it keeps "I did it", greyed out (6.1k). The server can't see the screen, so the
+ * any other it keeps "I did it", greyed out (6.1k), and a tap says today's is done (2026-12-15). The server can't see the screen, so the
  * 20 seconds are the app's alone; the one a day is the server's (R13).
  */
 function DidItButton({
@@ -831,7 +831,7 @@ function DidItButton({
   return (
     <BarButton
       testID="reader-did-it"
-      label={done ? 'Done today' : 'I did it'}
+      label={done ? 'Done today' : 'Did it'}
       hint={
         done
           ? 'You did it for this study today. You can share your next one tomorrow.'
@@ -841,7 +841,9 @@ function DidItButton({
               ? 'Tell your groups how you put this study into practice'
               : 'Unlocks after 20 seconds in the Practice section'
       }
-      disabled={done || used}
+      // Greyed out stays pressable, so a tap can say why (2026-12-15); its hint says it to a
+      // screen reader, as asleep.
+      disabled={done}
       faded={used}
       progress={awake || done || used ? undefined : progress}
       onPress={() =>
@@ -851,7 +853,7 @@ function DidItButton({
       }
       background={background}
       ink={ink}
-      word={done ? 'Done today' : 'I did it'}
+      word={done ? 'Done today' : 'Did it'}
       icon={
         // The state's testID sits on this plain wrapper: the mark itself is hidden from
         // accessibility (the tile's label speaks for it), and Maestro can't see hidden views.
@@ -881,12 +883,17 @@ function DidItButton({
   );
 }
 
-/** Above the bar for a moment when "I did it" is tapped asleep: how to wake it. */
-function LockedHint({ counting }: { counting: boolean }) {
+/**
+ * Above the bar for a moment when "I did it" is tapped asleep (how to wake it) or greyed out
+ * (today's is done: the human's request, 2026-12-15).
+ */
+function LockedHint({ state }: { state: DidItState }) {
   const { colors, spacing, radii, typography } = useTheme();
+  const counting = state === 'counting';
+  const used = state === 'used';
   return (
     <Animated.View
-      testID="reader-did-it-locked"
+      testID={used ? 'reader-did-it-practiced' : 'reader-did-it-locked'}
       pointerEvents="none"
       accessibilityLiveRegion="polite"
       entering={FadeInDown.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
@@ -907,18 +914,22 @@ function LockedHint({ counting }: { counting: boolean }) {
       >
         <Icon
           name={
-            counting
-              ? { ios: 'hourglass', android: 'hourglass_top' }
-              : { ios: 'arrow.down', android: 'arrow_downward' }
+            used
+              ? TICK
+              : counting
+                ? { ios: 'hourglass', android: 'hourglass_top' }
+                : { ios: 'arrow.down', android: 'arrow_downward' }
           }
           size={16}
           tintColor={colors.onScrim}
           fallback={null}
         />
         <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
-          {counting
-            ? 'Stay with Practice a little longer to say you did it'
-            : 'Scroll down to Practice to say you did it'}
+          {used
+            ? PRACTICED_TODAY
+            : counting
+              ? 'Stay with Practice a little longer to say you did it'
+              : 'Scroll down to Practice to say you did it'}
         </Text>
       </View>
     </Animated.View>

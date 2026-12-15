@@ -173,6 +173,7 @@ export function GroupHome({
         post.removedAt === null &&
         withinMinutes(new Date(post.createdAt), current, GROUP_LIMITS.editWindowMinutes)
       }
+      richLinks={updates}
       onAuthor={() => openPerson(post.authorId)}
       onStudy={() => post.studyId && openStudy(post.studyId)}
       onReply={

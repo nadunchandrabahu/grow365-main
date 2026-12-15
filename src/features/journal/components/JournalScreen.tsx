@@ -234,7 +234,7 @@ const SEGMENTS: Segment<JournalSegment>[] = [
 const FILTERS: { value: JournalFilter; label: string; testID: string }[] = [
   { value: 'all', label: 'All', testID: 'journal-filter-all' },
   { value: 'note', label: 'Notes', testID: 'journal-filter-notes' },
-  { value: 'practice', label: 'I did it', testID: 'journal-filter-did-it' },
+  { value: 'practice', label: 'Did it', testID: 'journal-filter-did-it' },
 ];
 
 /** All, Notes, I did it: small pills, the chosen one filled. Switching is instant (peers). */
@@ -261,7 +261,7 @@ function FilterChips({
                 ? 'Show everything'
                 : option.value === 'note'
                   ? 'Show only notes'
-                  : 'Show only “I did it”s'
+                  : 'Show only “Did it”s'
             }
             accessibilityState={{ checked: chosen }}
             onPress={() => onChange(option.value)}
@@ -366,7 +366,7 @@ function PracticeRow({ row, onPress }: { row: Row; onPress: () => void }) {
     <Pressable
       testID={`journal-did-it-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={`“I did it” from ${day.full}${title ? `, about ${title}` : ''}. ${where}`}
+      accessibilityLabel={`“Did it” from ${day.full}${title ? `, about ${title}` : ''}. ${where}`}
       accessibilityHint="Opens it"
       onPress={onPress}
       style={({ pressed }) => [
@@ -395,10 +395,11 @@ function PracticeRow({ row, onPress }: { row: Row; onPress: () => void }) {
         ]}
       >
         <Text style={[typography.label, { color: colors.textAccent }]}>Put into practice</Text>
+        {/* The note is optional (2026-12-15): with no words, the study takes their place. */}
         <Text numberOfLines={4} style={[typography.body, { color: colors.text }]}>
-          {excerpt}
+          {excerpt || (title ?? 'A study')}
         </Text>
-        {item.study ? (
+        {item.study && excerpt ? (
           <Text numberOfLines={1} style={[typography.caption, { color: colors.textMuted }]}>
             {title ?? 'A study'}
           </Text>
@@ -433,7 +434,7 @@ function EmptyJournal({ onWrite }: { onWrite: () => void }) {
       <Text style={[typography.heading, { color: colors.heading }]}>A place to write it down</Text>
       <Text style={[typography.body, { color: colors.text }]}>
         Note what stood out in a study, a prayer, or a question to come back to. Each time you say
-        “I did it”, it’s kept here too. Entries are private to you.
+        “Did it”, it’s kept here too. Entries are private to you.
       </Text>
       <View style={styles.start}>
         <Button testID="journal-new-first" label="Write your first entry" onPress={onWrite} />
@@ -466,7 +467,7 @@ function EmptyPractice() {
         Nothing put into practice yet
       </Text>
       <Text style={[typography.body, { color: colors.text }]}>
-        After you’ve spent time in a study’s Practice section, tap “I did it” and say how it went.
+        After you’ve spent time in a study’s Practice section, tap “Did it” and say how it went.
         It’s kept here, whether you share it with a group or not.
       </Text>
     </View>

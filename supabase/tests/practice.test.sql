@@ -102,7 +102,7 @@ select is((select count(*)::int from public.group_posts p where p.practice_id = 
   1, 'a group named twice gets one post');
 
 select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'), E'  \n ', '{}', '2026-11-18 13:33Z') $$,
-  'P0001', 'INVALID_INPUT', 'an empty note is refused');
+  'P0001', 'I_DID_IT_TODAY', 'a blank note isn''t refused (optional since 2026-12-15): it reaches the one-a-day check');
 select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), pg_temp.study('Today'), repeat('x', 1001), '{}', '2026-11-18 13:33Z') $$,
   'P0001', 'INVALID_INPUT', 'a note over 1,000 characters is refused');
 select throws_ok($$ select * from private.record_practice(pg_temp.u('olive'), null, 'No study', '{}', '2026-11-18 13:33Z') $$,

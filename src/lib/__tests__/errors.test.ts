@@ -295,14 +295,16 @@ describe('practiceErrorMessage ("I did it", task 6.1f)', () => {
   it('explains each refusal the server gives, offline, and anything else', () => {
     expect(practiceErrorMessage(server('I_DID_IT_LIMIT'))).toMatch(/10 times in the last hour/);
     expect(practiceErrorMessage(server('I_DID_IT_TODAY'))).toBe(
-      'You’ve already said “I did it” today. You can share your next one tomorrow.',
+      'You’ve already said “Did it” today. You can share your next one tomorrow.',
     );
     expect(practiceErrorMessage(server('BLOCKED_CONTENT'))).toMatch(/words this community/);
     expect(practiceErrorMessage(server('NOT_MEMBER'))).toMatch(/no longer in one of these groups/);
     expect(practiceErrorMessage(server('STUDY_NOT_ACCESSIBLE'))).toBe(
       'This study can’t be shared now.',
     );
-    expect(practiceErrorMessage(server('INVALID_INPUT'))).toMatch(/up to 1,000 characters/);
+    expect(practiceErrorMessage(server('INVALID_INPUT'))).toBe(
+      'Keep your note to 1,000 characters or fewer.',
+    );
     expect(
       practiceErrorMessage({ message: 'TypeError: Network request failed', code: '' }),
     ).toMatch(/You’re offline. Your note is still here/);

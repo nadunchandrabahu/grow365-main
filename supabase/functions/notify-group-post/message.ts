@@ -45,7 +45,8 @@ export function composePush(post: {
   const lead = post.kind === 'practice' ? `${author} did it` : author;
   return {
     title: post.groupName.trim() || 'Grow365',
-    body: `${lead}: ${snippet(post.body)}`,
+    // The note on a share is optional (2026-12-15): with no words it's just "Amy did it".
+    body: post.body.trim() ? `${lead}: ${snippet(post.body)}` : lead,
     data: { kind: 'group-post', groupId: post.groupId, postId: post.id, tab: post.tab },
     channelId: CHANNELS[post.kind],
   };

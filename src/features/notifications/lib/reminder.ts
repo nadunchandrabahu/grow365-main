@@ -50,7 +50,7 @@ const CHANNEL_SETTINGS = [
   },
   {
     id: CHANNELS.groupPractice,
-    name: 'Group “I did it”',
+    name: 'Group “Did it”',
     description: 'When someone in your groups shares how they put a study into practice.',
     importance: AndroidImportance.DEFAULT,
   },

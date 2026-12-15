@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -69,14 +69,21 @@ function useStoredSeen(userId: string | null) {
  * (about 1.2 s; only a fade with Reduce Motion), with one success haptic and a screen-reader
  * announcement.
  */
-export function StreakChip() {
+export function StreakChip({ onTip }: { onTip?: (text: string) => void }) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   // A different account starts from its own last-seen streak.
-  return <StreakChipView key={userId ?? 'signed-out'} userId={userId} />;
+  return <StreakChipView key={userId ?? 'signed-out'} userId={userId} onTip={onTip} />;
 }
 
-function StreakChipView({ userId }: { userId: string | null }) {
+function StreakChipView({
+  userId,
+  onTip,
+}: {
+  userId: string | null;
+  /** A tap says what the streak means (2026-12-15): the words a screen reader hears. */
+  onTip?: (text: string) => void;
+}) {
   const streak = useStreak();
   const focused = useIsFocused();
   const reduceMotion = useReducedMotion();
@@ -230,8 +237,16 @@ function StreakChipView({ userId }: { userId: string | null }) {
   const { todayCompleted } = streak.data;
   const done = todayCompleted && streak.data.current > 0;
   const foreground = done ? colors.onAccent : colors.heading;
+  const label = streakAccessibilityLabel(streak.data.current, todayCompleted);
   return (
-    <View>
+    // Not its own accessible element: the chip inside already says it all to a screen reader.
+    <Pressable
+      testID="streak-chip-tap"
+      accessible={false}
+      onPress={() => onTip?.(label)}
+      hitSlop={6}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
       <Ring progress={ringA} color={colors.accent} radius={radii.pill} />
       <Ring progress={ringB} color={colors.accent} radius={radii.pill} />
       <View pointerEvents="none" style={styles.burst}>
@@ -243,7 +258,7 @@ function StreakChipView({ userId }: { userId: string | null }) {
         testID="streak-chip"
         accessible
         accessibilityRole="text"
-        accessibilityLabel={streakAccessibilityLabel(streak.data.current, todayCompleted)}
+        accessibilityLabel={label}
         style={[
           styles.chip,
           {
@@ -271,7 +286,7 @@ function StreakChipView({ userId }: { userId: string | null }) {
           {streak.data.current}
         </Animated.Text>
       </Animated.View>
-    </View>
+    </Pressable>
   );
 }
 

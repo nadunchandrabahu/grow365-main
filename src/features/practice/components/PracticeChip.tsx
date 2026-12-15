@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -65,14 +65,21 @@ function useStoredSeen(userId: string | null) {
  * fade (about 500 ms), with one success haptic and a screen-reader announcement. With Reduce
  * Motion the chip only flashes orange.
  */
-export function PracticeChip() {
+export function PracticeChip({ onTip }: { onTip?: (text: string) => void }) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   // A different account starts from its own last-seen count.
-  return <PracticeChipView key={userId ?? 'signed-out'} userId={userId} />;
+  return <PracticeChipView key={userId ?? 'signed-out'} userId={userId} onTip={onTip} />;
 }
 
-function PracticeChipView({ userId }: { userId: string | null }) {
+function PracticeChipView({
+  userId,
+  onTip,
+}: {
+  userId: string | null;
+  /** A tap says what the count means (2026-12-15): the words a screen reader hears. */
+  onTip?: (text: string) => void;
+}) {
   const count = usePracticeCount();
   const focused = useIsFocused();
   const reduceMotion = useReducedMotion();
@@ -170,7 +177,14 @@ function PracticeChipView({ userId }: { userId: string | null }) {
 
   if (current === null || current < 1) return null;
   return (
-    <View>
+    // Not its own accessible element: the chip inside already says it all to a screen reader.
+    <Pressable
+      testID="practice-chip-tap"
+      accessible={false}
+      onPress={() => onTip?.(`${practiceCountLabel(current)}.`)}
+      hitSlop={6}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
       <View pointerEvents="none" style={styles.burst}>
         {SPARK_ANGLES.map((angle) => (
           <Spark key={angle} angle={angle} progress={sparks} color={colors.accent} />
@@ -208,7 +222,7 @@ function PracticeChipView({ userId }: { userId: string | null }) {
           {current}
         </Text>
       </Animated.View>
-    </View>
+    </Pressable>
   );
 }
 

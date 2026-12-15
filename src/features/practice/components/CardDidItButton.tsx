@@ -20,10 +20,13 @@ import { useTheme, withAlpha } from '@/theme';
 /** The same strong ease-out, for CSS transitions and for layout animations. */
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const EASE_OUT_CURVE = Easing.bezier(0.23, 1, 0.32, 1);
-/** How long the "how to wake it" bubble stays after a tap on a sleeping button. */
+/** How long the bubble stays after a tap on a sleeping or greyed-out button. */
 export const CARD_HINT_MS = 3000;
 
 type State = 'asleep' | 'awake' | 'done' | 'used';
+
+/** What a tap on a greyed-out button says (the human's request, 2026-12-15). */
+export const PRACTICED_TODAY = 'You’ve already practiced today. Come back tomorrow.';
 
 /** The tick on "Done today" (6.1k). */
 const TICK = { ios: 'checkmark', android: 'check' } as const;
@@ -35,7 +38,7 @@ const TICK = { ios: 'checkmark', android: 'check' } as const;
  * its 20 seconds on this phone, with a thin fill showing time already spent; a tap then says how to
  * unlock it. Awake, the brand orange; the padlock bursts into the bolt, once Home is in sight. Once today's is done (one a day, the server's rule), the card of the study it was
  * for says "Done today" with a tick, and every other card keeps "I did it", greyed out (6.1k, the
- * human's choice); none can be used.
+ * human's choice); none can be used, and a tap on a greyed-out one says today's is done.
  */
 export function CardDidItButton({
   testKey,
@@ -62,11 +65,11 @@ export function CardDidItButton({
   }, [hint]);
 
   const state: State = doneTodayFor(status.data, studyId) ?? (read ? 'awake' : 'asleep');
-  // Waking or finishing makes the explanation moot ("adjust state when a prop changes").
-  if (state !== 'asleep' && hint !== 0) setHint(0);
   const awake = state === 'awake';
   const done = state === 'done';
   const used = state === 'used';
+  // Waking or finishing makes the explanation moot ("adjust state when a prop changes").
+  if ((awake || done) && hint !== 0) setHint(0);
   const finished = done || used;
   const ink = awake ? colors.onAccent : done ? colors.link : colors.textMuted;
   const slop = Math.ceil((minTouchTarget - PILL_HEIGHT) / 2);
@@ -96,14 +99,14 @@ export function CardDidItButton({
           ]}
         >
           <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
-            Open the study and stay with Practice for 20 seconds first
+            {used ? PRACTICED_TODAY : 'Open the study and stay with Practice for 20 seconds first'}
           </Text>
         </Animated.View>
       ) : null}
       <Pressable
         testID={`home-did-it-${testKey}`}
         accessibilityRole="button"
-        accessibilityLabel={`${done ? 'Done today' : 'I did it'}: ${name}`}
+        accessibilityLabel={`${done ? 'Done today' : 'Did it'}: ${name}`}
         accessibilityHint={
           done
             ? 'You did it for this study today. You can share your next one tomorrow.'
@@ -113,8 +116,10 @@ export function CardDidItButton({
                 ? 'Tell your groups how you put this study into practice'
                 : 'Unlocks after 20 seconds in this study’s Practice section'
         }
-        accessibilityState={finished ? { disabled: true } : undefined}
-        disabled={finished}
+        // Greyed out stays pressable, so a tap can say why (2026-12-15); its hint says it to a
+        // screen reader, as asleep.
+        accessibilityState={done ? { disabled: true } : undefined}
+        disabled={done}
         onPress={() =>
           awake
             ? router.push({ pathname: '/study/did-it/[id]', params: { id: studyId } })
@@ -182,7 +187,7 @@ export function CardDidItButton({
               numberOfLines={1}
               maxFontSizeMultiplier={1.4}
             >
-              {done ? 'Done today' : 'I did it'}
+              {done ? 'Done today' : 'Did it'}
             </Text>
           </Animated.View>
         )}

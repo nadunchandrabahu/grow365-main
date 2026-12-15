@@ -10,6 +10,8 @@ import type {
   Prayed,
 } from '@/features/groups/api/discussion';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
+import { LinkedText } from '@/features/links/components/LinkedText';
+import { PostText } from '@/features/links/components/PostText';
 import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { postTimeLabel, practiceStudyLabel } from '@/lib/dates';
 import { specialStudyName } from '@/lib/specials';
@@ -36,6 +38,11 @@ type Props = {
   /** An "I did it" share's study (6.1f), when the server sent it. */
   practice?: PracticeStudy | null;
   canEdit: boolean;
+  /**
+   * Lou's updates (2026-12-15): a post's first link also shows as a YouTube video or a page
+   * preview. Links are tappable in every group.
+   */
+  richLinks?: boolean;
   onAuthor: () => void;
   onStudy: () => void;
   onReply?: () => void;
@@ -66,6 +73,7 @@ export function PostItem({
   onPray,
   practice = null,
   canEdit,
+  richLinks = false,
   onAuthor,
   onStudy,
   onReply,
@@ -150,9 +158,13 @@ export function PostItem({
             }
           />
         ) : (
-          <Text selectable style={[typography.body, { color: colors.text }]}>
-            {post.body}
-          </Text>
+          <PostText
+            text={post.body}
+            testID={testID}
+            postId={post.id}
+            rich={richLinks}
+            style={[typography.body, { color: colors.text }]}
+          />
         )}
         {post.studyId && !removed && !share ? (
           <StudyLink testID={`${testID}-study`} title={linkTitle} onPress={onStudy} />
@@ -282,9 +294,14 @@ function PracticeCard({
           {practiceHeadline(name, study)}
         </Text>
       </View>
-      <Text selectable style={[typography.body, { color: colors.text }]}>
-        {body}
-      </Text>
+      {/* The note is optional (2026-12-15): with no words, the headline and study say it all. */}
+      {body.trim() ? (
+        <LinkedText
+          text={body}
+          testID={`${testID}-note`}
+          style={[typography.body, { color: colors.text }]}
+        />
+      ) : null}
       {studyLink}
     </View>
   );

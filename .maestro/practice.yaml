@@ -215,8 +215,12 @@ env:
 - takeScreenshot: screens/practice-sheet-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+# The note is optional (2026-12-15): the box says so inside, until it's tapped.
+- assertVisible: 'Optional: a few words on how it went'
 - tapOn:
     id: did-it-note
+- assertNotVisible: 'Optional: a few words on how it went'
+- takeScreenshot: screens/practice-sheet-focused-light
 - inputText: I thanked my neighbour instead of complaining.
 - hideKeyboard
 # 6.1o: no group starts chosen; tapping their one group chooses it.
@@ -315,6 +319,21 @@ env:
 - takeScreenshot: screens/practice-home-chip-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+# A tap on either chip says what it means, under the pair, for 3 s (2026-12-15). Don't wait
+# for the screen to settle after the tap: Maestro is slow here and the tip would be gone.
+- tapOn:
+    id: practice-chip
+    waitToSettleTimeoutMs: 200
+- assertVisible: 'You’ve put 1 study into practice.'
+- takeScreenshot: screens/home-chip-tip-practice-light
+- tapOn:
+    id: streak-chip
+    waitToSettleTimeoutMs: 200
+- assertVisible:
+    id: home-chip-tip
+    label: The streak's tip replaces the count's
+- assertNotVisible: 'You’ve put 1 study into practice.'
+- takeScreenshot: screens/home-chip-tip-streak-light
 
 # 6.1k: tomorrow's card keeps "I did it", greyed out and unusable. Its dot, not a swipe: a fast
 # swipe can fly past it to a special's card (6.1g).
@@ -329,9 +348,18 @@ env:
       id: home-did-it-used-1
     timeout: 10000
     label: Tomorrow's card is greyed out
+# Greyed out but tappable (2026-12-15): a tap says today's is done, and nothing opens.
 - assertVisible:
     id: home-did-it-1
-    enabled: false
+    enabled: true
+- tapOn:
+    id: home-did-it-1
+- assertVisible:
+    id: home-did-it-hint-1
+    label: The greyed-out button says today's is done
+- assertVisible: 'You’ve already practiced today. Come back tomorrow.'
+- assertNotVisible:
+    id: did-it-sheet
 - takeScreenshot: screens/practice-home-used-light
 - tapOn:
     id: home-dot-0

@@ -89,7 +89,7 @@ export function PostActionsSheet() {
   const confirmDelete = () =>
     confirm({
       title: share
-        ? 'Delete your “I did it”?'
+        ? 'Delete your “Did it”?'
         : own
           ? 'Delete your post?'
           : `Delete ${authorName}’s post?`,
@@ -122,20 +122,24 @@ export function PostActionsSheet() {
         accessory={<MemberAvatar name={authorName} url={author?.avatarUrl ?? null} size={44} />}
       />
       {/* The post itself, quoted, so it's clear which one these actions are for. */}
-      <View
-        style={[
-          styles.quote,
-          {
-            borderLeftColor: colors.accent,
-            paddingLeft: spacing.md,
-            marginTop: -spacing.xs,
-          },
-        ]}
-      >
-        <Text numberOfLines={3} style={[typography.body, { color: colors.textMuted }]}>
-          {current.body}
-        </Text>
-      </View>
+      {/* A "Did it" with no words (2026-12-15) has nothing to quote. */}
+      {current.body.trim() ? (
+        <View
+          testID="post-actions-quote"
+          style={[
+            styles.quote,
+            {
+              borderLeftColor: colors.accent,
+              paddingLeft: spacing.md,
+              marginTop: -spacing.xs,
+            },
+          ]}
+        >
+          <Text numberOfLines={3} style={[typography.body, { color: colors.textMuted }]}>
+            {current.body}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ gap: spacing.md }}>
         {!own ? (
           <InfoCard>

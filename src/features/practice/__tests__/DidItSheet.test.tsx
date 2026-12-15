@@ -79,7 +79,7 @@ afterEach(() => jest.restoreAllMocks());
 
 async function openSheet() {
   await renderRouter(APP_ROUTES, { initialUrl: `/study/did-it/${STUDY_ID}` });
-  return await screen.findByLabelText('How did you put this into practice?');
+  return await screen.findByLabelText('How did you put this into practice? (optional)');
 }
 const recordCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'record_practice');
 const chip = (name: string) => screen.getByRole('checkbox', { name: `Share with ${name}` });
@@ -91,7 +91,7 @@ describe('DidItSheet', () => {
     expect(screen.getByText('Sunday 29 November')).toBeOnTheScreen();
     expect(
       screen.getByText(
-        'Say how you put “Walking in the Light” into practice. It’s saved to your journal.',
+        'It’s saved to your journal. Add how you put “Walking in the Light” into practice, if you like.',
       ),
     ).toBeOnTheScreen();
     expect(
@@ -112,7 +112,7 @@ describe('DidItSheet', () => {
     expect(chip('Family Study')).toBeChecked();
     expect(screen.getByText('You and the groups you choose will see this.')).toBeOnTheScreen();
     await fireEvent.changeText(
-      screen.getByLabelText('How did you put this into practice?'),
+      screen.getByLabelText('How did you put this into practice? (optional)'),
       '  I called my sister and said sorry.  ',
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Save and share with 2 groups' }));
@@ -168,7 +168,7 @@ describe('DidItSheet', () => {
       screen.getByText('Only you will see this, unless you share it below.'),
     ).toBeOnTheScreen();
     await fireEvent.changeText(
-      screen.getByLabelText('How did you put this into practice?'),
+      screen.getByLabelText('How did you put this into practice? (optional)'),
       'Forgave a friend.',
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
@@ -198,7 +198,7 @@ describe('DidItSheet', () => {
     await openSheet();
     await screen.findByRole('checkbox', { name: 'Share with Family Study' });
     await fireEvent.changeText(
-      screen.getByLabelText('How did you put this into practice?'),
+      screen.getByLabelText('How did you put this into practice? (optional)'),
       'Forgave a friend.',
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
@@ -222,7 +222,7 @@ describe('DidItSheet', () => {
       ),
     ).toBeOnTheScreen();
     await fireEvent.changeText(
-      screen.getByLabelText('How did you put this into practice?'),
+      screen.getByLabelText('How did you put this into practice? (optional)'),
       'Prayed for my boss.',
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
@@ -230,31 +230,51 @@ describe('DidItSheet', () => {
     expect(practiceCountLine(1)).toBe('That’s your first time putting a study into practice.');
   });
 
-  it('asks for a note before sharing (blank or only spaces)', async () => {
+  it('says the note is optional inside the box, until the box is tapped', async () => {
+    const field = await openSheet();
+    expect(field.props.placeholder).toBe('Optional: a few words on how it went');
+    await fireEvent(field, 'focus');
+    expect(
+      screen.getByLabelText('How did you put this into practice? (optional)').props.placeholder,
+    ).toBeUndefined();
+    await fireEvent(field, 'blur');
+    expect(
+      screen.getByLabelText('How did you put this into practice? (optional)').props.placeholder,
+    ).toBe('Optional: a few words on how it went');
+  });
+
+  it.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+  ])('saves with no words when the note is %s (the note is optional)', async (_, text) => {
     await openSheet();
     await screen.findByRole('checkbox', { name: 'Share with Family Study' });
-    await fireEvent.changeText(screen.getByLabelText('How did you put this into practice?'), '   ');
+    await fireEvent.changeText(
+      screen.getByLabelText('How did you put this into practice? (optional)'),
+      text,
+    );
     await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
-    expect(await screen.findByText('Say how you put it into practice.')).toBeOnTheScreen();
-    expect(recordCalls()).toHaveLength(0);
+    await waitFor(() => expect(recordCalls()).toHaveLength(1));
+    expect(recordCalls()[0]?.[1]).toEqual({ p_study_id: STUDY_ID, p_note: '', p_group_ids: [] });
+    expect(await screen.findByRole('header', { name: 'Saved to your journal' })).toBeOnTheScreen();
   });
 
   it.each([
     [serverError('I_DID_IT_LIMIT'), /10 times in the last hour/],
-    [serverError('I_DID_IT_TODAY'), /already said “I did it” today/],
+    [serverError('I_DID_IT_TODAY'), /already said “Did it” today/],
     [serverError('BLOCKED_CONTENT'), /words this community doesn’t allow/],
     [OFFLINE, /You’re offline. Your note is still here/],
   ])('keeps the note and explains a refusal (%#)', async (error, message) => {
     fake.rpcResults.record_practice = { data: null, error };
     await openSheet();
     await screen.findByRole('checkbox', { name: 'Share with Family Study' });
-    const field = screen.getByLabelText('How did you put this into practice?');
+    const field = screen.getByLabelText('How did you put this into practice? (optional)');
     await fireEvent.changeText(field, 'Gave my lunch away.');
     await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
     expect(await screen.findByText(message)).toBeOnTheScreen();
-    expect(screen.getByLabelText('How did you put this into practice?').props.value).toBe(
-      'Gave my lunch away.',
-    );
+    expect(
+      screen.getByLabelText('How did you put this into practice? (optional)').props.value,
+    ).toBe('Gave my lunch away.');
     expect(screen.queryByRole('header', { name: /Saved/ })).toBeNull();
   });
 
@@ -275,6 +295,6 @@ describe('DidItSheet', () => {
     fake.rpcResults.get_study = { data: null, error: serverError('STUDY_NOT_ACCESSIBLE') };
     await renderRouter(APP_ROUTES, { initialUrl: `/study/did-it/${STUDY_ID}` });
     expect(await screen.findByText('This study can’t be shared now.')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('How did you put this into practice?')).toBeNull();
+    expect(screen.queryByLabelText('How did you put this into practice? (optional)')).toBeNull();
   });
 });

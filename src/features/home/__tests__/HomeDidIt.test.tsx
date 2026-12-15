@@ -97,7 +97,7 @@ async function openHome() {
   await screen.findByText('Walking in the Light');
 }
 
-const didIt = (name: string) => screen.getByRole('button', { name: `I did it: ${name}` });
+const didIt = (name: string) => screen.getByRole('button', { name: `Did it: ${name}` });
 
 /** Marks studies as having had their 20 seconds in Practice on this phone. */
 async function readOnThisPhone(...ids: string[]) {
@@ -151,7 +151,8 @@ describe('Home: "I did it" on the cards', () => {
       ['tomorrow’s study', '1'],
     ] as const) {
       expect(didIt(name)).toHaveProp('accessibilityHint', USED);
-      expect(didIt(name)).toBeDisabled();
+      // Greyed out, but a tap says why (the human's request, 2026-12-15).
+      expect(didIt(name)).not.toBeDisabled();
       expect(
         screen.getByTestId(`home-did-it-used-${key}`, { includeHiddenElements: true }),
       ).toBeTruthy();
@@ -159,10 +160,14 @@ describe('Home: "I did it" on the cards', () => {
         screen.queryByTestId(`home-did-it-tick-${key}`, { includeHiddenElements: true }),
       ).toBeNull();
     }
-    expect(screen.getAllByText('I did it')).toHaveLength(2);
+    expect(screen.getAllByText('Did it')).toHaveLength(2);
     await fireEvent.press(done);
+    expect(screen.queryByTestId('home-did-it-hint-0')).toBeNull();
     await fireEvent.press(didIt('yesterday’s study'));
     expect(screen).toHavePathname('/');
+    expect(screen.getByTestId('home-did-it-hint--1')).toHaveTextContent(
+      'You’ve already practiced today. Come back tomorrow.',
+    );
   });
 
   it('greys out every card when today’s share has no study left (6.1k)', async () => {
@@ -174,8 +179,12 @@ describe('Home: "I did it" on the cards', () => {
     await openHome();
     await waitFor(() => expect(didIt('today’s study')).toHaveProp('accessibilityHint', USED));
     for (const name of ['yesterday’s study', 'today’s study', 'tomorrow’s study']) {
-      expect(didIt(name)).toBeDisabled();
+      expect(didIt(name)).not.toBeDisabled();
     }
+    await fireEvent.press(didIt('today’s study'));
+    expect(screen.getByTestId('home-did-it-hint-0')).toHaveTextContent(
+      'You’ve already practiced today. Come back tomorrow.',
+    );
     expect(screen.queryByText('Done today')).toBeNull();
   });
 
@@ -190,6 +199,6 @@ describe('Home: "I did it" on the cards', () => {
   it('leaves the empty Special card without one', async () => {
     await openHome();
     expect(await screen.findByTestId('home-special-empty')).toBeOnTheScreen();
-    expect(screen.getAllByRole('button', { name: /^I did it: / })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^Did it: / })).toHaveLength(3);
   });
 });

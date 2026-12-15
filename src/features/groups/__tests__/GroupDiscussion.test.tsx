@@ -3,6 +3,7 @@ import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 import { StyleSheet } from 'react-native';
 
@@ -34,6 +35,8 @@ jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
   ImageManipulator: { manipulate: jest.fn() },
 }));
+// Links in posts open in the in-app browser (2026-12-15).
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual('expo-crypto'),
   randomUUID: jest.fn(() => '11111111-2222-4333-8444-555555555555'),
@@ -899,6 +902,29 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
       expect(rpcCalls('practice_post_studies')).toEqual([{ p_post_ids: [ID(38), ID(39)] }]);
     });
 
+    it('a share with no words shows just who and which study, with no empty quote (optional note)', async () => {
+      posts = posts.map((p) => (p.id === ID(38) ? { ...p, body: '' } : p));
+      await openHome();
+      const card = within(await screen.findByTestId('feed-post-0-practice'));
+      expect(card.getByText('Bob put today’s study into practice')).toBeOnTheScreen();
+      expect(card.queryByTestId('feed-post-0-note')).toBeNull();
+      expect(
+        within(screen.getByTestId('feed-post-1-practice')).getByTestId('feed-post-1-note'),
+      ).toHaveTextContent('Kept my words kind all day.');
+      // Its More sheet and a reply don't quote nothing.
+      await fireEvent.press(screen.getByTestId('feed-post-0-more'));
+      const sheet = within(await screen.findByTestId('post-actions'));
+      expect(sheet.queryByTestId('post-actions-quote')).toBeNull();
+    });
+
+    it('a reply to a share with no words quotes nothing', async () => {
+      posts = posts.map((p) => (p.id === ID(38) ? { ...p, body: '' } : p));
+      await openHome();
+      await fireEvent.press(await screen.findByTestId('feed-post-0-reply'));
+      expect(await screen.findByRole('header', { name: 'Reply to Bob' })).toBeOnTheScreen();
+      expect(screen.queryByTestId('compose-parent')).toBeNull();
+    });
+
     it('says "a study" when the server didn’t say which', async () => {
       fake.rpcResults.practice_post_studies = { data: [], error: null };
       await openHome();
@@ -936,7 +962,7 @@ describe('a post’s More sheet (Report, Block, Delete)', () => {
       await fireEvent.press(await screen.findByTestId('feed-post-1-more'));
       const sheet = within(await screen.findByTestId('post-actions'));
       await fireEvent.press(await sheet.findByRole('button', { name: 'Delete post' }));
-      await expectDialog('Delete your “I did it”?');
+      await expectDialog('Delete your “Did it”?');
       expect(
         screen.getByText(
           'It will be removed from every group you shared it with, with its replies, and taken off your count. This can’t be undone.',
@@ -1509,9 +1535,9 @@ describe('Group info', () => {
     );
   });
 
-  it('turns this group’s “I did it” notifications off, for this person only (6.1f)', async () => {
+  it('turns this group’s “Did it” notifications off, for this person only (6.1f)', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
-    const share = await screen.findByRole('switch', { name: '“I did it” notifications' });
+    const share = await screen.findByRole('switch', { name: '“Did it” notifications' });
     expect(share).toBeChecked();
     await fireEvent.press(share);
     await waitFor(() =>
@@ -1531,22 +1557,22 @@ describe('Group info', () => {
       ]),
     );
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: '“I did it” notifications' })).not.toBeChecked(),
+      expect(screen.getByRole('switch', { name: '“Did it” notifications' })).not.toBeChecked(),
     );
     expect(notifyPractice).toBe(false);
     expect(screen.getByRole('switch', { name: 'Mute notifications' })).not.toBeChecked();
   });
 
-  it('greys out “I did it” notifications while the group is muted (6.1f)', async () => {
+  it('greys out “Did it” notifications while the group is muted (6.1f)', async () => {
     muted = true;
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
-    const share = await screen.findByRole('switch', { name: '“I did it” notifications' });
+    const share = await screen.findByRole('switch', { name: '“Did it” notifications' });
     expect(share).not.toBeChecked();
     expect(share).toBeDisabled();
     expect(screen.getByText('Muted with the rest of this group.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('switch', { name: 'Mute notifications' }));
     await waitFor(() =>
-      expect(screen.getByRole('switch', { name: '“I did it” notifications' })).toBeChecked(),
+      expect(screen.getByRole('switch', { name: '“Did it” notifications' })).toBeChecked(),
     );
   });
 
@@ -1680,6 +1706,195 @@ describe('Lou’s updates (6.1l)', () => {
     expect(screen.getByText('They’ll appear here as soon as they’re posted.')).toBeOnTheScreen();
   });
 
+  describe('links in updates (2026-12-15)', () => {
+    const VIDEO = 'jNQXAC9IVRw';
+    const savedPreview = (row: Record<string, unknown> | null) => {
+      fake.selectResults.link_previews = () => ({ data: row ? [row] : [], error: null });
+    };
+
+    it('a YouTube link plays in the update, and goes full screen from the same moment', async () => {
+      posts[0] = { ...posts[0], body: `Our Easter message https://youtu.be/${VIDEO}` };
+      savedPreview({
+        url: `https://youtu.be/${VIDEO}`,
+        kind: 'video',
+        title: 'He is risen',
+        description: 'Grow Ministries',
+        image_url: `https://i.ytimg.com/vi/${VIDEO}/hqdefault.jpg`,
+        site_name: 'YouTube',
+      });
+      await openHome();
+      expect(await screen.findByText('He is risen')).toBeOnTheScreen();
+      expect(screen.getByText('YouTube · Grow Ministries')).toBeOnTheScreen();
+      // The card shows the link, so the words don't repeat it.
+      expect(screen.getByTestId('feed-post-0-text')).toHaveTextContent('Our Easter message', {
+        exact: true,
+      });
+      expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Play video: He is risen' }));
+      const player = await screen.findByTestId('feed-post-0-video-player');
+      expect(player.props.source.html).toContain(`videoId:"${VIDEO}"`);
+      expect(player.props.source.baseUrl).toMatch(/^https:\/\/[a-z0-9.]+\/$/);
+      expect(player.props.mediaPlaybackRequiresUserAction).toBe(false);
+      // The player reports where it is; full screen carries on from there.
+      await act(async () => {
+        player.props.onMessage({ nativeEvent: { data: '{"type":"time","seconds":37}' } });
+      });
+      await fireEvent.press(screen.getByRole('button', { name: 'Watch full screen' }));
+      await waitFor(() => expect(screen).toHavePathname(`/video/${VIDEO}`));
+      expect(screen).toHaveSearchParams({ id: VIDEO, t: '37', title: 'He is risen' });
+      const full = await screen.findByTestId('video-player');
+      expect(full.props.source.html).toContain('start:37');
+      expect(screen.getByRole('header', { name: 'He is risen' })).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Close video' }));
+      await waitFor(() => expect(screen).toHavePathname(`/groups/${GROUP.id}`));
+    });
+
+    it('a video YouTube won’t play here offers YouTube instead', async () => {
+      posts[0] = { ...posts[0], body: `https://www.youtube.com/watch?v=${VIDEO}` };
+      savedPreview(null);
+      await openHome();
+      await fireEvent.press(await screen.findByRole('button', { name: 'Play video' }));
+      const player = await screen.findByTestId('feed-post-0-video-player');
+      await act(async () => {
+        player.props.onMessage({ nativeEvent: { data: '{"type":"error","code":150}' } });
+      });
+      expect(await screen.findByText('This video can’t play in the app.')).toBeOnTheScreen();
+      expect(screen.getByRole('link', { name: 'Watch on YouTube' })).toBeOnTheScreen();
+      // A post that was only the link has no words left to show.
+      expect(screen.queryByTestId('feed-post-0-text')).toBeNull();
+    });
+
+    it('only one video plays at a time', async () => {
+      posts = [
+        row({
+          id: ID(31),
+          author_id: BOB,
+          body: `https://youtu.be/${VIDEO}`,
+          created_at: '2026-11-30T11:50:00+00:00',
+        }),
+        row({
+          id: ID(32),
+          author_id: BOB,
+          body: 'https://youtu.be/dQw4w9WgXcQ',
+          created_at: '2026-11-30T10:00:00+00:00',
+        }),
+      ];
+      savedPreview(null);
+      await openHome();
+      await fireEvent.press(
+        within(screen.getByTestId('feed-post-0')).getByRole('button', { name: 'Play video' }),
+      );
+      expect(await screen.findByTestId('feed-post-0-video-player')).toBeOnTheScreen();
+      await fireEvent.press(
+        within(screen.getByTestId('feed-post-1')).getByRole('button', { name: 'Play video' }),
+      );
+      expect(await screen.findByTestId('feed-post-1-video-player')).toBeOnTheScreen();
+      expect(screen.queryByTestId('feed-post-0-video-player')).toBeNull();
+    });
+
+    it('a link to a page shows its saved preview; a tap opens it in the app', async () => {
+      posts[0] = { ...posts[0], body: 'This Sunday: https://example.org/easter' };
+      savedPreview({
+        url: 'https://example.org/easter',
+        kind: 'page',
+        title: 'Easter at Grow',
+        description: 'Join us at 10.',
+        image_url: 'https://example.org/e.jpg',
+        site_name: 'Grow Ministries',
+      });
+      await openHome();
+      const card = await screen.findByRole('link', {
+        name: 'Open Easter at Grow, from example.org',
+      });
+      expect(screen.getByText('Join us at 10.')).toBeOnTheScreen();
+      expect(screen.getByText('Grow Ministries')).toBeOnTheScreen();
+      expect(screen.getByTestId('feed-post-0-text')).toHaveTextContent('This Sunday:', {
+        exact: true,
+      });
+      await fireEvent.press(card);
+      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://example.org/easter');
+    });
+
+    it('without a saved preview the link stays in the words, tappable', async () => {
+      posts[0] = { ...posts[0], body: 'This Sunday: https://example.org/easter, all welcome.' };
+      savedPreview(null);
+      await openHome();
+      const link = await screen.findByRole('link', { name: 'Link to example.org' });
+      expect(link).toHaveTextContent('example.org/easter');
+      expect(screen.queryByTestId('feed-post-0-preview')).toBeNull();
+      await fireEvent.press(link);
+      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://example.org/easter');
+    });
+
+    it('a poster sees how a link will look while writing (the server reads the page)', async () => {
+      poster = true;
+      fake.functions.invoke.mockImplementation(async (_name, options) => ({
+        data: {
+          preview: {
+            url: (options?.body as { url: string }).url,
+            kind: 'page',
+            title: 'Easter at Grow',
+            description: null,
+            imageUrl: null,
+            siteName: 'Grow Ministries',
+          },
+        },
+        error: null,
+      }));
+      await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+      await fireEvent.changeText(
+        await screen.findByTestId('compose-body'),
+        'This Sunday: https://example.org/easter',
+      );
+      expect(
+        await screen.findByRole(
+          'link',
+          { name: 'Open Easter at Grow, from example.org' },
+          { timeout: 3000 },
+        ),
+      ).toBeOnTheScreen();
+      expect(fake.functions.invoke).toHaveBeenCalledWith('link-preview', {
+        method: 'POST',
+        body: { url: 'https://example.org/easter' },
+      });
+      // A YouTube link shows its video.
+      await fireEvent.changeText(
+        screen.getByTestId('compose-body'),
+        `Watch https://youtu.be/${VIDEO}`,
+      );
+      expect(
+        await screen.findByTestId('compose-url-video', {}, { timeout: 3000 }),
+      ).toBeOnTheScreen();
+    });
+
+    it('says when a page has no preview, or it couldn’t be read', async () => {
+      poster = true;
+      fake.functions.invoke.mockResolvedValueOnce({ data: { preview: null }, error: null });
+      await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+      await fireEvent.changeText(
+        await screen.findByTestId('compose-body'),
+        'https://example.org/plain',
+      );
+      expect(
+        await screen.findByText(
+          'This page has no preview. The link will still work.',
+          {},
+          { timeout: 3000 },
+        ),
+      ).toBeOnTheScreen();
+      fake.functions.invoke.mockResolvedValueOnce({ data: null, error: new Error('offline') });
+      await fireEvent.changeText(screen.getByTestId('compose-body'), 'https://example.org/other');
+      expect(
+        await screen.findByText(
+          'We couldn’t get a preview. The link will still work.',
+          {},
+          { timeout: 3000 },
+        ),
+      ).toBeOnTheScreen();
+    });
+  });
+
   it('has a Group info with mute and Report group, but no members, leaving or settings', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
     expect(await screen.findByRole('switch', { name: 'Mute notifications' })).toBeOnTheScreen();
@@ -1699,6 +1914,40 @@ describe('Lou’s updates (6.1l)', () => {
       expect(screen.queryByTestId(id)).toBeNull();
     }
     expect(rpcCalls('group_members')).toEqual([]);
+  });
+});
+
+describe('links in posts (2026-12-15)', () => {
+  it('are tappable in any group, without a video or preview card', async () => {
+    posts[0] = {
+      ...posts[0],
+      body: 'Loved this https://youtu.be/jNQXAC9IVRw and https://example.org/notes.',
+    };
+    await openHome();
+    const links = await screen.findAllByRole('link', { name: /^Link to / });
+    expect(links.map((l) => l.props.children)).toEqual([
+      'youtu.be/jNQXAC9IVRw',
+      'example.org/notes',
+    ]);
+    expect(screen.queryByTestId('feed-post-0-video')).toBeNull();
+    expect(screen.queryByTestId('feed-post-0-preview')).toBeNull();
+    expect(fake.selects.mock.calls.some(([call]) => call.table === 'link_previews')).toBe(false);
+    await fireEvent.press(links[1]!);
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://example.org/notes');
+  });
+
+  it('nobody but Lou’s updates’ posters has links read while writing', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(
+      await screen.findByTestId('compose-body'),
+      'See https://example.org/',
+    );
+    // renderRouter runs on Jest's fake clock.
+    await act(async () => {
+      jest.advanceTimersByTime(900);
+    });
+    expect(screen.queryByTestId('compose-url-preview')).toBeNull();
+    expect(fake.functions.invoke).not.toHaveBeenCalled();
   });
 });
 

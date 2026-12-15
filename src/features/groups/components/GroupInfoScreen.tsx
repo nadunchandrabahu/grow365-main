@@ -250,7 +250,7 @@ function MuteSection({ groupId, updates }: { groupId: string; updates: boolean }
           {typeof practice.data === 'boolean' && !updates ? (
             <SwitchRow
               testID="group-practice-notify"
-              label="“I did it” notifications"
+              label="“Did it” notifications"
               description={
                 muted.data
                   ? 'Muted with the rest of this group.'

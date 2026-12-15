@@ -42,6 +42,7 @@ function world(): World {
 
 function deps(w: World, overrides: Partial<IngestDeps> = {}): IngestDeps {
   let nextId = 1;
+  let nextVersion = 1;
   return {
     secret: SECRET,
     nowSeconds: () => NOW,
@@ -74,7 +75,20 @@ function deps(w: World, overrides: Partial<IngestDeps> = {}): IngestDeps {
         return Promise.resolve({ signedUrl: `https://storage.test/upload/${path}?token=t` });
       },
       exists: (path) => Promise.resolve(w.objects.has(path)),
+      move: (from, to) => {
+        const object = w.objects.get(from);
+        if (object === undefined) return Promise.reject(new Error('not found'));
+        w.objects.delete(from);
+        w.objects.set(to, object);
+        return Promise.resolve();
+      },
+      remove: (path) => {
+        w.objects.delete(path);
+        return Promise.resolve();
+      },
     },
+    // Real versions are random (index.ts); here they count, so tests can name the files.
+    coverVersion: () => `v${nextVersion++}`,
     fetchPage: (url) => {
       const page = w.pages.get(url);
       if (page === undefined) return Promise.reject(new Error('404'));
@@ -206,8 +220,8 @@ Deno.test('creates a study with the normalised link and copies the og:image cove
   assertEquals(row?.express_url, PAGE);
   assertEquals(row?.title, 'Walking in the Light');
   assertEquals(row?.is_published, true);
-  assertEquals(row?.cover_path, '2026-12-01.jpg');
-  assertEquals(w.objects.get('2026-12-01.jpg'), { bytes: JPEG, contentType: 'image/jpeg' });
+  assertEquals(row?.cover_path, '2026-12-01-v1.jpg');
+  assertEquals(w.objects.get('2026-12-01-v1.jpg'), { bytes: JPEG, contentType: 'image/jpeg' });
 });
 
 Deno.test('re-sending the same date updates that study and logs what changed', async () => {
@@ -249,9 +263,9 @@ Deno.test('a special and the daily study can share a date, each with its own cov
   assertEquals(w.studies.size, 2);
   assertEquals(w.studies.get('2026-12-01|')?.special_label, null);
   assertEquals(w.studies.get('2026-12-01|christmas')?.special_label, 'Christmas');
-  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
-  assertEquals(w.studies.get('2026-12-01|christmas')?.cover_path, '2026-12-01-christmas.jpg');
-  assertEquals(w.objects.has('2026-12-01-christmas.jpg'), true);
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
+  assertEquals(w.studies.get('2026-12-01|christmas')?.cover_path, '2026-12-01-christmas-v2.jpg');
+  assertEquals(w.objects.has('2026-12-01-christmas-v2.jpg'), true);
 });
 
 Deno.test('"No" in the Special column is a daily study', async () => {
@@ -298,11 +312,11 @@ Deno.test('an uploaded cover for a special is finalised on the special', async (
     ),
   );
   assertEquals(first.upload, {
-    path: '2026-12-01-new-year.png',
-    signed_url: 'https://storage.test/upload/2026-12-01-new-year.png?token=t',
+    path: 'incoming/2026-12-01-new-year.png',
+    signed_url: 'https://storage.test/upload/incoming/2026-12-01-new-year.png?token=t',
   });
 
-  w.objects.set('2026-12-01-new-year.png', {
+  w.objects.set('incoming/2026-12-01-new-year.png', {
     bytes: new Uint8Array([1]),
     contentType: 'image/png',
   });
@@ -318,10 +332,10 @@ Deno.test('an uploaded cover for a special is finalised on the special', async (
   );
   assertEquals(done.status, 'cover_saved');
   assertEquals(done.study_id, first.study_id);
-  assertEquals(w.studies.get('2026-12-01|new year')?.cover_path, '2026-12-01-new-year.png');
+  assertEquals(w.studies.get('2026-12-01|new year')?.cover_path, '2026-12-01-new-year-v2.png');
   assertEquals(
     w.studies.get('2026-12-01|')?.cover_path,
-    '2026-12-01.jpg',
+    '2026-12-01-v1.jpg',
     'the daily keeps its own',
   );
 });
@@ -334,7 +348,7 @@ Deno.test('re-syncing an unchanged row is safe and keeps the existing cover', as
   const again = await json(await handler(await signedRequest(ROW)));
 
   assertEquals(again.status, 'unchanged');
-  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
   assertEquals(w.objects.size, 0, 'the cover is not fetched again');
 });
 
@@ -355,7 +369,9 @@ Deno.test('a new link fetches a new og:image cover', async () => {
   const body = await json(await handler(await signedRequest({ ...ROW, express_url: other })));
 
   assertEquals(body.status, 'updated');
-  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.png');
+  // A new name, so phones and the CDN can't keep showing the old picture; the old file goes.
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v2.png');
+  assertEquals([...w.objects.keys()], ['2026-12-01-v2.png']);
 });
 
 Deno.test('a page without an image still saves the study, with a warning', async () => {
@@ -414,8 +430,8 @@ Deno.test('copies an og:image cover of up to 5 MB', async () => {
   const body = await json(await createIngestHandler(deps(w))(await signedRequest(ROW)));
 
   assertEquals(body.warnings, []);
-  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.jpg');
-  assertEquals(w.objects.get('2026-12-01.jpg')?.bytes.byteLength, 5 * 1024 * 1024);
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
+  assertEquals(w.objects.get('2026-12-01-v1.jpg')?.bytes.byteLength, 5 * 1024 * 1024);
 });
 
 // --- Uploaded cover: signed upload, then finalise -------------------------------------------
@@ -431,8 +447,8 @@ Deno.test(
 
     assertEquals(first.status, 'awaiting_cover');
     assertEquals(first.upload, {
-      path: '2026-12-01.png',
-      signed_url: 'https://storage.test/upload/2026-12-01.png?token=t',
+      path: 'incoming/2026-12-01.png',
+      signed_url: 'https://storage.test/upload/incoming/2026-12-01.png?token=t',
     });
     assertEquals(
       w.studies.get('2026-12-01|')?.cover_path,
@@ -441,7 +457,10 @@ Deno.test(
     );
 
     // Apps Script uploads the Drive file to the signed URL…
-    w.objects.set('2026-12-01.png', { bytes: new Uint8Array([1]), contentType: 'image/png' });
+    w.objects.set('incoming/2026-12-01.png', {
+      bytes: new Uint8Array([1]),
+      contentType: 'image/png',
+    });
     // …then asks to finalise.
     const done = await json(
       await handler(
@@ -454,9 +473,117 @@ Deno.test(
     );
     assertEquals(done.status, 'cover_saved');
     assertEquals(done.study_id, first.study_id);
-    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01.png');
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.png');
+    assertEquals([...w.objects.keys()], ['2026-12-01-v1.png'], 'nothing left in incoming');
   },
 );
+
+// --- Replacing a study's cover (bug, 2026-12-15) --------------------------------------------
+// A new cover for the same date used to overwrite the same file name, so the address the app
+// loads never changed and phones (and the CDN) kept showing the old picture.
+
+Deno.test(
+  'a new uploaded cover replaces the old one under a new name, and the old file goes',
+  async () => {
+    const w = world();
+    const handler = createIngestHandler(deps(w));
+    await handler(await signedRequest(ROW));
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
+
+    const first = await json(
+      await handler(
+        await signedRequest({
+          ...ROW,
+          title: 'A different study',
+          cover: 'upload',
+          cover_type: 'image/jpeg',
+        }),
+      ),
+    );
+    assertEquals((first.upload as { path: string }).path, 'incoming/2026-12-01.jpg');
+    // Until it's finalised, the live cover is untouched.
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
+    assertEquals(w.objects.get('2026-12-01-v1.jpg')?.bytes, JPEG);
+
+    const fresh = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    w.objects.set('incoming/2026-12-01.jpg', { bytes: fresh, contentType: 'image/jpeg' });
+    const done = await json(
+      await handler(
+        await signedRequest({
+          action: 'finalise_cover',
+          study_date: '2026-12-01',
+          cover_type: 'image/jpeg',
+        }),
+      ),
+    );
+    assertEquals(done.status, 'cover_saved');
+    assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v2.jpg');
+    assertEquals(w.studies.get('2026-12-01|')?.title, 'A different study');
+    assertEquals([...w.objects.keys()], ['2026-12-01-v2.jpg']);
+    assertEquals(w.objects.get('2026-12-01-v2.jpg')?.bytes, fresh);
+  },
+);
+
+Deno.test('a cover from before versioned names is replaced and removed too', async () => {
+  const w = world();
+  w.studies.set('2026-12-01|', {
+    id: '00000000-0000-4000-8000-0000000000aa',
+    study_date: '2026-12-01',
+    title: 'Walking in the Light',
+    express_url: PAGE,
+    scripture_ref: null,
+    summary: null,
+    special_label: null,
+    is_published: true,
+    source_row: 2,
+    cover_path: '2026-12-01.jpg',
+  });
+  w.objects.set('2026-12-01.jpg', { bytes: JPEG, contentType: 'image/jpeg' });
+  const handler = createIngestHandler(deps(w));
+  await handler(await signedRequest({ ...ROW, cover: 'upload', cover_type: 'image/jpeg' }));
+  // The old name is the old upload path; the upload no longer lands on it.
+  assertEquals(w.objects.get('2026-12-01.jpg')?.bytes, JPEG);
+  w.objects.set('incoming/2026-12-01.jpg', {
+    bytes: new Uint8Array([7]),
+    contentType: 'image/jpeg',
+  });
+  await handler(
+    await signedRequest({
+      action: 'finalise_cover',
+      study_date: '2026-12-01',
+      cover_type: 'image/jpeg',
+    }),
+  );
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v1.jpg');
+  assertEquals([...w.objects.keys()], ['2026-12-01-v1.jpg']);
+});
+
+Deno.test("the new cover is kept even when the old file can't be removed", async () => {
+  const w = world();
+  const base = deps(w);
+  const handler = createIngestHandler({
+    ...base,
+    covers: { ...base.covers, remove: () => Promise.reject(new Error('storage down')) },
+  });
+  await handler(await signedRequest(ROW));
+  const other = 'https://new.express.adobe.com/webpage/OtherStudy1';
+  w.pages.set(
+    other,
+    '<meta property="og:image" content="https://new.express.adobe.com/webpage/OtherStudy1/resources/3">',
+  );
+  w.images.set('https://new.express.adobe.com/webpage/OtherStudy1/resources/3', {
+    status: 200,
+    contentType: 'image/jpeg',
+    bytes: new Uint8Array([0xff, 0xd8, 1]),
+  });
+  const body = await json(await handler(await signedRequest({ ...ROW, express_url: other })));
+  assertEquals(body.warnings, []);
+  assertEquals(w.studies.get('2026-12-01|')?.cover_path, '2026-12-01-v2.jpg');
+  assertEquals(w.logs.find((entry) => entry.event === 'old_cover_not_removed')?.fields, {
+    study_date: '2026-12-01',
+    path: '2026-12-01-v1.jpg',
+  });
+});
 
 Deno.test('finalise refuses when the file never arrived', async () => {
   const w = world();

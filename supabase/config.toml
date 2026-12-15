@@ -472,6 +472,12 @@ enabled = true
 enabled = true
 verify_jwt = true
 
+# link-preview (2026-12-15, SPEC R16): called by the app while a poster in Lou's updates writes a
+# link, with the user's session JWT. Checks the caller in code too (posters only).
+[functions.link-preview]
+enabled = true
+verify_jwt = true
+
 # apple-token (task 6.1): called by the app right after a Sign in with Apple, with the user's
 # session JWT. Same checks as delete-account. Needs the APPLE_* function secrets.
 [functions.apple-token]

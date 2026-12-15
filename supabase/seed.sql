@@ -140,3 +140,14 @@ select vault.create_secret('local-notify-report-secret', 'notify_report_secret')
 -- groups-lou flow can show an update arrive. The cloud projects' posters are the human's to name.
 insert into public.group_posters (group_id, user_id)
 values ('00000000-0000-4000-8000-00000000a000', '00000000-0000-4000-8000-000000000b0b');
+
+-- 2026-12-15: links in Lou's updates. The previews the link-preview function would save while a
+-- poster writes, so the groups-lou flow can show a page card and a YouTube video (the first video
+-- on YouTube, a stable, embeddable one). Local only, like the rest of this file.
+insert into public.link_previews (url, kind, title, description, image_url, site_name)
+values
+  ('https://youtu.be/jNQXAC9IVRw', 'video', 'Me at the zoo', 'jawed',
+   'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg', 'YouTube'),
+  ('https://www.example.org/easter', 'page', 'Easter Sunday at Grow',
+   'Join us for a morning of worship, readings and breakfast together. Everyone is welcome.',
+   'https://picsum.photos/seed/grow365-easter/1200/630', 'Grow Ministries');

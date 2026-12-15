@@ -179,7 +179,7 @@ function Settings({
         />
         <SwitchRow
           testID="notifications-group-practice"
-          label="“I did it”"
+          label="“Did it”"
           description="When someone in one of your groups shares how they put a study into practice."
           value={prefs.groupPractice}
           onValueChange={(groupPractice) => change({ groupPractice })}

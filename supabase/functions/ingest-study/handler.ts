@@ -1,10 +1,13 @@
 // ingest-study (SPEC R11; task 2.2). Apps Script posts one Sheet row at a time, signed with
 // HMAC. The function validates it, saves the study (a daily study by its date, a special by its date
 // and label, 6.1g), and sets its cover:
-// - from an uploaded file: returns a signed Storage upload URL; Apps Script uploads the Drive
-//   file there, then calls again with action "finalise_cover";
-// - otherwise from the page's og:image, copied into the study-covers bucket (coverPath:
-//   <date>.<ext>, or <date>-<label>.<ext> for a special).
+// - from an uploaded file: returns a signed Storage upload URL (incoming/<name>); Apps Script
+//   uploads the Drive file there, then calls again with action "finalise_cover", which moves it
+//   to the cover's own name;
+// - otherwise from the page's og:image, copied into the study-covers bucket.
+// Every cover gets a fresh name (versionedCoverPath: <date>-<version>.<ext>, or
+// <date>-<label>-<version>.<ext> for a special), so a replaced cover has a new address the app and
+// the CDN haven't cached (bug, 2026-12-15); the old file is then removed.
 // Answers { status, study_id, warnings[] }; errors are { error: { code, message } } with plain
 // messages that Apps Script writes into the Sheet's Error column.
 //
@@ -16,9 +19,10 @@ import { extractOgImage } from './og.ts';
 import {
   COVER_TYPES,
   type CoverType,
-  coverPath,
+  incomingCoverPath,
   parseRequest,
   type UpsertRequest,
+  versionedCoverPath,
 } from './payload.ts';
 import { verifySignature } from './signature.ts';
 
@@ -56,7 +60,11 @@ export type IngestDeps = {
     put: (path: string, bytes: Uint8Array, contentType: string) => Promise<void>;
     createSignedUpload: (path: string) => Promise<{ signedUrl: string }>;
     exists: (path: string) => Promise<boolean>;
+    move: (from: string, to: string) => Promise<void>;
+    remove: (path: string) => Promise<void>;
   };
+  /** A short random tag for a new cover's name. */
+  coverVersion: () => string;
   /** GET a study page (only ever an allowed Adobe Express link). Throws when it can't. */
   fetchPage: (url: string) => Promise<string>;
   /** GET an image. Throws on network failure. */
@@ -96,6 +104,8 @@ export function createIngestHandler(deps: IngestDeps) {
     date: string,
     special: string | null,
     pageUrl: string,
+    /** The study's cover before this one, removed once the new one is saved. */
+    oldPath: string | null,
   ): Promise<Warning | null> {
     let html: string;
     try {
@@ -118,7 +128,7 @@ export function createIngestHandler(deps: IngestDeps) {
     }
     if (image.bytes.byteLength > MAX_COVER_BYTES) return warning('COVER_TOO_LARGE');
 
-    const path = coverPath(date, special, type as CoverType);
+    const path = versionedCoverPath(date, special, type as CoverType, deps.coverVersion());
     try {
       await deps.covers.put(path, image.bytes, type);
       await deps.studies.setCoverPath(studyId, path);
@@ -126,7 +136,18 @@ export function createIngestHandler(deps: IngestDeps) {
       return warning('COVER_SAVE_FAILED');
     }
     deps.log('cover_copied', { study_date: date, path });
+    await removeOldCover(date, oldPath, path);
     return null;
+  }
+
+  /** Once the new cover is saved, the old file goes; failing that only leaves a stray file. */
+  async function removeOldCover(date: string, oldPath: string | null, newPath: string) {
+    if (oldPath === null || oldPath === newPath) return;
+    try {
+      await deps.covers.remove(oldPath);
+    } catch {
+      deps.log('old_cover_not_removed', { study_date: date, path: oldPath });
+    }
   }
 
   async function upsert(request: UpsertRequest): Promise<Response> {
@@ -156,7 +177,8 @@ export function createIngestHandler(deps: IngestDeps) {
     }
 
     if (request.cover === 'upload' && request.cover_type !== undefined) {
-      const path = coverPath(request.study_date, request.special, request.cover_type);
+      // Into incoming/, so the live cover stays until finalise moves the new one in.
+      const path = incomingCoverPath(request.study_date, request.special, request.cover_type);
       const { signedUrl } = await deps.covers.createSignedUpload(path);
       return jsonResponse({
         status: 'awaiting_cover',
@@ -175,6 +197,7 @@ export function createIngestHandler(deps: IngestDeps) {
         request.study_date,
         request.special,
         request.express_url,
+        existing?.cover_path ?? null,
       );
       if (problem !== null) warnings.push(problem);
     }
@@ -194,16 +217,20 @@ export function createIngestHandler(deps: IngestDeps) {
         "There's no study for that date yet. Sync the row first.",
       );
     }
-    const path = coverPath(date, special, type);
-    if (!(await deps.covers.exists(path))) {
+    const incoming = incomingCoverPath(date, special, type);
+    if (!(await deps.covers.exists(incoming))) {
       return errorResponse(
         422,
         'COVER_NOT_UPLOADED',
         "The cover image didn't arrive. Sync the row again.",
       );
     }
+    const oldPath = study.cover_path;
+    const path = versionedCoverPath(date, special, type, deps.coverVersion());
+    await deps.covers.move(incoming, path);
     await deps.studies.setCoverPath(study.id, path);
     deps.log('cover_uploaded', { study_date: date, path });
+    await removeOldCover(date, oldPath, path);
     return jsonResponse({ status: 'cover_saved', study_id: study.id, warnings: [] });
   }
 

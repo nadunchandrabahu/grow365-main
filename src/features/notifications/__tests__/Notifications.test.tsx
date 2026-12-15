@@ -260,8 +260,8 @@ describe('Profile → Notifications (R9)', () => {
     await fireEvent.press(screen.getByRole('switch', { name: 'New questions' }));
     await fireEvent.press(screen.getByRole('switch', { name: 'New prayer requests' }));
     // 6.1f: "I did it" shares.
-    expect(screen.getByRole('switch', { name: '“I did it”' })).toBeChecked();
-    await fireEvent.press(screen.getByRole('switch', { name: '“I did it”' }));
+    expect(screen.getByRole('switch', { name: '“Did it”' })).toBeChecked();
+    await fireEvent.press(screen.getByRole('switch', { name: '“Did it”' }));
     await waitFor(() =>
       expect(prefsUpserts()).toEqual([
         { user_id: USER_ID, group_messages: false },
@@ -275,7 +275,7 @@ describe('Profile → Notifications (R9)', () => {
     );
     expect(screen.getByRole('switch', { name: 'New questions' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'New prayer requests' })).not.toBeChecked();
-    expect(screen.getByRole('switch', { name: '“I did it”' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: '“Did it”' })).not.toBeChecked();
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 

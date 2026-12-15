@@ -1,8 +1,16 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
+import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/form/Button';
@@ -18,10 +26,12 @@ import { PracticeChip } from '@/features/practice/components/PracticeChip';
 import { StreakChip } from '@/features/streak/components/StreakChip';
 import { deviceTimeZone, greetingFor, now } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
 
 // Skeleton → content: one 200 ms fade, so the swap isn't a jump (instant with Reduce Motion).
 const CONTENT_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
+/** How long a chip's tip stays after a tap (the human's request, 2026-12-15). */
+export const CHIP_TIP_MS = 3000;
 
 /**
  * Home (task 2.4, SPEC §2): a greeting, then Yesterday / Today / Tomorrow. Handles loading,
@@ -35,6 +45,18 @@ export function HomeScreen() {
   const specials = useHomeSpecials();
   const streak = useStreak();
   const [refreshing, setRefreshing] = useState(false);
+  // A tap on the "Did it" count or the streak says what it means, under the pair, for a moment;
+  // one at a time (the human's request, 2026-12-15). `n` restarts it on another tap. It's a layer
+  // over the screen, not inside the header: drawn outside its parent, Android reports it to screen
+  // readers and tests as an empty box (seen on the emulator).
+  const [tip, setTip] = useState<{ text: string; n: number } | null>(null);
+  const [headerBottom, setHeaderBottom] = useState(0);
+  useEffect(() => {
+    if (tip === null) return;
+    const timer = setTimeout(() => setTip(null), CHIP_TIP_MS);
+    return () => clearTimeout(timer);
+  }, [tip]);
+  const showTip = (text: string) => setTip((last) => ({ text, n: (last?.n ?? 0) + 1 }));
   const offline = home.isError && isOfflineError(home.error);
 
   const refresh = async () => {
@@ -49,63 +71,83 @@ export function HomeScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <ScrollView
-        testID="home-scroll"
-        contentContainerStyle={styles.grow}
-        refreshControl={
-          <RefreshControl
-            testID="home-refresh"
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-            progressBackgroundColor={colors.surface}
+      <View style={styles.fill}>
+        <ScrollView
+          testID="home-scroll"
+          contentContainerStyle={styles.grow}
+          refreshControl={
+            <RefreshControl
+              testID="home-refresh"
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={colors.surface}
+            />
+          }
+        >
+          <HomeHeader
+            onTip={showTip}
+            onLayout={(e) => setHeaderBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
           />
-        }
-      >
-        <HomeHeader />
-        {/* Once, after the first finished study (task 5.3, R9). */}
-        <ReminderOffer />
-        {home.data ? (
-          <>
-            {home.isError ? (
-              <Notice
+          {/* Once, after the first finished study (task 5.3, R9). */}
+          <ReminderOffer />
+          {home.data ? (
+            <>
+              {home.isError ? (
+                <Notice
+                  text={
+                    offline
+                      ? 'You’re offline. Showing the studies loaded earlier.'
+                      : 'We couldn’t refresh. Showing the studies loaded earlier.'
+                  }
+                />
+              ) : null}
+              <Animated.View entering={CONTENT_ENTERING} style={styles.fill}>
+                <StudyCarousel pages={home.data} specials={specials.data} />
+              </Animated.View>
+            </>
+          ) : home.isPending ? (
+            <HomeSkeleton />
+          ) : (
+            <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}>
+              <Message
                 text={
                   offline
-                    ? 'You’re offline. Showing the studies loaded earlier.'
-                    : 'We couldn’t refresh. Showing the studies loaded earlier.'
+                    ? 'You’re offline. Connect to the internet to see today’s study.'
+                    : 'We couldn’t load today’s study.'
                 }
               />
-            ) : null}
-            <Animated.View entering={CONTENT_ENTERING} style={styles.fill}>
-              <StudyCarousel pages={home.data} specials={specials.data} />
-            </Animated.View>
-          </>
-        ) : home.isPending ? (
-          <HomeSkeleton />
-        ) : (
-          <View style={[styles.fill, styles.centered, { padding: spacing.xl, gap: spacing.lg }]}>
-            <Message
-              text={
-                offline
-                  ? 'You’re offline. Connect to the internet to see today’s study.'
-                  : 'We couldn’t load today’s study.'
-              }
-            />
-            <Button
-              testID="home-retry"
-              variant="secondary"
-              label="Try again"
-              onPress={() => void home.refetch()}
-            />
-          </View>
-        )}
-      </ScrollView>
+              <Button
+                testID="home-retry"
+                variant="secondary"
+                label="Try again"
+                onPress={() => void home.refetch()}
+              />
+            </View>
+          )}
+        </ScrollView>
+        {tip ? (
+          // Just under the chips: into the header's bottom padding (spacing.lg).
+          <ChipTip
+            key={tip.n}
+            text={tip.text}
+            top={headerBottom - spacing.lg + spacing.sm}
+            right={spacing.xl}
+          />
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
 
-function HomeHeader() {
+function HomeHeader({
+  onTip,
+  onLayout,
+}: {
+  onTip: (text: string) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+}) {
   const { colors, spacing, typography, minTouchTarget } = useTheme();
   const { session } = useAuth();
   const router = useRouter();
@@ -118,12 +160,12 @@ function HomeHeader() {
   const signUpName = typeof metadata?.display_name === 'string' ? metadata.display_name : '';
   const name = (profile.data?.displayName ?? (profile.isError ? signUpName : '')).trim();
   const greeting = greetingFor(now(), deviceTimeZone());
-
   // The greeting sits small above the name, and the name keeps to one line: a long name shrinks a
   // little, then ends in "…", instead of breaking mid-name. Read out as one line.
   return (
     <View
       testID="home-header"
+      onLayout={onLayout}
       style={[
         styles.header,
         {
@@ -181,8 +223,8 @@ function HomeHeader() {
       </View>
       {/* The "I did it" count (6.1f), then the streak: a pair, closer together than the rest. */}
       <View style={[styles.chips, { gap: spacing.xs }]}>
-        <PracticeChip />
-        <StreakChip />
+        <PracticeChip onTip={onTip} />
+        <StreakChip onTip={onTip} />
       </View>
       <Pressable
         testID="home-profile-link"
@@ -296,6 +338,35 @@ function Message({ text }: { text: string }) {
   );
 }
 
+/** Under the header's chips, right-aligned: what the tapped chip means. */
+function ChipTip({ text, top, right }: { text: string; top: number; right: number }) {
+  const { colors, spacing, radii, typography } = useTheme();
+  return (
+    <Animated.View
+      testID="home-chip-tip"
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
+      exiting={FadeOut.duration(150)}
+      style={[
+        styles.tip,
+        {
+          top,
+          right,
+          borderRadius: radii.lg,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.sm,
+          backgroundColor: withAlpha(colors.scrim, 0.92),
+        },
+      ]}
+    >
+      <Text style={[typography.caption, { color: colors.onScrim }]} maxFontSizeMultiplier={1.4}>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   chips: { flexDirection: 'row', alignItems: 'center' },
@@ -303,6 +374,7 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center' },
+  tip: { position: 'absolute', maxWidth: 260 },
   skeletonRow: { flexDirection: 'row', justifyContent: 'center' },
   skeletonCentre: { width: '72%' },
   skeletonSide: { width: '10%' },

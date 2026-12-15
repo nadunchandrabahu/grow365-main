@@ -103,13 +103,26 @@ Deno.serve(async (request) => {
         return { signedUrl: data.signedUrl };
       },
       exists: async (path) => {
+        // Listed by folder: incoming/<name> lives in incoming.
+        const slash = path.lastIndexOf('/');
+        const folder = slash < 0 ? '' : path.slice(0, slash);
+        const name = path.slice(slash + 1);
         const { data, error: storageError } = await admin.storage
           .from(BUCKET)
-          .list('', { search: path, limit: 10 });
+          .list(folder, { search: name, limit: 10 });
         if (storageError) throw storageError;
-        return (data ?? []).some((object) => object.name === path);
+        return (data ?? []).some((object) => object.name === name);
+      },
+      move: async (from, to) => {
+        const { error: storageError } = await admin.storage.from(BUCKET).move(from, to);
+        if (storageError) throw storageError;
+      },
+      remove: async (path) => {
+        const { error: storageError } = await admin.storage.from(BUCKET).remove([path]);
+        if (storageError) throw storageError;
       },
     },
+    coverVersion: () => crypto.randomUUID().replaceAll('-', '').slice(0, 8),
     fetchPage: async (url) => {
       const response = await fetch(url, {
         redirect: 'follow',

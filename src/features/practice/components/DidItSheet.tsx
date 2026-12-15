@@ -46,10 +46,10 @@ export function practiceCountLine(count: number): string {
 
 /**
  * "I did it" (task 6.1f, R13): opened from the reader's bar once the study's Practice section is
- * on screen. A note on how the person put it into practice, saved to their journal (6.1o) and
- * shared with the groups they choose as a post in each Discussion. No group is chosen to start
- * with (the human's decision, 2026-12-15); with none it's kept privately and still counts. On
- * success the mark lights up with the new count, with a way to see it in the journal.
+ * on screen. An optional note (2026-12-15) on how the person put it into practice, saved to their
+ * journal (6.1o) and shared with the groups they choose as a post in each Discussion. No group is
+ * chosen to start with (the human's decision, 2026-12-15); with none it's kept privately and still
+ * counts. On success the mark lights up with the new count, with a way to see it in the journal.
  */
 export function DidItSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -130,13 +130,15 @@ export function DidItSheet() {
             : formatStudyDate(study.data.date)
         }
         title="You did it!"
-        description={`Say how you put “${study.data.title}” into practice. It’s saved to your journal.`}
+        description={`It’s saved to your journal. Add how you put “${study.data.title}” into practice, if you like.`}
       />
       <FormTextField
         control={control}
         name="note"
         label="How did you put this into practice?"
         testID="did-it-note"
+        optional
+        placeholder="Optional: a few words on how it went"
         hint={
           left < 200
             ? `${numberFormat.format(Math.max(left, 0))} characters left`
