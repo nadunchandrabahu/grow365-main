@@ -18,6 +18,15 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · Test build 2.6.0 (versionCode 9): TestFlight build 12 and APK · DONE (built and uploaded); Apple processing and export compliance pending
+Human: "make a new test build 2.6.0, do the test flight build first then the .apk". Recipe and log: `docs/TEST_BUILDS.md`.
+- `app.config.ts`: version 2.6.0, versionCode 9 (`5e5da29`, on top of everything pushed: 6.1s–6.1x and the push-token fix). Cloud dev already has every migration and `link-preview` these need; 6.1w and 6.1x are app-only.
+- iOS: `eas build --platform ios --profile testflight` → build `53018a5b` FINISHED, 2.6.0, build number 12. `eas submit --profile testflight --id 53018a5b…` → submission `3b7611b1`, uploaded to ASC app 6845868042.
+- Android: Preview prebuild, `assembleRelease` with the cloud dev values (BUILD SUCCESSFUL in 18m 37s; `artifacts/logs/apk-2.6.0.log`). Checked: `aapt` → `net.grow365.app.preview`, versionCode 9, versionName 2.6.0; `apksigner` SHA-1 `5e8f16…f625`; the bundle has the cloud dev URL and no `10.0.2.2` or `:54321`. Copied to `artifacts/apk/Grow365-Preview-2.6.0.apk`. `android/` regenerated for the dev variant afterwards.
+- `npm run verify:fast`: 95 suites, 1,616 passed. (A run during the APK build had 9 moderation tests time out under the load; the moderation file alone passed 13/13, and the full run passed once the build was done.)
+Not verified: the APK installed on the emulator (not started, to spare memory) and the TestFlight build on an iPhone (no iPhone here).
+Next (human): when Apple's email arrives, answer export compliance as before; testers update in TestFlight. Share the APK with Android testers (installs over 2.4.0, keeps their sign-in). Lou's phone needs this build for 6.1s–6.1v.
+
 ### 2026-12-16 · 6.1x "I did it" starts locked again when a study comes round next year · AWAITING DEVICE CHECK
 The human: on the Pixel this morning yesterday's card's "I did it" was fully unlocked and today's a quarter of the way: "is this the intended effect or a bug? i want it to be so that next year when these cards come around they are locked and have to be started over".
 - What they saw is as designed (6.1h, the human's decisions 2026-12-14): the 20 seconds add up across scrolls and visits, so yesterday's study, read in Practice yesterday while it was today's, stays unlocked, and today's keeps the time spent in it yesterday while it was tomorrow's.
