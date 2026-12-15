@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -133,12 +134,22 @@ export function StudyCarousel({
   const [size, setSize] = useState<Size | null>(null);
   const width = size?.width ?? window.width;
   const [current, setCurrent] = useState(TODAY_INDEX);
+  // The card a drag started on, while the finger is down and the swipe settles (see snapOffsets).
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
 
   const gap = spacing.md;
   const cardWidth = cardWidthFor(width);
   const step = cardWidth + gap;
   const sidePadding = (width - step) / 2;
   const scrollX = useSharedValue(TODAY_INDEX * step);
+  // Where a swipe may stop. Android stops on the next card past where the finger lets go
+  // (`disableIntervalMomentum`), so a drag across most of the screen would skip a card; during a
+  // drag only the card it started on and its two neighbours are stops, so each swipe moves one.
+  const firstStop = dragFrom === null ? 0 : Math.max(0, dragFrom - 1);
+  const lastStop = dragFrom === null ? cards.length - 1 : Math.min(cards.length - 1, dragFrom + 1);
+  const snapOffsets = cards
+    .map((_, index) => index * step)
+    .filter((_, index) => index >= firstStop && index <= lastStop);
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -160,13 +171,31 @@ export function StudyCarousel({
     setSize({ width: measured, height });
   };
 
+  const cardAt = (x: number) => Math.max(0, Math.min(cards.length - 1, Math.round(x / step)));
+
+  // One update per drag (not per frame): the card it started on. The ref has it at once; the
+  // state (which narrows the stops) needs a render, which a busy JS thread can deliver after
+  // the finger has lifted.
+  const dragStart = useRef<number | null>(null);
+  const beginDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (step <= 0) return;
+    dragStart.current = cardAt(event.nativeEvent.contentOffset.x);
+    setDragFrom(dragStart.current);
+  };
+
   // One update per settled swipe (not per frame): the dots' selected state and a light tick.
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const from = dragStart.current;
+    dragStart.current = null;
+    setDragFrom(null);
     if (step <= 0) return;
-    const index = Math.max(
-      0,
-      Math.min(cards.length - 1, Math.round(event.nativeEvent.contentOffset.x / step)),
-    );
+    let index = cardAt(event.nativeEvent.contentOffset.x);
+    // The narrowed stops came too late and the swipe went past the next card (seen 2026-12-16):
+    // glide back to the neighbour, so a swipe still moves one card.
+    if (from !== null && Math.abs(index - from) > 1) {
+      index = from + Math.sign(index - from);
+      list.current?.scrollTo({ x: index * step, animated: !reduceMotion });
+    }
     if (index !== current) {
       setCurrent(index);
       void Haptics.selectionAsync();
@@ -194,13 +223,17 @@ export function StudyCarousel({
           testID="home-pager"
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentOffset={{ x: TODAY_INDEX * step, y: 0 }}
-          snapToInterval={step}
+          // iOS only. Android scrolls to contentOffset again on every prop update, and the stops
+          // change at each swipe's start and end, so it would jump back to Today (seen
+          // 2026-12-16); onLayout's scrollTo places Android's first frame instead.
+          contentOffset={Platform.OS === 'ios' ? { x: TODAY_INDEX * step, y: 0 } : undefined}
+          snapToOffsets={snapOffsets}
           decelerationRate="fast"
           disableIntervalMomentum
           contentContainerStyle={{ paddingHorizontal: sidePadding }}
           onScroll={onScroll}
           scrollEventThrottle={16}
+          onScrollBeginDrag={beginDrag}
           onMomentumScrollEnd={settle}
         >
           {cards.map((card, index) => (

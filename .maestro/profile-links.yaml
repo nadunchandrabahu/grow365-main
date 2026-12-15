@@ -44,7 +44,17 @@ env:
     label: The browser opened over the app
 - waitForAnimationToEnd
 - takeScreenshot: screens/profile-privacy-browser
-- back
+# Back closes the browser tab. Until the legal pages are published (task 1.6) the site answers with
+# its "Page not found" page, which adds a step to the tab's own history (seen 2026-12-16): Back
+# then stays in the browser. So press Back until Profile shows, at most three times.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: profile-screen
+    commands:
+      - back
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: profile-screen

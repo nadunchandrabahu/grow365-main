@@ -1,6 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
-import { Dimensions, StyleSheet } from 'react-native';
+import { Dimensions, Platform, StyleSheet } from 'react-native';
 
 import { minCardHeight } from '@/features/home/components/StudyCard';
 import * as dates from '@/lib/dates';
@@ -110,9 +110,24 @@ describe('home', () => {
     await openHome();
     await screen.findByText('Walking in the Light');
     const pager = screen.getByTestId('home-pager');
-    expect(pager.props.contentOffset).toEqual({ x: pager.props.snapToInterval, y: 0 });
+    expect(pager.props.contentOffset).toEqual({
+      x: (pager.props.snapToOffsets as number[])[1],
+      y: 0,
+    });
     // Four cards: the three days and the special card (6.1g).
     expect(screen.getByRole('button', { name: 'Today’s study, 2 of 4' })).toBeSelected();
+  });
+
+  it('gives Android no contentOffset, which it would scroll back to on every update (2026-12-16)', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      await openHome();
+      await screen.findByText('Walking in the Light');
+      expect(screen.getByTestId('home-pager').props.contentOffset).toBeUndefined();
+    } finally {
+      Platform.OS = os;
+    }
   });
 
   it('labels the page dots and follows a swipe', async () => {
@@ -128,13 +143,57 @@ describe('home', () => {
 
     // A swipe settles on a card boundary: one card is one snap interval.
     const pager = screen.getByTestId('home-pager');
-    const step = pager.props.snapToInterval as number;
+    const step = (pager.props.snapToOffsets as number[])[1];
     expect(step).toBeGreaterThan(0);
     await act(async () =>
       fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 2 * step } } }),
     );
     expect(screen.getByRole('button', { name: dots[2] })).toBeSelected();
     expect(screen.getByRole('button', { name: dots[1] })).not.toBeSelected();
+  });
+
+  it('moves one card per swipe, however far the finger drags (2026-12-16)', async () => {
+    // Android stops on the next card past where the finger lets go, so a drag across most of
+    // the screen used to skip a card (seen when the fourth card, a special, came in). While a
+    // drag is under way, the only stops are the card it started on and its two neighbours.
+    await openHome();
+    await screen.findByText('Walking in the Light');
+    const pager = screen.getByTestId('home-pager');
+    const step = (pager.props.snapToOffsets as number[])[1];
+    expect(step).toBeGreaterThan(0);
+    expect(pager.props.snapToOffsets).toEqual([0, step, 2 * step, 3 * step]);
+
+    await act(async () =>
+      fireEvent(pager, 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: step } } }),
+    );
+    expect(screen.getByTestId('home-pager').props.snapToOffsets).toEqual([0, step, 2 * step]);
+
+    await act(async () =>
+      fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 2 * step } } }),
+    );
+    expect(screen.getByTestId('home-pager').props.snapToOffsets).toEqual([
+      0,
+      step,
+      2 * step,
+      3 * step,
+    ]);
+
+    // If the narrowed stops reach the phone too late and the swipe settles two cards on, it
+    // glides back to the neighbour: still one card per swipe.
+    await act(async () =>
+      fireEvent(pager, 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: step } } }),
+    );
+    await act(async () =>
+      fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 3 * step } } }),
+    );
+    expect(screen.getByRole('button', { name: 'Tomorrow’s study, 3 of 4' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Special studies, 4 of 4' })).not.toBeSelected();
+
+    // From the first card, the only stops are it and the next one.
+    await act(async () =>
+      fireEvent(pager, 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 0 } } }),
+    );
+    expect(screen.getByTestId('home-pager').props.snapToOffsets).toEqual([0, step]);
   });
 
   it('shows the cards side by side, with the neighbours peeking in at the edges', async () => {

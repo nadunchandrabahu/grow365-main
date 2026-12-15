@@ -18,6 +18,31 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · Full Maestro run; fixes: Home swipe skips a card, Profile links Back · DONE
+Human: "let's run the maestro runs - we have time also for a full e2e run emulator flows", then "give me updates as a flow completes (pass/fail)".
+Full run (local stack, Metro 8082, fresh `db reset`; run `2026-12-16_081812`, log `artifacts/logs/e2e-full-2026-12-16.log`): **28/30 passed**, including Groups discussion and Lou's updates (6.1w) and I did it (6.1x). Two failures, neither from the 6.1w/6.1x work:
+- **Home:** one swipe left from Today landed on the Christmas special, not Tomorrow. The seed's special is open until 5 January, so Home has 4 cards; Android's `disableIntervalMomentum` stops on the next card past where the finger lets go, so a drag longer than one card skips one. SPEC §8 says each swipe snaps one card, so this is an app bug (it would show on phones too, whatever studies are loaded: there are always the three day cards plus the specials).
+- **Profile links:** the Privacy link opens grow365.net, which answers "Page not found" until the legal pages are up (task 1.6); that page adds a step to the browser tab's history, so one Back stayed in the browser.
+Changed:
+- `src/features/home/components/StudyCarousel.tsx`: during a drag the stops are only the card it started on and its two neighbours (`snapToOffsets`, was `snapToInterval`); if the narrowed stops reach the phone too late (busy JS thread) and a swipe settles two cards on, it glides back to the neighbour; `contentOffset` is now iOS only, because Android scrolls to it again on every prop update and jumped back to Today when the stops changed (seen on the emulator; React Native's `ReactHorizontalScrollViewManager.setContentOffset` scrolls unconditionally). Android's first frame is placed by `onLayout`'s `scrollTo`, as before.
+- `src/features/home/__tests__/HomeScreen.test.tsx`: one card per swipe (stops narrow during a drag and widen after), the glide-back when a swipe settles two cards on, and no `contentOffset` on Android; the two older reads of `snapToInterval` now read the stops.
+- `.maestro/profile-links.yaml`: Back is pressed until Profile shows, at most three times.
+Proof:
+- Rerun 1 (`home`, `profile`, smoke; fresh `db reset`) → 7/8: Profile links, Profile, Specials, Delete account, smoke passed; Home failed (it reached Yesterday, then jumped back to Today: the `contentOffset` problem above). A Maestro probe (Tomorrow → Today → Yesterday, wait 15 s) showed Today before the fix and Yesterday after it.
+- Rerun 2 (`home` + smoke) → 4/5: Home failed once more: right after the dark/light switch a swipe from Today reached Christmas (the narrowed stops arrived late), hence the glide-back. The app was edited while this run's last flow (Specials) ran, so rerun 2 doesn't count as proof.
+- Rerun 3 (`home` + smoke, run `2026-12-16_101727`) → **5/5 passed** (Auth session, Health, Home, Launch, Specials).
+- `npx jest src/features/home` → 67 passed; `npm run verify:fast` → 95 suites, 1,618 passed (typecheck and lint clean).
+- Screenshots (rerun 3, `artifacts/maestro/2026-12-16_101727/Home/takeScreenshot/screens/`): home-today-light/dark (Today, second dot), home-tomorrow-light (Tomorrow, third dot, Christmas peeking), home-yesterday-light (Yesterday, first dot); dark text readable.
+Device check (human):
+1. On the Pixel (dev build or next APK), Home: drag slowly across most of the screen from Today to the left → stops on Tomorrow, not Christmas.   [x] Android  [ ] iPhone
+2. Flick quickly left and right a few times → one card per flick; it never jumps back to Today by itself.   [x] Android  [ ] iPhone
+3. Close and reopen the app → Home opens on Today.   [x] Android  [ ] iPhone
+Device result (human, 2026-12-16, Pixel dev build on cloud Metro 8081): "all three checks pass". Also seen: after a fresh launch Home opened on Today.
+Not verified / risks: iPhone not checked (iOS ticks open); feel on a real phone (if the narrowed stops are late, a long drag lands on the second card and glides back to the first: correct but visible; on the emulator it happened once, right after a theme switch). iOS isn't touched except that the stops now change during a drag; iOS reads them when the finger lifts.
+Next: 6.1w and 6.1x device checks; then 6.2 Security review.
+
+---
+
 ### 2026-12-16 · Task 6.1e iOS catch-up; 0.1, 0.3, 0.7 and 1.3 · DONE
 Human: "can we do step 6. the 6.1e iOS catch-up, so we can complete the early setup tasks as well".
 Where 6.1e stands: stage A partly, B replaced by TestFlight (step 1 DONE 2026-12-11), C DONE, step 3 (PKCE S256) and step 4 (D7) DONE. Left: **stage D, the iPhone session** (deferred 2026-12-11: no iPhone at hand), then E is a handover to 6.4/6.5. Since then cloud dev has an iPhone push token (from 2026-12-14), so a TestFlight build ran on an iPhone, but no checklist step was reported.
