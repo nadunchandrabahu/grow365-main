@@ -33,8 +33,20 @@ const state = {
   listeners: [],
   lastResponse: null,
   pushToken: 'ExponentPushToken[test-phone-token-1]',
+  deviceToken: 'device-token-1',
   tokenListeners: [],
 };
+
+// Like the real module (expo-notifications' PushTokenModule on Android and iOS): fetching the
+// token asks the OS for the device token, and the module then also reports it to every
+// addPushTokenListener listener, a moment later. Missing this let a fetch → listener → fetch loop
+// through the tests (found on cloud dev, 2026-12-15).
+function emitDeviceToken() {
+  const token = { type: 'ios', data: state.deviceToken };
+  setTimeout(() => {
+    for (const listener of [...state.tokenListeners]) listener(token);
+  }, 0);
+}
 
 function permissionResponse() {
   return {
@@ -88,7 +100,14 @@ const mock = {
   }),
   addNotificationReceivedListener: jest.fn(() => ({ remove: () => undefined })),
   // Push tokens (task 5.4): the phone's Expo token, and a listener for a renewed one.
-  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: state.pushToken })),
+  getExpoPushTokenAsync: jest.fn(async () => {
+    emitDeviceToken();
+    return { type: 'expo', data: state.pushToken };
+  }),
+  getDevicePushTokenAsync: jest.fn(async () => {
+    emitDeviceToken();
+    return { type: 'ios', data: state.deviceToken };
+  }),
   addPushTokenListener: jest.fn((listener) => {
     state.tokenListeners.push(listener);
     return {
@@ -118,12 +137,16 @@ const mock = {
       state.listeners = [];
       state.lastResponse = null;
       state.pushToken = 'ExponentPushToken[test-phone-token-1]';
+      state.deviceToken = 'device-token-1';
       state.tokenListeners = [];
     },
-    /** The push service issues this phone a new token (task 5.4). */
+    /** The push service issues this phone a new token (task 5.4): listeners get the device's. */
     renewToken(token) {
       state.pushToken = token;
-      for (const listener of [...state.tokenListeners]) listener({ type: 'expo', data: token });
+      state.deviceToken = `device-${token}`;
+      for (const listener of [...state.tokenListeners]) {
+        listener({ type: 'ios', data: state.deviceToken });
+      }
     },
     /** The permission the phone has now, and whether it may still ask. */
     setPermission(permission, canAskAgain = permission === 'undetermined') {

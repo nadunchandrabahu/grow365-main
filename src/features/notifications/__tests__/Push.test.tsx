@@ -129,6 +129,22 @@ describe('registering this phone for group pushes (R9)', () => {
     );
   });
 
+  it('fetching the token is not a renewal: one registration per opening, no loop', async () => {
+    // Fetching the token makes the OS report it to the token listener again. Treated as a new
+    // token, that fetched again, for ever: about 10 registrations a second while the app was open
+    // (1.2 million on cloud dev by 2026-12-15), which slowed the whole app.
+    phone.setPermission('granted');
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await waitFor(() => expect(registrations()).toHaveLength(1));
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+    }
+    expect(registrations()).toHaveLength(1);
+    expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('a failed registration (no push service yet, or offline) is quiet and harmless', async () => {
     phone.setPermission('granted');
     fake.rpcResults.register_push_token = { data: null, error: { message: 'x', code: 'P0001' } };

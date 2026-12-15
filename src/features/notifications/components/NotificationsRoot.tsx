@@ -58,17 +58,29 @@ export function NotificationsRoot({ signedIn }: { signedIn: boolean }) {
  * when it comes back to the front (notifications may have been allowed in the phone's settings),
  * the moment the person allows notifications in the app, and if the push service issues a new
  * token. It never asks for permission itself.
+ *
+ * Fetching the token makes expo-notifications report the device's token to the token listener
+ * too, every time. Only a token different from the last one reported is a renewal: taking every
+ * report as one fetched again for ever, about 10 registrations a second while the app was open
+ * (found on cloud dev, 2026-12-15; Push.test.tsx).
  */
 function PushRegistration() {
   const { client } = useAuth();
   useEffect(() => {
     const register = (token?: string) => void registerThisPhone(client, token);
+    let lastDeviceToken: string | null = null;
     register();
     const allowed = onNotificationsAllowed(() => register());
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') register();
     });
-    const renewed = Notifications.addPushTokenListener(() => register());
+    const renewed = Notifications.addPushTokenListener((token) => {
+      const value = typeof token.data === 'string' ? token.data : JSON.stringify(token.data);
+      const known = lastDeviceToken;
+      lastDeviceToken = value;
+      // The first report is the token this opening just registered; a repeat is no change.
+      if (known !== null && known !== value) register();
+    });
     return () => {
       allowed();
       appState.remove();
