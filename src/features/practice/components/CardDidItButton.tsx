@@ -43,11 +43,14 @@ const TICK = { ios: 'checkmark', android: 'check' } as const;
 export function CardDidItButton({
   testKey,
   studyId,
+  forDate,
   name,
 }: {
   /** The card's testID suffix (-1, 0, 1 or special-<n>). */
   testKey: string;
   studyId: string;
+  /** The day the study is for this time: a study that comes round again starts locked (R1a). */
+  forDate: string;
   /** What the card is, in a sentence: "today’s study", "the Christmas special". */
   name: string;
 }) {
@@ -56,7 +59,7 @@ export function CardDidItButton({
   const reduceMotion = useReducedMotion();
   const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
   const status = usePracticeStatus();
-  const { read, progress } = usePracticeRead(studyId);
+  const { read, progress } = usePracticeRead(studyId, forDate);
   const [hint, setHint] = useState(0);
   useEffect(() => {
     if (hint === 0) return;

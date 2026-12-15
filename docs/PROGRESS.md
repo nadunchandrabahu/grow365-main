@@ -18,6 +18,20 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · 6.1x "I did it" starts locked again when a study comes round next year · AWAITING DEVICE CHECK
+The human: on the Pixel this morning yesterday's card's "I did it" was fully unlocked and today's a quarter of the way: "is this the intended effect or a bug? i want it to be so that next year when these cards come around they are locked and have to be started over".
+- What they saw is as designed (6.1h, the human's decisions 2026-12-14): the 20 seconds add up across scrolls and visits, so yesterday's study, read in Practice yesterday while it was today's, stays unlocked, and today's keeps the time spent in it yesterday while it was tomorrow's.
+- The problem was next year: the time was kept under the study id alone, and since 6.1m (R1a) the same study (same id) comes back every year, so it would have come back already unlocked unless the phone had since forgotten it (it keeps the 100 most recent).
+- `practiceReads.ts`: `practiceKey(studyId, forDate)` (`<id>@<date>`); time is kept per study and the day it's for this time; saved time without a date is dropped when read. `usePracticeReads.ts`: `usePracticeRead(studyId, forDate)` and `usePracticeTimer(studyId, forDate, active)` (nothing read or counted until the date is known). Home cards pass the page's date (a special: its date this year, from `home_specials`); the reader passes `get_study`'s date (the day the study is for, R1a). No server change.
+- Side effect: time saved on phones before this change is dropped once (it can't say which year it was for), so a study part-read in Practice before this needs its 20 seconds again.
+- Proof: Jest `practiceReads.test.ts` (the key; next year's key has no time, read or part-read; id-only saved time dropped), `HomeDidIt.test.tsx` (last year's time and id-only time → today's card still locked, three padlocks), `StudyReaderScreen.test.tsx` (the same in the reader; this year's 20 seconds are saved under this year's day). Run against the old code first: two suites couldn't load (`practiceKey` doesn't exist) and the third had a failing test. `npm run verify:fast`: 95 suites, 1,616 passed; Prettier clean.
+- Not yet: Maestro `practice` + smoke (the emulator wasn't started: memory, as for 6.1w).
+- Device checklist (Pixel dev build, after a reload):
+  1. Home: every card's "I did it" is locked again (the time saved before this change is dropped once).
+  2. Open today's study, stay in Practice for 20 seconds: it unlocks; back on Home, today's card is unlocked too.
+  3. Tomorrow: yesterday's card (today's study now) is still unlocked.
+- Device (Pixel, dev build, cloud dev, 2026-12-16): the human: "those pixel checks work". Check 3 can only be seen tomorrow. Still open for the tick: Maestro `practice` + smoke.
+
 ### 2026-12-16 · 6.1w The fading line between every post · AWAITING DEVICE CHECK
 The human: "there needs to be a seperator between posts in Lou's updates group - i think we did this for the other groups but i don't see it here. i'm talking about something purely visual. implement!", then "make sure the fading line is in between every single post", then "change the color of the dot to the same color as the seperator".
 - Why it was missing: 6.1r's seams are there, but between two posts by the same person on the same day the feed drew only the small orange bead (so a run of one person's posts read as one). Nearly every update in Lou's updates is by the same poster, so between big video cards there was only a 6 px dot (seen in `artifacts/screens/groups-lou-facebook-dark.png`).

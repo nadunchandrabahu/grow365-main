@@ -439,6 +439,10 @@ Goal: an empty app runs on both phones, every test harness works, and the Adobe 
   - Acceptance: SPEC §8 "Seams between posts". In every group feed, every two posts (threads) have 6.1r's bead and fading line, the same person's included (a day label when the day changes); no bead-only seam is left; in group feeds the bead is the line's colour, not orange (the journal's stays orange); Lou's updates' seams have more air above and below; replies stay on their rail; the journal is unchanged.
   - Proof: Jest (`feedSeams.test.ts`, GroupDiscussion); `npm run verify:fast`; Maestro `lou` + smoke with screenshots in light and dark; device check on the Pixel.
 
+- [ ] **6.1x "I did it" starts locked again when a study comes round next year** `[human]` (asked for by the human on 2026-12-16: "i want it to be so that next year when these cards come around they are locked and have to be started over")
+  - Acceptance: SPEC §8 "I did it" (the 20 seconds belong to the study on the day it's for, R1a). Within a study's three days on Home its Practice time adds up and stays (Home and the reader agree); the same study a year later starts locked with no time; time saved under the study alone is dropped. No server change.
+  - Proof: Jest (`practiceReads.test.ts`, `HomeDidIt.test.tsx`, `StudyReaderScreen.test.tsx`: last year's time and old-format time don't wake it; this year's is kept for this year's day); `npm run verify:fast`; Maestro `practice` + smoke; device check on the Pixel.
+
 - [ ] **6.2 Security review**
   - Acceptance: every table and function covered by pgTAP; Supabase Security Advisor clean; leaked-password protection and auth rate limits configured on prod; `npm audit` reviewed; secrets audit (no `sb_secret_`, `service_role` or private keys in the repo or app bundle); reader rules re-checked.
   - Proof: the `verifier` subagent's report; grep results logged.

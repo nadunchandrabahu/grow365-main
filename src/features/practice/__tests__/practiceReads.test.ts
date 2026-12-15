@@ -8,14 +8,18 @@ import {
   parsePracticeReads,
   practiceProgress,
   PRACTICE_READ_MS,
+  practiceKey,
   savePracticeReads,
 } from '@/features/practice/lib/practiceReads';
 
 // 6.1h (R13): the 20 seconds a study's Practice section needs before "I did it" wakes, added up
 // across scrolls and visits and kept on this phone (the human's decisions, 2026-12-14).
 
-const A = '00000000-0000-4000-8000-00000000000a';
-const B = '00000000-0000-4000-8000-00000000000b';
+const STUDY_A = '00000000-0000-4000-8000-00000000000a';
+const STUDY_B = '00000000-0000-4000-8000-00000000000b';
+// The time is kept for a study on the day it's for this time (2026-12-16).
+const A = practiceKey(STUDY_A, '2026-12-16');
+const B = practiceKey(STUDY_B, '2026-12-17');
 
 describe('the 20 seconds in Practice', () => {
   it('adds up time across visits and is read at 20 seconds', () => {
@@ -33,6 +37,16 @@ describe('the 20 seconds in Practice', () => {
     const reads = addReadTime({}, A, PRACTICE_READ_MS);
     expect(isPracticeRead(reads, B)).toBe(false);
     expect(practiceProgress(reads, B)).toBe(0);
+  });
+
+  it('starts again when the study comes round next year (R1a; the human, 2026-12-16)', () => {
+    expect(A).toBe(`${STUDY_A}@2026-12-16`);
+    const reads = addReadTime({}, A, PRACTICE_READ_MS);
+    const nextYear = practiceKey(STUDY_A, '2027-12-16');
+    expect(isPracticeRead(reads, nextYear)).toBe(false);
+    expect(practiceProgress(reads, nextYear)).toBe(0);
+    // A part-read one too.
+    expect(practiceProgress(addReadTime({}, A, 5_000), nextYear)).toBe(0);
   });
 
   it('stops counting at 20 seconds and ignores nothing or less', () => {
@@ -65,6 +79,10 @@ describe('the 20 seconds in Practice', () => {
     expect(parsePracticeReads(JSON.stringify({ [A]: 'five' }))).toEqual({});
     expect(parsePracticeReads(JSON.stringify([1, 2]))).toEqual({});
     expect(parsePracticeReads(JSON.stringify({ [A]: 99_000 }))).toEqual({ [A]: PRACTICE_READ_MS });
+    // Time saved before 2026-12-16 under the study id alone is dropped: it can't say which year.
+    expect(parsePracticeReads(JSON.stringify({ [STUDY_A]: 20_000, [A]: 5_000 }))).toEqual({
+      [A]: 5_000,
+    });
   });
 
   it('is kept per account on this phone', async () => {

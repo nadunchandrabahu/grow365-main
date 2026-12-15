@@ -5,7 +5,7 @@ import { AccessibilityInfo, Linking } from 'react-native';
 import { QueryClient } from '@tanstack/react-query';
 
 import { groupsKeys } from '@/features/groups/api/groups';
-import { usePracticeReadsStore } from '@/features/practice/lib/practiceReads';
+import { practiceKey, usePracticeReadsStore } from '@/features/practice/lib/practiceReads';
 import { READER_WEBVIEW_PROPS } from '@/features/reader/lib/webviewProps';
 import { streakKeys } from '@/features/streak/api/streak';
 import * as dates from '@/lib/dates';
@@ -661,12 +661,31 @@ describe('StudyReaderScreen "I did it"', () => {
   it('remembers a study that has had its 20 seconds: awake from the start, no haptic', async () => {
     await AsyncStorage.setItem(
       `grow365-practice-reads-${fakeSession().user.id}`,
-      JSON.stringify({ [STUDY_ID]: 20_000 }),
+      JSON.stringify({ [practiceKey(STUDY_ID, '2026-11-29')]: 20_000 }),
     );
     await openReader();
     await pageSays('{"type":"content"}');
     await waitFor(() => expect(state()).toBe(AWAKE));
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  });
+
+  it('starts again when the study comes round a year later (R1a; 2026-12-16)', async () => {
+    // Its 20 seconds last year (for 29 November 2025), and time saved under the id alone.
+    await AsyncStorage.setItem(
+      `grow365-practice-reads-${fakeSession().user.id}`,
+      JSON.stringify({ [practiceKey(STUDY_ID, '2025-11-29')]: 20_000, [STUDY_ID]: 20_000 }),
+    );
+    await openReader();
+    await pageSays('{"type":"content"}');
+    await advance(1_000);
+    expect(state()).toBe(ASLEEP);
+    // This year's time is counted for this year's day.
+    await pageSays('{"type":"section","practice":true}');
+    await advance(20_100);
+    expect(state()).toBe(AWAKE);
+    expect(usePracticeReadsStore.getState().reads[practiceKey(STUDY_ID, '2026-11-29')]).toBe(
+      20_000,
+    );
   });
 
   it('brings the bars back when it wakes in full-screen reading', async () => {

@@ -98,6 +98,8 @@ type CardContent = {
   /** What the card opens, in a sentence: "today’s study", "the Christmas special". */
   name: string;
   study: HomeStudy;
+  /** The day the study is for this time; "I did it"'s 20 seconds are kept for it (R1a). */
+  forDate: string;
 };
 
 function useCardFrame() {
@@ -136,6 +138,7 @@ export function StudyCard({ page, coverMotion }: Props) {
           caption: formatStudyDate(page.date),
           name: `${relativeDayLabel(page.relativeDay).toLowerCase()}’s study`,
           study: page.study,
+          forDate: page.date,
         }}
         coverMotion={coverMotion}
       />
@@ -167,6 +170,7 @@ export function SpecialCard({
           caption: `Open until ${formatStudyDate(special.closesOn)}`,
           name: specialStudyName(special.label),
           study: special,
+          forDate: special.studyDate,
         }}
         coverMotion={coverMotion}
       />
@@ -346,7 +350,12 @@ function StudyCardBody({
           },
         ]}
       >
-        <CardDidItButton testKey={testKey} studyId={study.id} name={content.name} />
+        <CardDidItButton
+          testKey={testKey}
+          studyId={study.id}
+          forDate={content.forDate}
+          name={content.name}
+        />
         {study.summary && summaryCut ? (
           <PillButton
             testID={`home-more-${testKey}`}

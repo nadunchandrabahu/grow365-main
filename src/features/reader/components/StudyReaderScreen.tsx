@@ -139,8 +139,10 @@ export function StudyReaderScreen() {
   const bars = useBarsMotion(immersive.hidden);
   const practice = usePracticeSection();
   // 6.1h: the 20 seconds in Practice, counted while it shows and the reader is in front.
-  usePracticeTimer(studyId, !opening && focused && practice.onScreen);
-  const practiceRead = usePracticeRead(studyId);
+  // Kept for the day the study is for this time (studies repeat yearly, R1a).
+  const forDate = study.data?.date ?? null;
+  usePracticeTimer(studyId, forDate, !opening && focused && practice.onScreen);
+  const practiceRead = usePracticeRead(studyId, forDate);
   usePracticeWake(practiceRead, immersive.show);
   const didIt: Exclude<DidItState, 'done' | 'used'> = practiceRead.read
     ? 'awake'

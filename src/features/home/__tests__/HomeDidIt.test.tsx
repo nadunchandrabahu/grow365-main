@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { usePracticeReadsStore } from '@/features/practice/lib/practiceReads';
+import { practiceKey, usePracticeReadsStore } from '@/features/practice/lib/practiceReads';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -99,11 +99,14 @@ async function openHome() {
 
 const didIt = (name: string) => screen.getByRole('button', { name: `Did it: ${name}` });
 
-/** Marks studies as having had their 20 seconds in Practice on this phone. */
-async function readOnThisPhone(...ids: string[]) {
+/** Today's study on the day it's for (the key its 20 seconds are kept by). */
+const TODAY_READ = practiceKey(TODAY_ID, '2026-11-29');
+
+/** Marks studies (practiceKey: a study on a day) as having had their 20 seconds on this phone. */
+async function readOnThisPhone(...keys: string[]) {
   await AsyncStorage.setItem(
     `grow365-practice-reads-${fakeSession().user.id}`,
-    JSON.stringify(Object.fromEntries(ids.map((id) => [id, 20_000]))),
+    JSON.stringify(Object.fromEntries(keys.map((key) => [key, 20_000]))),
   );
 }
 
@@ -123,8 +126,16 @@ describe('Home: "I did it" on the cards', () => {
     expect(screen).toHavePathname('/');
   });
 
+  it('starts locked again when the study comes round a year later (R1a; 2026-12-16)', async () => {
+    // Read last year (the same study for 29 November 2025), and time saved under the id alone.
+    await readOnThisPhone(practiceKey(TODAY_ID, '2025-11-29'), TODAY_ID);
+    await openHome();
+    await waitFor(() => expect(PADLOCKS()).toHaveLength(3));
+    expect(didIt('today’s study')).toHaveProp('accessibilityHint', ASLEEP);
+  });
+
   it('opens the "I did it" sheet for a study read on this phone', async () => {
-    await readOnThisPhone(TODAY_ID);
+    await readOnThisPhone(TODAY_READ);
     await openHome();
     await waitFor(() => expect(didIt('today’s study')).toHaveProp('accessibilityHint', AWAKE));
     expect(didIt('yesterday’s study')).toHaveProp('accessibilityHint', ASLEEP);
@@ -139,7 +150,7 @@ describe('Home: "I did it" on the cards', () => {
       data: [{ practice_count: 2, done_today: true, today_study_id: TODAY_ID }],
       error: null,
     };
-    await readOnThisPhone(TODAY_ID);
+    await readOnThisPhone(TODAY_READ);
     await openHome();
     const done = await screen.findByRole('button', { name: 'Done today: today’s study' });
     expect(done).toHaveProp('accessibilityHint', DONE);
@@ -175,7 +186,7 @@ describe('Home: "I did it" on the cards', () => {
       data: [{ practice_count: 2, done_today: true, today_study_id: null }],
       error: null,
     };
-    await readOnThisPhone(TODAY_ID);
+    await readOnThisPhone(TODAY_READ);
     await openHome();
     await waitFor(() => expect(didIt('today’s study')).toHaveProp('accessibilityHint', USED));
     for (const name of ['yesterday’s study', 'today’s study', 'tomorrow’s study']) {
