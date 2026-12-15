@@ -117,7 +117,7 @@ Human: "make a new test build 2.6.0, do the test flight build first then the .ap
 Not verified: the APK installed on the emulator (not started, to spare memory) and the TestFlight build on an iPhone (no iPhone here).
 Next (human): when Apple's email arrives, answer export compliance as before; testers update in TestFlight. Share the APK with Android testers (installs over 2.4.0, keeps their sign-in). Lou's phone needs this build for 6.1s–6.1v.
 
-### 2026-12-16 · 6.1x "I did it" starts locked again when a study comes round next year · AWAITING DEVICE CHECK
+### 2026-12-16 · 6.1x "I did it" starts locked again when a study comes round next year · DONE
 The human: on the Pixel this morning yesterday's card's "I did it" was fully unlocked and today's a quarter of the way: "is this the intended effect or a bug? i want it to be so that next year when these cards come around they are locked and have to be started over".
 - What they saw is as designed (6.1h, the human's decisions 2026-12-14): the 20 seconds add up across scrolls and visits, so yesterday's study, read in Practice yesterday while it was today's, stays unlocked, and today's keeps the time spent in it yesterday while it was tomorrow's.
 - The problem was next year: the time was kept under the study id alone, and since 6.1m (R1a) the same study (same id) comes back every year, so it would have come back already unlocked unless the phone had since forgotten it (it keeps the 100 most recent).
@@ -130,8 +130,9 @@ The human: on the Pixel this morning yesterday's card's "I did it" was fully unl
   2. Open today's study, stay in Practice for 20 seconds: it unlocks; back on Home, today's card is unlocked too.
   3. Tomorrow: yesterday's card (today's study now) is still unlocked.
 - Device (Pixel, dev build, cloud dev, 2026-12-16): the human: "those pixel checks work". Check 3 can only be seen tomorrow. Still open for the tick: Maestro `practice` + smoke. Human (2026-12-16): leave Maestro for later (for 6.1w and 6.1x, with the full-suite rerun).
+- Closed 2026-12-16: Maestro full run (`2026-12-16_081812`, 28/30; the two failures were Home and Profile links, see the entry above) passed I did it; screenshots checked in light and dark (the local seed has no two posts in a row, so the seam itself is proven by Jest and the Pixel). The human: "6.1w and 6.1x can be marked as sucessful and checked".
 
-### 2026-12-16 · 6.1w The fading line between every post · AWAITING DEVICE CHECK
+### 2026-12-16 · 6.1w The fading line between every post · DONE
 The human: "there needs to be a seperator between posts in Lou's updates group - i think we did this for the other groups but i don't see it here. i'm talking about something purely visual. implement!", then "make sure the fading line is in between every single post", then "change the color of the dot to the same color as the seperator".
 - Why it was missing: 6.1r's seams are there, but between two posts by the same person on the same day the feed drew only the small orange bead (so a run of one person's posts read as one). Nearly every update in Lou's updates is by the same poster, so between big video cards there was only a 6 px dot (seen in `artifacts/screens/groups-lou-facebook-dark.png`).
 - First pass (Lou's updates only) replaced the same day by the human's second message: every group feed now draws the bead and fading line between every two threads, whoever wrote them; the day label where the day changes, as before. Replies stay on their rail (no seam between a post and its replies); the journal is unchanged.
@@ -144,6 +145,7 @@ The human: "there needs to be a seperator between posts in Lou's updates group -
   2. Another group with several of your own posts in a row: the line between each of them too; replies still hang off their post on the rail.
   3. The dot before each line is the same grey as the line in groups; the journal's dot is still orange.
   4. Light and dark themes both look right.
+- Closed 2026-12-16: Maestro full run (`2026-12-16_081812`, 28/30; the two failures were Home and Profile links, see the entry above) passed Lou's updates and Groups discussion; screenshots checked in light and dark (the local seed has no two posts in a row, so the seam itself is proven by Jest and the Pixel). The human: "6.1w and 6.1x can be marked as sucessful and checked".
 
 ### 2026-12-15 · 6.1v Videos start as they scroll into view in Lou's updates · DONE
 The human: "can we make it so that the videos start playing automatically as the user scrolls. so if the user scrolls to the next post, the previous post that was on the page if there is a video stops playing and the new screen's post if it has a video starts playing". Asked first: data → "Wi-Fi and mobile data" (no network check, no new dependency); sound → first "Muted, tap for sound", then later the same evening (queued until their usage reset): "videos autoplay with sound ON rather than off … after building that - go on to do a full emulator flow e2e of the whole suite".
