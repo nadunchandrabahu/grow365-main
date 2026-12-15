@@ -11,10 +11,12 @@
 //     than 15 minutes, removes dead tokens and forgets the tickets.
 //
 // Pure module: the database and fetch are injected (index.ts wires the real ones), so the Deno
-// tests need no network or keys. Log lines carry counts and codes only: never tokens, names or text.
+// tests need no network or keys. Log lines carry counts, codes and platforms only: never tokens,
+// names or text. The one exception is Expo's own explanation of a push-key error (which app's key is
+// missing or wrong), cleaned of tokens and account names (expo.ts credentialDetail).
 import { errorResponse, jsonResponse } from '../_shared/http.ts';
 import { sameSecret } from '../_shared/secret.ts';
-import { readReceipts, sendPushes } from './expo.ts';
+import { type PushError, readReceipts, type SendResult, sendPushes } from './expo.ts';
 import { composePush } from './message.ts';
 import {
   type GroupPrefs,
@@ -43,6 +45,31 @@ export type GroupPost = {
 };
 
 export type PendingTicket = { ticketId: string; token: string };
+export type Platform = 'ios' | 'android';
+export type PhoneToken = { userId: string; token: string; platform?: Platform };
+
+/**
+ * Failures grouped for the log: how many phones, on which platform, and Expo's explanation for a
+ * push-key error (which app). Never the tokens themselves.
+ */
+export function groupFailures(
+  failures: { error: PushError; platform?: Platform }[],
+): Record<string, unknown>[] {
+  const groups = new Map<string, Record<string, unknown> & { phones: number }>();
+  for (const { error, platform } of failures) {
+    const key = JSON.stringify([error.error, platform ?? null, error.detail ?? null]);
+    const group = groups.get(key);
+    if (group) group.phones += 1;
+    else
+      groups.set(key, {
+        error: error.error,
+        ...(platform ? { platform } : {}),
+        phones: 1,
+        ...(error.detail !== undefined ? { detail: error.detail } : {}),
+      });
+  }
+  return [...groups.values()];
+}
 
 export type NotifyGroupPostDeps = {
   /** NOTIFY_GROUP_POST_SECRET. Empty means not configured: every call is refused. */
@@ -62,7 +89,8 @@ export type NotifyGroupPostDeps = {
   getPrefs: (userIds: string[]) => Promise<GroupPrefs[]>;
   /** Of these users, the ones who have blocked the author. */
   getBlockersOf: (authorId: string, userIds: string[]) => Promise<string[]>;
-  getTokens: (userIds: string[]) => Promise<{ userId: string; token: string }[]>;
+  /** Each phone's token, and its platform so a failure can say which kind of phone it was. */
+  getTokens: (userIds: string[]) => Promise<PhoneToken[]>;
   removeTokens: (tokens: string[]) => Promise<void>;
   savePending: (tickets: PendingTicket[]) => Promise<void>;
   /** Tickets created before this instant (oldest first, at most 1,000). */
@@ -114,6 +142,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     let tokens: string[];
     let groupName: string;
     let authorName: string;
+    let platforms: Map<string, Platform | undefined>;
     try {
       const members = await deps.getMembers(post.groupId);
       const others = members.map((m) => m.userId).filter((id) => id !== post.authorId);
@@ -134,6 +163,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       });
       if (tokens.length === 0)
         return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      platforms = platformOf(phoneTokens);
       [groupName, authorName] = await Promise.all([
         deps.getGroupName(post.groupId),
         deps.getAuthorName(post.authorId),
@@ -152,14 +182,19 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       tab: post.tab,
       body: post.body,
     });
-    return deliver([{ tokens, content }]);
+    return deliver([{ tokens, content }], platforms);
+  }
+
+  function platformOf(phones: PhoneToken[]): Map<string, Platform | undefined> {
+    return new Map(phones.map((p) => [p.token, p.platform]));
   }
 
   /** Sends each batch, forgets dead phones, keeps the tickets, and answers with the counts. */
   async function deliver(
     batches: { tokens: string[]; content: ReturnType<typeof composePush> }[],
+    platforms: Map<string, Platform | undefined>,
   ): Promise<Response> {
-    const results = (
+    const results: SendResult = (
       await Promise.all(
         batches.map((b) => sendPushes(deps.fetch, b.tokens, b.content, deps.accessToken)),
       )
@@ -179,14 +214,23 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       // The pushes went out; only the bookkeeping failed. The next receipts check catches up.
       log({ event: 'bookkeeping_failed' });
     }
+    const failures = results.flatMap((r) =>
+      r.ticket.status === 'error' ? [{ error: r.ticket, platform: platforms.get(r.token) }] : [],
+    );
+    // Which kinds of phone got theirs, so a failure on one platform stands out.
+    const sentTo: Record<string, number> = {};
+    for (const r of results) {
+      const platform = platforms.get(r.token);
+      if (r.ticket.status === 'ok' && platform) sentTo[platform] = (sentTo[platform] ?? 0) + 1;
+    }
     log({
       event: 'sent',
       sent,
       failed,
       removed: dead.length,
-      errors: [
-        ...new Set(results.flatMap((r) => (r.ticket.status === 'error' ? [r.ticket.error] : []))),
-      ],
+      errors: [...new Set(failures.map((f) => f.error.error))],
+      ...(failures.length > 0 ? { failures: groupFailures(failures) } : {}),
+      ...(failures.length > 0 ? { sentTo } : {}),
     });
     if (sent === 0) return errorResponse(502, 'SEND_FAILED', 'No push could be sent.');
     return jsonResponse({ sent, failed, removed: dead.length });
@@ -208,6 +252,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     const authorId = visible[0].authorId;
 
     let batches: { tokens: string[]; content: ReturnType<typeof composePush> }[];
+    let platforms: Map<string, Platform | undefined>;
     try {
       const memberLists = await Promise.all(visible.map((p) => deps.getMembers(p.groupId)));
       const others = [
@@ -238,6 +283,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
           }),
         })),
       );
+      platforms = platformOf(phoneTokens);
       const authorName = await deps.getAuthorName(authorId);
       batches = [];
       for (const [i, post] of visible.entries()) {
@@ -264,7 +310,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       return errorResponse(500, 'LOOKUP_FAILED', 'The recipients could not be read.');
     }
     if (batches.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
-    return deliver(batches);
+    return deliver(batches, platforms);
   }
 
   async function checkReceipts(): Promise<Response> {
@@ -285,8 +331,11 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     );
     const tokenOf = new Map(pending.map((p) => [p.ticketId, p.token]));
     const dead = new Set<string>();
+    const failures: { error: PushError }[] = [];
     for (const [id, receipt] of receipts) {
-      if (receipt.status === 'error' && receipt.error === 'DeviceNotRegistered') {
+      if (receipt.status !== 'error') continue;
+      failures.push({ error: receipt });
+      if (receipt.error === 'DeviceNotRegistered') {
         const token = tokenOf.get(id);
         if (token) dead.add(token);
       }
@@ -300,7 +349,12 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       log({ event: 'bookkeeping_failed' });
       return errorResponse(500, 'UPDATE_FAILED', 'The receipts could not be recorded.');
     }
-    log({ event: 'receipts', checked: receipts.size, removed: dead.size });
+    log({
+      event: 'receipts',
+      checked: receipts.size,
+      removed: dead.size,
+      ...(failures.length > 0 ? { failures: groupFailures(failures) } : {}),
+    });
     return jsonResponse({ checked: receipts.size, removed: dead.size });
   }
 

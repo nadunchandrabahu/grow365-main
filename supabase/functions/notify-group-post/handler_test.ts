@@ -105,10 +105,10 @@ function setup(
     getTokens: (ids) =>
       Promise.resolve(
         [
-          { userId: 'bob', token: 'T-bob' },
-          { userId: 'amy', token: 'T-amy' },
-          { userId: 'cal', token: 'T-cal' },
-          { userId: 'dee', token: 'T-dee' },
+          { userId: 'bob', token: 'T-bob', platform: 'android' as const },
+          { userId: 'amy', token: 'T-amy', platform: 'ios' as const },
+          { userId: 'cal', token: 'T-cal', platform: 'android' as const },
+          { userId: 'dee', token: 'T-dee', platform: 'android' as const },
         ].filter((t) => ids.includes(t.userId)),
       ),
     removeTokens: (tokens) => {
@@ -285,6 +285,68 @@ Deno.test('other ticket errors keep the token', async () => {
   assertEquals(world.removed, []);
 });
 
+Deno.test(
+  'a push-key failure is logged with its platform and Expo’s explanation, and the token is kept',
+  async () => {
+    const { handler, world } = setup(
+      { getPost: () => Promise.resolve({ ...POST, kind: 'message' }) },
+      (messages) =>
+        messages.map((m) =>
+          m.to === 'T-dee'
+            ? {
+                status: 'error',
+                message: 'No FCM V1 key for net.grow365.app.preview',
+                details: { error: 'InvalidCredentials' },
+              }
+            : { status: 'ok', id: `ticket-${m.to}` },
+        ),
+    );
+    const res = await json(await handler(call({ post_id: POST_ID })));
+    assertEquals(res.body, { sent: 1, failed: 1, removed: 0 });
+    assertEquals(world.removed, []);
+    assertEquals(world.logs, [
+      {
+        event: 'sent',
+        sent: 1,
+        failed: 1,
+        removed: 0,
+        errors: ['InvalidCredentials'],
+        failures: [
+          {
+            error: 'InvalidCredentials',
+            platform: 'android',
+            phones: 1,
+            detail: 'No FCM V1 key for net.grow365.app.preview',
+          },
+        ],
+        sentTo: { ios: 1 },
+      },
+    ]);
+  },
+);
+
+Deno.test('failures are grouped by error, platform and explanation', async () => {
+  const { handler, world } = setup(
+    {
+      getPost: () => Promise.resolve({ ...POST, kind: 'message' }),
+      getMembers: () =>
+        Promise.resolve(['bob', 'amy', 'cal', 'dee'].map((userId) => ({ userId, muted: false }))),
+      getPrefs: () => Promise.resolve([]),
+    },
+    (messages) =>
+      messages.map((m) =>
+        m.to === 'T-amy'
+          ? { status: 'ok', id: 'ticket-amy' }
+          : { status: 'error', message: 'Bad key', details: { error: 'InvalidCredentials' } },
+      ),
+  );
+  await handler(call({ post_id: POST_ID }));
+  assertEquals(world.logs[0].failures, [
+    { error: 'InvalidCredentials', platform: 'android', phones: 2, detail: 'Bad key' },
+  ]);
+  assertEquals(world.logs[0].sentTo, { ios: 1 });
+});
+
 Deno.test('a failed lookup is a 500 and sends nothing', async () => {
   const { handler, world } = setup({ getMembers: () => Promise.reject(new Error('db down')) });
   const res = await json(await handler(call({ post_id: POST_ID })));
@@ -335,6 +397,47 @@ Deno.test(
     assertEquals(world.deletedBefore, [new Date(NOW.getTime() - TICKET_MAX_AGE_MS)]);
   },
 );
+
+Deno.test('receipt errors are logged by code and explanation, without tokens', async () => {
+  const { handler, world } = setup({
+    listPending: () =>
+      Promise.resolve([
+        { ticketId: 'k1', token: 'T-amy' },
+        { ticketId: 'k2', token: 'T-dee' },
+        { ticketId: 'k3', token: 'T-cal' },
+      ]),
+    fetch: () =>
+      Promise.resolve(
+        Response.json({
+          data: {
+            k1: { status: 'ok' },
+            k2: {
+              status: 'error',
+              message: 'Key revoked',
+              details: { error: 'InvalidCredentials' },
+            },
+            k3: {
+              status: 'error',
+              message: 'Key revoked',
+              details: { error: 'InvalidCredentials' },
+            },
+          },
+        }),
+      ),
+  });
+  const res = await json(await handler(call({ check_receipts: true })));
+  assertEquals(res.body, { checked: 3, removed: 0 });
+  assertEquals(world.removed, []);
+  assertEquals(world.logs, [
+    {
+      event: 'receipts',
+      checked: 3,
+      removed: 0,
+      failures: [{ error: 'InvalidCredentials', phones: 2, detail: 'Key revoked' }],
+    },
+  ]);
+  assertEquals(JSON.stringify(world.logs).includes('T-'), false);
+});
 
 Deno.test('nothing pending means nothing to do', async () => {
   const { handler, world } = setup();

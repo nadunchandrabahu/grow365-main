@@ -18,6 +18,36 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · Fix: `InvalidCredentials` on group pushes · DONE
+Human: "look into why this error might be happening, fix it, prove you've fixed and also make sure there are no additional bugs".
+What the logs and database show (cloud dev, read only):
+- `npx supabase logs --remote --service functions --since 24h`: 32 group pushes, **every one** had failures, all `InvalidCredentials`: 20 × sent 1 / failed 1, 10 × sent 1 / failed 3, 2 × sent 2 / failed 2. No other error code; the receipts checks removed nothing.
+- `npx supabase db query --remote --read-only` on `push_tokens` (platform and dates only, no tokens): 5 phones: 4 Android (one person with 3, from 2 Dec, 12 Dec and 15 Dec; another with 1, from 15 Dec) and 1 iPhone (from 14 Dec).
+Why (most likely):
+- Expo's docs: `InvalidCredentials` means the push key for that app is missing or wrong (Android: the FCM V1 service-account key in EAS; iOS: the APNs key). It is not a problem with the phone or the code: the same message goes to every phone, and the phones that have their app's key get it.
+- Expo keeps push keys per app identifier. On 2026-12-01 the FCM V1 key was uploaded with `eas credentials` for the development build (`net.grow365.app.dev`), and that's the only app a push has been seen arriving on. The test-build APKs are a different app (`net.grow365.app.preview`). If it has no FCM key, every tester's Android phone fails like this; up to 3 failures per push matches that.
+- Not yet ruled out: the iPhone's APNs key (TestFlight, `net.grow365.app.preview`). The log can't say until the change below is deployed.
+- The function only threw away Expo's explanation (which names the app) and the phone's platform, so the log couldn't say which.
+Changed (no change to who gets pushes, or to tokens):
+- `expo.ts`: a push-key error (`InvalidCredentials`, `MismatchSenderId`) keeps Expo's explanation, cleaned: push tokens → `<token>`, `@account` → `@<account>`, plain characters only, at most 300 (`credentialDetail`). Other errors keep no message (DeviceNotRegistered's names the token). Receipts the same.
+- `handler.ts`: the `sent` log adds `failures` (grouped by error, platform and explanation, with a count of phones) and `sentTo` (phones per platform that got it); the `receipts` log adds `failures` (receipt errors weren't logged at all before). Only `DeviceNotRegistered` still removes a token.
+- `index.ts`: reads each token's `platform` (already stored).
+- `docs/SPEC.md` §6 notify-group-post: what its log may hold.
+Proof:
+- 6 new Deno tests failed first (50 passed, 6 failed), then pass: explanation kept and cleaned (tokens, account, `<script>`), capped at 300, only for push-key errors, receipts too; the log groups failures by platform with phone counts, keeps the token, and never holds a token.
+- `deno check` of `index.ts` clean; `npm run test:functions` 251 passed (was 245); `npm run verify:fast` 95 suites, 1,616 passed; Prettier clean.
+Not done (needs the human):
+1. Put the FCM V1 key on the test-build app: expo.dev → the grow365 project → Credentials → Android → `net.grow365.app.preview` → FCM V1 service account key → choose the key already uploaded (or `eas credentials -p android`, the `preview` profile → Google Service Account → push key (FCM V1) → use the existing key). Do the same for `net.grow365.app` so store builds don't have the same problem later. No rebuild needed; phone tokens stay the same.
+2. OK to deploy `notify-group-post` to cloud dev, so the log names the failing app and platform.
+3. Then post in a group with testers. Proof of the fix: the function log shows `failed: 0` (or names what's left), and a tester's APK phone gets the push.
+- Update (the human, expo.dev Credentials): Android lists only `net.grow365.app` and `net.grow365.app.dev`; **`net.grow365.app.preview` isn't there at all**, so it has no FCM key. This confirms the cause for the test-build APKs (they're built on this PC, so EAS never made an entry for that app). Fix per Expo's FCM docs: Credentials → Android → **Add application identifier** `net.grow365.app.preview` → Service credentials → FCM V1 service account key → **Add a service account key** → choose the key already uploaded (or upload the same Firebase JSON). No keystore is needed there: the APKs are signed on this PC.
+- The expo.dev wizard for a new Android app identifier insists on a keystore, so the human used `eas credentials -p android` (APP_VARIANT=preview, profile `preview`) → Google Service Account → FCM V1 key, with no keystore, and confirmed "i've added the key".
+- **Proof (cloud dev function log):** the post before the key, 19:57:30 UTC 2026-12-15: `sent 1, failed 1, errors [InvalidCredentials]`. The human's post after the key, 20:50:27 UTC: **`sent 5, failed 0, errors []`**: every phone, the test-build ones included.
+- Deployed (the human: "yes deploy it"): `npx supabase functions deploy notify-group-post` (the CLI needed `--yes` in agent mode). Check: a POST without the secret → 401. The next failure, if any, now names its platform and app.
+- Device (2026-12-16): the human: "yes the test build phone got the notification". DONE.
+- Store builds, for later (6.4 / Phase 7): iOS credentials on expo.dev list only `net.grow365.app.dev` and `.preview`. `net.grow365.app` doesn't need adding by hand: EAS makes it at the first production iOS build. At that build, say yes to push notifications and reuse the existing APNs key (one key serves every app on the team). Then check that expo.dev shows a push key on iOS `net.grow365.app` and an FCM V1 key on Android `net.grow365.app`, before release.
+4. If the iPhone still fails after step 1: on expo.dev check the iOS `net.grow365.app.preview` push key, or `eas credentials -p ios` to make a new one.
+
 ### 2026-12-16 · Test build 2.6.0 (versionCode 9): TestFlight build 12 and APK · DONE (built and uploaded); Apple processing and export compliance pending
 Human: "make a new test build 2.6.0, do the test flight build first then the .apk". Recipe and log: `docs/TEST_BUILDS.md`.
 - `app.config.ts`: version 2.6.0, versionCode 9 (`5e5da29`, on top of everything pushed: 6.1s–6.1x and the push-token fix). Cloud dev already has every migration and `link-preview` these need; 6.1w and 6.1x are app-only.

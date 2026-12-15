@@ -149,10 +149,14 @@ Deno.serve(async (request) => {
       inChunks(userIds, async (part) => {
         const { data, error: e } = await admin
           .from('push_tokens')
-          .select('user_id, expo_token')
+          .select('user_id, expo_token, platform')
           .in('user_id', part);
         if (e) fail('tokens');
-        return (data ?? []).map((t) => ({ userId: t.user_id, token: t.expo_token }));
+        return (data ?? []).map((t) => ({
+          userId: t.user_id,
+          token: t.expo_token,
+          platform: t.platform === 'ios' || t.platform === 'android' ? t.platform : undefined,
+        }));
       }),
     removeTokens: async (tokens) => {
       const { error: e } = await admin.from('push_tokens').delete().in('expo_token', tokens);

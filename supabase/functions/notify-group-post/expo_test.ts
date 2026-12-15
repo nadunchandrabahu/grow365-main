@@ -73,6 +73,73 @@ Deno.test('a ticket error names the reason (DeviceNotRegistered)', async () => {
 });
 
 Deno.test(
+  'a push-key error keeps Expo’s explanation (which app), without tokens or account names',
+  async () => {
+    const { fn } = fakeFetch(() =>
+      Response.json({
+        data: [
+          {
+            status: 'error',
+            message:
+              `Unable to retrieve the FCM server key for the recipient's app ${token(1)}. ` +
+              'Make sure you have provided a server key for net.grow365.app.preview ' +
+              '(@someone/grow365).\n<script>',
+            details: { error: 'InvalidCredentials' },
+          },
+          {
+            status: 'error',
+            message: `${token(2)} is not registered`,
+            details: { error: 'DeviceNotRegistered' },
+          },
+        ],
+      }),
+    );
+    const results = await sendPushes(fn, [token(1), token(2)], CONTENT, null);
+    const credentials = results[0].ticket as { status: 'error'; error: string; detail?: string };
+    assertEquals(credentials.error, 'InvalidCredentials');
+    assertEquals(
+      credentials.detail,
+      "Unable to retrieve the FCM server key for the recipient's app <token>. Make sure you have " +
+        'provided a server key for net.grow365.app.preview (@<account>/grow365). script',
+    );
+    // Only push-key errors keep the explanation: the others can name the phone's token.
+    assertEquals(results[1].ticket, { status: 'error', error: 'DeviceNotRegistered' });
+  },
+);
+
+Deno.test('the kept explanation is capped at 300 characters', async () => {
+  const { fn } = fakeFetch(() =>
+    Response.json({
+      data: [
+        { status: 'error', message: 'x'.repeat(1000), details: { error: 'MismatchSenderId' } },
+      ],
+    }),
+  );
+  const [result] = await sendPushes(fn, [token(1)], CONTENT, null);
+  assertEquals((result.ticket as { detail?: string }).detail?.length, 300);
+});
+
+Deno.test('receipts keep a push-key explanation too', async () => {
+  const { fn } = fakeFetch(() =>
+    Response.json({
+      data: {
+        'id-1': {
+          status: 'error',
+          message: `APNs key for ${token(3)} was revoked (@someone/grow365)`,
+          details: { error: 'InvalidCredentials' },
+        },
+      },
+    }),
+  );
+  const receipts = await readReceipts(fn, ['id-1'], null);
+  assertEquals(receipts.get('id-1'), {
+    status: 'error',
+    error: 'InvalidCredentials',
+    detail: 'APNs key for <token> was revoked (@<account>/grow365)',
+  });
+});
+
+Deno.test(
   'a failed request marks its batch RequestFailed and the next batch still goes',
   async () => {
     const tokens = Array.from({ length: 150 }, (_, i) => token(i));
