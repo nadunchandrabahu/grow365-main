@@ -1,6 +1,7 @@
 import {
   addDays,
   daySeamLabel,
+  formatLongDate,
   formatStudyDate,
   greetingFor,
   localDate,
@@ -178,5 +179,29 @@ describe('practiceStudyLabel (6.1f: "Amy put … into practice")', () => {
     const after = new Date('2026-04-06T01:00:00Z'); // Monday 6 April, 11 am AEST
     expect(practiceStudyLabel('2026-04-05', after, 'Australia/Sydney')).toBe('yesterday’s study');
     expect(practiceStudyLabel('2026-04-01', after, 'Australia/Sydney')).toBe('Wednesday’s study');
+  });
+});
+
+// 6.1aa: the day a closed account will be deleted, in the person's own time zone.
+describe('formatLongDate', () => {
+  const instant = '2027-01-14T11:30:00Z';
+
+  it('writes the day in the given time zone (UTC+14, UTC−10)', () => {
+    expect(formatLongDate(instant, 'en-GB', 'Pacific/Kiritimati')).toBe('15 January 2027');
+    expect(formatLongDate(instant, 'en-GB', 'Pacific/Honolulu')).toBe('14 January 2027');
+    expect(formatLongDate(instant, 'en-US', 'UTC')).toBe('January 14, 2027');
+  });
+
+  it('crosses a DST change by the clock of that day', () => {
+    // 00:30 UTC on 31 March 2027 is 01:30 in London (BST began on the 28th), 30 March in New York.
+    expect(formatLongDate('2027-03-31T00:30:00Z', 'en-GB', 'Europe/London')).toBe('31 March 2027');
+    expect(formatLongDate('2027-03-31T00:30:00Z', 'en-GB', 'America/New_York')).toBe(
+      '30 March 2027',
+    );
+  });
+
+  it('falls back to UTC for an unknown zone, and is empty for a bad time', () => {
+    expect(formatLongDate(instant, 'en-GB', 'Not/AZone')).toBe('14 January 2027');
+    expect(formatLongDate('not a time', 'en-GB', 'UTC')).toBe('');
   });
 });

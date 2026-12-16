@@ -19,7 +19,8 @@ export const profileKeys = {
   mine: (userId: string) => [...profileKeys.all, 'mine', userId] as const,
 };
 
-const PROFILE_COLUMNS = 'display_name, avatar_path, timezone, theme, created_at, terms_accepted_at';
+const PROFILE_COLUMNS =
+  'display_name, avatar_path, timezone, theme, created_at, terms_accepted_at, closed_at, delete_after';
 
 const profileRow = z.object({
   display_name: z.string(),
@@ -32,6 +33,9 @@ const profileRow = z.object({
   // Null only for a Google, Apple or Facebook sign-up that hasn't accepted the Terms (task 6.1).
   // Optional so an older backend without the column still loads (treated as accepted).
   terms_accepted_at: z.string().nullable().optional(),
+  // 6.1aa: set while the account is closed, waiting to be deleted.
+  closed_at: z.string().nullable().optional(),
+  delete_after: z.string().nullable().optional(),
 });
 
 export type MyProfile = {
@@ -47,6 +51,11 @@ export type MyProfile = {
   createdAt: string;
   /** False only for a new social account that must accept the Terms first (task 6.1). */
   termsAccepted: boolean;
+  /**
+   * When a closed account will be deleted (ISO instant), or null while it's open (6.1aa). A closed
+   * account sees only the account-closed screen until it's restored.
+   */
+  closedUntil: string | null;
 };
 
 export function avatarPublicUrl(client: AppSupabaseClient, path: string): string {
@@ -63,6 +72,7 @@ export function toMyProfile(row: unknown, avatarUrl: (path: string) => string): 
     theme: parsed.theme,
     createdAt: parsed.created_at,
     termsAccepted: parsed.terms_accepted_at !== null,
+    closedUntil: parsed.closed_at ? (parsed.delete_after ?? null) : null,
   };
 }
 

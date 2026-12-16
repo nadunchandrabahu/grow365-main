@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { useForm, useWatch } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 
 import { HeroMonogram } from '@/components/BrandHero';
@@ -9,9 +9,26 @@ import { Button } from '@/components/form/Button';
 import { Checkbox } from '@/components/form/Checkbox';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
+import { Icon } from '@/components/Icon';
+import { ICONS, InfoCard } from '@/components/InfoList';
 import { AuthScreenLayout } from '@/features/auth/components/AuthScreenLayout';
-import { GROUP_LIMITS, useCreateGroup } from '@/features/groups/api/groups';
+import {
+  GROUP_LIMITS,
+  useCreateGroup,
+  useMyGroups,
+  type MyGroup,
+} from '@/features/groups/api/groups';
+import { GroupThumb } from '@/features/groups/components/GroupPicture';
 import { GROUP_PASSWORD_INPUT } from '@/features/groups/components/groupPasswordInput';
+import {
+  allowanceHeading,
+  allowanceNote,
+  fullBody,
+  fullTitle,
+  groupAllowance,
+  ownedGroups,
+  type GroupAllowance,
+} from '@/features/groups/lib/groupAllowance';
 import { initialOf } from '@/features/groups/lib/initial';
 import { charCount, createGroupSchema, type CreateGroupValues } from '@/features/groups/schemas';
 import { createGroupErrorMessage } from '@/lib/errors';
@@ -19,10 +36,28 @@ import { useTheme, withAlpha } from '@/theme';
 
 /**
  * New group (task 4.2, R5): a name (3–50 characters), an optional description (up to 500) and,
- * if the person wants one, a password typed twice. Anyone can start up to 10 groups. The person
- * who starts a group owns it; the new group opens straight away.
+ * if the person wants one, a password typed twice. The person who starts a group owns it; the new
+ * group opens straight away.
+ * 6.1z: a person can own up to 5 groups. Above the Create button, a meter says how many they own
+ * and how many they can start after this one. At 5 the form gives way to the limit: how to make
+ * room and their groups to open. The server still decides (GROUP_LIMIT).
  */
 export function CreateGroupScreen() {
+  const mine = useMyGroups();
+  const allowance = groupAllowance(mine.data, GROUP_LIMITS.ownedMax);
+  if (allowance.kind === 'full') {
+    return (
+      <GroupLimit
+        owned={allowance.owned}
+        max={allowance.max}
+        groups={ownedGroups(mine.data ?? [])}
+      />
+    );
+  }
+  return <CreateGroupForm allowance={allowance} />;
+}
+
+function CreateGroupForm({ allowance }: { allowance: Exclude<GroupAllowance, { kind: 'full' }> }) {
   const router = useRouter();
   const { colors, spacing, radii, typography } = useTheme();
   const create = useCreateGroup();
@@ -60,7 +95,7 @@ export function CreateGroupScreen() {
     <AuthScreenLayout
       testID="create-group-screen"
       title="New group"
-      subtitle={`People can find it in Discover. You can start up to ${GROUP_LIMITS.ownedMax} groups.`}
+      subtitle="People can find it in Discover."
       hero
       heroFooter={<NewGroupPreview name={name ?? ''} locked={usePassword} />}
     >
@@ -157,6 +192,7 @@ export function CreateGroupScreen() {
           </Animated.View>
         ) : null}
       </View>
+      <AllowanceMeter allowance={allowance} />
       <FormMessage
         testID="create-group-error"
         message={create.isError ? createGroupErrorMessage(create.error) : null}
@@ -167,6 +203,122 @@ export function CreateGroupScreen() {
         busy={create.isPending}
         onPress={() => void submit()}
       />
+    </AuthScreenLayout>
+  );
+}
+
+/**
+ * Where the person stands before they create (6.1z): "Groups you own: 2 of 5", a pip per group
+ * they can own (theirs filled, this one in orange, the rest outlined) and how many they can start
+ * after this one. Before their groups load, just the limit. Read out as one sentence.
+ */
+function AllowanceMeter({ allowance }: { allowance: Exclude<GroupAllowance, { kind: 'full' }> }) {
+  const { colors, spacing, radii, typography } = useTheme();
+  const note = allowanceNote(allowance);
+  const heading =
+    allowance.kind === 'room' ? allowanceHeading(allowance.owned, allowance.max) : null;
+  const last = allowance.kind === 'room' && allowance.afterThis === 0;
+  return (
+    <View
+      testID="create-group-allowance"
+      accessible
+      accessibilityLabel={heading === null ? note : `${heading}. ${note}`}
+      style={[
+        styles.card,
+        {
+          gap: spacing.sm,
+          padding: spacing.lg,
+          borderRadius: radii.lg,
+          backgroundColor: colors.background,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      {allowance.kind === 'room' && heading !== null ? (
+        <View style={[styles.meterTop, { columnGap: spacing.md, rowGap: spacing.sm }]}>
+          <Text style={[typography.label, styles.meterHeading, { color: colors.text }]}>
+            {heading}
+          </Text>
+          <View style={[styles.pips, { gap: spacing.xs }]}>
+            {Array.from({ length: allowance.max }, (_, i) => (
+              <View
+                key={i}
+                testID={`create-group-pip-${i}`}
+                style={[
+                  styles.pip,
+                  i < allowance.owned
+                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                    : i === allowance.owned
+                      ? { backgroundColor: colors.accent, borderColor: colors.accent }
+                      : { borderColor: colors.border },
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+      <Text style={[typography.caption, { color: last ? colors.text : colors.textMuted }]}>
+        {note}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * New group at the limit (6.1z): no form. Says why and how to make room, and lists the groups
+ * they own: each opens the group, where Group info has Delete group and, in Members, Make owner.
+ */
+function GroupLimit({ owned, max, groups }: { owned: number; max: number; groups: MyGroup[] }) {
+  const router = useRouter();
+  const { colors, spacing, typography } = useTheme();
+  return (
+    <AuthScreenLayout testID="create-group-screen" title={fullTitle(owned)} hero>
+      <View testID="create-group-full" style={{ gap: spacing.xl }}>
+        <Text style={[typography.body, { color: colors.text }]}>{fullBody(owned, max)}</Text>
+        <View style={{ gap: spacing.sm }}>
+          <Text accessibilityRole="header" style={[typography.label, { color: colors.textMuted }]}>
+            Groups you own
+          </Text>
+          <InfoCard testID="create-group-owned" dividerInset={spacing.lg + 40 + spacing.md}>
+            {groups.map((group, index) => (
+              <Pressable
+                key={group.id}
+                testID={`create-group-owned-${index}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${group.name}`}
+                // Replace the limit, so Back from the group goes to the Groups tab.
+                onPress={() =>
+                  router.replace({ pathname: '/groups/[id]', params: { id: group.id } })
+                }
+                style={({ pressed }) => [
+                  styles.ownedRow,
+                  {
+                    gap: spacing.md,
+                    paddingVertical: spacing.md,
+                    paddingHorizontal: spacing.lg,
+                    backgroundColor: pressed ? colors.background : 'transparent',
+                  },
+                ]}
+              >
+                <GroupThumb name={group.name} url={group.imageUrl} size={40} />
+                <Text
+                  numberOfLines={2}
+                  style={[typography.body, styles.ownedName, { color: colors.text }]}
+                >
+                  {group.name}
+                </Text>
+                <Icon name={ICONS.chevron} size={18} tintColor={colors.icon} />
+              </Pressable>
+            ))}
+          </InfoCard>
+        </View>
+        <Button
+          testID="create-group-back"
+          variant="secondary"
+          label="Back to Groups"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/groups'))}
+        />
+      </View>
     </AuthScreenLayout>
   );
 }
@@ -221,4 +373,15 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   previewText: { flex: 1 },
+  meterTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  meterHeading: { flexShrink: 1 },
+  pips: { flexDirection: 'row' },
+  pip: { width: 18, height: 8, borderRadius: 4, borderWidth: 1.5 },
+  ownedRow: { flexDirection: 'row', alignItems: 'center', minHeight: 64 },
+  ownedName: { flex: 1 },
 });

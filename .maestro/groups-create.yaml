@@ -8,6 +8,7 @@ appId: ${APP_ID}
 name: Groups create
 tags:
   - groups
+  - create
   - backend
 env:
   APP_ID: net.grow365.app.dev
@@ -84,6 +85,16 @@ env:
 - scrollUntilVisible:
     element:
       id: create-group-submit
+# 6.1z: above Create group, how many groups they own of 5 and how many they can start after it.
+- assertVisible:
+    id: create-group-allowance
+    text: 'Groups you own: 0 of 5. After this one, you can start 4 more.'
+- takeScreenshot: screens/group-create-allowance-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-create-allowance-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
 - tapOn:
     id: create-group-submit
 

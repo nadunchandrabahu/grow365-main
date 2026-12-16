@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { AppState } from 'react-native';
 import { z } from 'zod';
 
@@ -98,6 +98,48 @@ export function useGroupUnread(enabled = true) {
 /** One group's counts, or null while they load (or if they couldn't). */
 export function useOneGroupUnread(groupId: string): GroupUnread | null {
   return useGroupUnread().data?.[groupId] ?? null;
+}
+
+/** When the person last looked at each tab of a group (an ISO time), by post kind (6.1y). */
+export type ReadMarks = Record<PostKind, string>;
+
+const markRows = z.array(
+  z.object({ tab: z.enum(['discussion', 'questions', 'prayer']), read_at: z.string() }),
+);
+
+export function toReadMarks(rows: unknown): ReadMarks {
+  const byTab = new Map(markRows.parse(rows).map((row) => [row.tab, row.read_at]));
+  const marks = {} as ReadMarks;
+  for (const kind of POST_KINDS) {
+    const at = byTab.get(UNREAD_TAB[kind]);
+    if (at === undefined) throw new Error(`no read mark for ${UNREAD_TAB[kind]}`);
+    marks[kind] = at;
+  }
+  return marks;
+}
+
+/**
+ * The person's read marks in one group as they open it (6.1y): what was new to them then keeps its
+ * orange dot until they leave the group, though the tab on screen is marked read straight away.
+ * Taken once per visit (each mounted group screen has its own key, never refreshed) and not
+ * retried: if they can't load, every dot is the line's colour.
+ */
+export function useGroupReadMarks(groupId: string) {
+  const { client, session } = useAuth();
+  const userId = useUserId();
+  const visit = useId();
+  return useQuery({
+    queryKey: groupsKeys.readMarks(userId, groupId, visit),
+    queryFn: async () => {
+      const { data, error } = await client.rpc('group_read_marks', { p_group_id: groupId });
+      if (error) throw error;
+      return toReadMarks(data ?? []);
+    },
+    enabled: session !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
 }
 
 /** Sets one tab of one group to zero in the cached counts. */

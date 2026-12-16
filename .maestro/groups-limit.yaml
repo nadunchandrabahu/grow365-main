@@ -1,0 +1,159 @@
+# Task 6.1z (R5): a person can own up to 5 groups. A brand-new account starts 4 groups → New
+# group says the 5th will be the last → it's created → New group now shows the limit instead of
+# the form, with the groups they own → one opens from there. Then the account is deleted, which
+# deletes its groups too (R10), so they don't stay in Discover for other flows.
+# Needs the local stack (functions served, for delete-account) and Metro with the local .env.
+appId: ${APP_ID}
+name: Groups limit
+tags:
+  - groups
+  - limit
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/create-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-empty
+    timeout: 15000
+
+- runFlow:
+    file: subflows/create-group.yaml
+    env:
+      GROUP_NAME: Limit Study One
+- runFlow:
+    file: subflows/create-group.yaml
+    env:
+      GROUP_NAME: Limit Study Two
+- runFlow:
+    file: subflows/create-group.yaml
+    env:
+      GROUP_NAME: Limit Study Three
+- runFlow:
+    file: subflows/create-group.yaml
+    env:
+      GROUP_NAME: Limit Study Four
+
+# The 5th: New group says it's the last one.
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-name
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: Limit Study Five
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-allowance
+- assertVisible:
+    id: create-group-allowance
+    text: 'Groups you own: 4 of 5. This will be your last one. You can own up to 5 groups.'
+- takeScreenshot: screens/group-create-last-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-create-last-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: The 5th group opened
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+
+# At 5: no form, the limit, and their groups.
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-full
+    timeout: 15000
+    label: New group shows the limit instead of the form
+- assertVisible: You own 5 groups
+- assertVisible: 'That’s the most one person can own.*'
+- assertNotVisible:
+    id: create-group-name
+- assertVisible:
+    id: create-group-owned-0
+- takeScreenshot: screens/group-limit-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/group-limit-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: create-group-owned-4
+- takeScreenshot: screens/group-limit-list-light
+- tapOn:
+    id: create-group-owned-4
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: A group opens from the limit
+- assertVisible: You started this group
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+    label: Back from the group goes to the Groups tab
+
+# Clean up: deleting the account deletes the groups only it is in (R10).
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-profile-link
+    timeout: 15000
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-delete-account
+- tapOn:
+    id: profile-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-screen
+    timeout: 15000
+- tapOn:
+    id: delete-account-choice-now
+- tapOn:
+    id: delete-account-confirm
+- inputText: DELETE
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: delete-account-submit
+- tapOn:
+    id: delete-account-submit
+- extendedWaitUntil:
+    visible:
+      id: welcome-notice
+    timeout: 30000
+    label: The account (and its groups) are deleted

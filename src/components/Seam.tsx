@@ -16,7 +16,8 @@ export const BEAD = 6;
  *
  * `quiet` draws the bead in the line's own colour instead of orange (group feeds, 2026-12-16, the
  * human: "change the color of the dot to the same color as the seperator"). The journal keeps the
- * orange bead, which sits on its orange margin rule.
+ * orange bead, which sits on its orange margin rule. Since 6.1y a group feed passes `quiet` only
+ * for posts the person has seen: a new post's dot is orange.
  *
  * `roomy` gives it more air above and below, for feeds of big posts (Lou's updates' videos and
  * cards, 2026-12-16).

@@ -58,21 +58,26 @@ async function openDeleteScreen() {
   expect(await screen.findByRole('header', { name: 'Delete your account' })).toBeOnTheScreen();
 }
 
+async function chooseDeleteNow() {
+  await fireEvent.press(screen.getByRole('radio', { name: 'Delete everything now' }));
+}
+
 async function typeConfirmation(text: string) {
   await fireEvent.changeText(screen.getByLabelText('Type DELETE to confirm'), text);
 }
 
 function deleteButton() {
-  return screen.getByRole('button', { name: 'Delete my account' });
+  return screen.getByRole('button', { name: 'Delete everything now' });
 }
 
 describe('delete account', () => {
-  it('opens from Profile and explains what is deleted and that it is permanent', async () => {
+  it('opens from Profile and, for Delete everything now, explains what goes and that it is permanent', async () => {
     await openDeleteScreen();
+    await chooseDeleteNow();
 
     expect(screen).toHavePathname('/profile/delete-account');
-    expect(screen.getByText(/permanently deletes your Grow365 account/)).toBeOnTheScreen();
-    expect(screen.getByText(/can’t be undone/)).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Delete everything now' })).toBeChecked();
+    expect(screen.getByText(/It can’t be undone/)).toBeOnTheScreen();
     for (const item of [
       'Your profile and photo',
       'Your journal entries',
@@ -85,6 +90,7 @@ describe('delete account', () => {
 
   it('keeps the delete button disabled until DELETE is typed', async () => {
     await openDeleteScreen();
+    await chooseDeleteNow();
     expect(deleteButton()).toBeDisabled();
 
     await typeConfirmation('DELET');
@@ -98,12 +104,14 @@ describe('delete account', () => {
 
   it('accepts DELETE in any letter case, since the keyboard may not capitalise', async () => {
     await openDeleteScreen();
+    await chooseDeleteNow();
     await typeConfirmation('delete');
     expect(deleteButton()).toBeEnabled();
   });
 
   it('deletes through the server, signs out here, and says so on Welcome', async () => {
     await openDeleteScreen();
+    await chooseDeleteNow();
     await typeConfirmation('DELETE');
     await fireEvent.press(deleteButton());
 
@@ -111,7 +119,10 @@ describe('delete account', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(DELETED_NOTICE);
     // The account comes from the session on the server: nothing identifying is sent.
     expect(fake.functions.invoke).toHaveBeenCalledTimes(1);
-    expect(fake.functions.invoke).toHaveBeenCalledWith('delete-account', { method: 'POST' });
+    expect(fake.functions.invoke).toHaveBeenCalledWith('delete-account', {
+      method: 'POST',
+      body: { mode: 'now' },
+    });
     expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(fake.functions.invoke.mock.invocationCallOrder[0]).toBeLessThan(
       fake.auth.signOut.mock.invocationCallOrder[0] ?? 0,
@@ -123,6 +134,7 @@ describe('delete account', () => {
     mockDrafts.set(key, JSON.stringify({ new: { body: 'private', studyId: null, savedAt: 't' } }));
     mockDrafts.set(draftStorageKey('someone-else'), '{}');
     await openDeleteScreen();
+    await chooseDeleteNow();
     await typeConfirmation('DELETE');
     await fireEvent.press(deleteButton());
     expect(await screen.findByText(DELETED_NOTICE)).toBeOnTheScreen();
@@ -132,6 +144,7 @@ describe('delete account', () => {
 
   it('shows the notice only once', async () => {
     await openDeleteScreen();
+    await chooseDeleteNow();
     await typeConfirmation('DELETE');
     await fireEvent.press(deleteButton());
     expect(await screen.findByText(DELETED_NOTICE)).toBeOnTheScreen();
@@ -163,6 +176,7 @@ describe('delete account', () => {
   ])('explains when %s, and stays signed in', async (_case, makeError, message) => {
     fake.functions.invoke.mockResolvedValueOnce({ data: null, error: makeError() });
     await openDeleteScreen();
+    await chooseDeleteNow();
     await typeConfirmation('DELETE');
     await fireEvent.press(deleteButton());
 
@@ -186,5 +200,145 @@ describe('delete account', () => {
 
     expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
     expect(screen.queryByTestId('delete-account-screen')).toBeNull();
+  });
+});
+
+const CLOSED_NOTICE =
+  'Your account is closed. To restore it, sign in again before the date in your email.';
+
+function closeButton() {
+  return screen.getByRole('button', { name: 'Close my account' });
+}
+
+describe('close account (6.1aa)', () => {
+  it('offers closing first, explains it, and needs no typing', async () => {
+    await openDeleteScreen();
+
+    expect(screen.getByRole('radio', { name: 'Close my account' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Delete everything now' })).not.toBeChecked();
+    expect(screen.getByText('You’re signed out on every device')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Your posts and replies are hidden from your groups'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/After 30 days, everything is deleted/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Type DELETE to confirm')).toBeNull();
+    expect(closeButton()).toBeEnabled();
+  });
+
+  it('closes through the server, signs out here, keeps drafts, and says how to restore', async () => {
+    const key = draftStorageKey(fakeSession().user.id);
+    mockDrafts.set(key, JSON.stringify({ new: { body: 'private', studyId: null, savedAt: 't' } }));
+    await openDeleteScreen();
+    await fireEvent.press(closeButton());
+
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
+    expect(screen.getByRole('alert')).toHaveTextContent(CLOSED_NOTICE);
+    expect(fake.functions.invoke).toHaveBeenCalledWith('delete-account', {
+      method: 'POST',
+      body: { mode: 'close' },
+    });
+    expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mockDrafts.has(key)).toBe(true);
+  });
+
+  it.each([
+    [
+      'the server can’t be reached',
+      () => new FunctionsFetchError(new TypeError('Network request failed')),
+      'Can’t reach the server. Check your connection and try again.',
+    ],
+    [
+      'the session is no longer valid',
+      () => new FunctionsHttpError(new Response('{}', { status: 401 })),
+      'Your session has ended. Sign in again, then close your account from Profile.',
+    ],
+    [
+      'it was closed already',
+      () => new FunctionsHttpError(new Response('{}', { status: 409 })),
+      'This account is already closed.',
+    ],
+    [
+      'the server fails',
+      () => new FunctionsHttpError(new Response('{}', { status: 500 })),
+      'Your account wasn’t closed. Try again in a moment.',
+    ],
+  ])('explains when %s, and stays signed in', async (_case, makeError, message) => {
+    fake.functions.invoke.mockResolvedValueOnce({ data: null, error: makeError() });
+    await openDeleteScreen();
+    await fireEvent.press(closeButton());
+
+    expect(await screen.findByText(message)).toBeOnTheScreen();
+    expect(fake.auth.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe('signing in to a closed account (6.1aa)', () => {
+  beforeEach(() => {
+    // Deleted at 11:30 UTC on 14 January, already the 15th in Kiritimati (UTC+14).
+    Object.assign(fake.profileRow, {
+      closed_at: '2026-12-15T11:30:00Z',
+      delete_after: '2027-01-14T11:30:00Z',
+      timezone: 'Pacific/Kiritimati',
+    });
+  });
+
+  it('shows only the closed screen, with the day in their time zone', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+
+    expect(await screen.findByTestId('account-closed-screen')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Your account is closed' })).toBeOnTheScreen();
+    expect(screen.getByText(/on (15 January 2027|January 15, 2027)\./)).toBeOnTheScreen();
+    expect(screen.queryByTestId('home-screen')).toBeNull();
+  });
+
+  it('can’t reach the app by link while closed', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+
+    expect(await screen.findByTestId('account-closed-screen')).toBeOnTheScreen();
+    expect(screen.queryByTestId('profile-screen')).toBeNull();
+  });
+
+  it('restores, then opens the app', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Restore my account' }));
+
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
+    expect(fake.rpc).toHaveBeenCalledWith('restore_account');
+    expect(screen.queryByTestId('account-closed-screen')).toBeNull();
+  });
+
+  it('says when it is too late, and stays on the closed screen', async () => {
+    fake.rpcResults.restore_account = { data: null, error: { message: 'TOO_LATE', code: 'P0001' } };
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Restore my account' }));
+
+    expect(await screen.findByText(/too late to restore this account/)).toBeOnTheScreen();
+    expect(screen.getByTestId('account-closed-screen')).toBeOnTheScreen();
+  });
+
+  it('keeps it closed: signs out and says how to restore', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Keep it closed' }));
+
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
+    expect(screen.getByRole('alert')).toHaveTextContent(CLOSED_NOTICE);
+    expect(fake.rpc).not.toHaveBeenCalledWith('restore_account');
+  });
+
+  it('can delete everything now instead, without the close option', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Delete everything now' }));
+
+    expect(await screen.findByTestId('delete-account-screen')).toBeOnTheScreen();
+    expect(screen.queryByRole('radio', { name: 'Close my account' })).toBeNull();
+    expect(screen.getByText(/You can delete it now instead/)).toBeOnTheScreen();
+    await typeConfirmation('DELETE');
+    await fireEvent.press(deleteButton());
+
+    expect(await screen.findByText(DELETED_NOTICE)).toBeOnTheScreen();
+    expect(fake.functions.invoke).toHaveBeenCalledWith('delete-account', {
+      method: 'POST',
+      body: { mode: 'now' },
+    });
   });
 });

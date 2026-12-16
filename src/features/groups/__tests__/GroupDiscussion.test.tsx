@@ -2568,6 +2568,85 @@ describe('seams between posts (2026-12-15)', () => {
     expect(screen.queryByRole('header', { name: '' })).toBeNull();
   });
 
+  // 6.1y (the human, 2026-12-16): the dot is orange only while the post below it is new.
+  describe('orange only for new posts (6.1y)', () => {
+    const marksAt = (discussion: string) => ({
+      data: [
+        { tab: 'discussion', read_at: discussion },
+        { tab: 'questions', read_at: '2026-11-20T08:00:00+00:00' },
+        { tab: 'prayer', read_at: '2026-11-20T08:00:00+00:00' },
+      ],
+      error: null,
+    });
+    const bead = (id: string, at = 0) =>
+      screen.getAllByTestId(`${id}-bead`, { includeHiddenElements: true })[at];
+    const ORANGE = { backgroundColor: themes.light.colors.accent };
+    const GREY = { backgroundColor: themes.light.colors.border };
+
+    it('orange before each post new since the person last looked, grey before the rest', async () => {
+      // Last looked at 08:35: Bob's two posts are new, and so is Carol's morning post, for Bob's
+      // reply at 08:40 (the person's own reply at 08:30 doesn't count).
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T08:35:00+00:00');
+      await openHome();
+      await screen.findByText('From last week');
+      await waitFor(() => expect(bead('feed-seam-top')).toHaveStyle(ORANGE));
+      expect(bead('feed-seam-line', 0)).toHaveStyle(ORANGE);
+      expect(bead('feed-seam-line', 1)).toHaveStyle(ORANGE);
+      expect(bead('feed-seam-day', 0)).toHaveStyle(GREY);
+      expect(bead('feed-seam-day', 1)).toHaveStyle(GREY);
+      expect(rpcCalls('group_read_marks')).toEqual([{ p_group_id: GROUP.id }]);
+    });
+
+    it('a seam above the newest post as well, grey when nothing is new', async () => {
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T12:00:00+00:00');
+      await openHome();
+      await screen.findByText('From last week');
+      await waitFor(() => expect(rpcCalls('mark_group_read').length).toBeGreaterThan(0));
+      expect(screen.getAllByTestId('feed-seam-top', { includeHiddenElements: true })).toHaveLength(
+        1,
+      );
+      expect(bead('feed-seam-top')).toHaveStyle(GREY);
+      expect(bead('feed-seam-line', 0)).toHaveStyle(GREY);
+      expect(bead('feed-seam-line', 1)).toHaveStyle(GREY);
+    });
+
+    it('takes the marks before marking the tab read, once for the visit', async () => {
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T08:35:00+00:00');
+      await openHome();
+      await waitFor(() => expect(rpcCalls('mark_group_read').length).toBeGreaterThan(0));
+      const order = fake.rpc.mock.calls
+        .map(([name]) => name)
+        .filter((name) => name === 'group_read_marks' || name === 'mark_group_read');
+      expect(order[0]).toBe('group_read_marks');
+      // Switching tabs marks them read; the marks from when the group opened stay.
+      await fireEvent.press(screen.getByRole('tab', { name: /^Questions/ }));
+      await waitFor(() =>
+        expect(rpcCalls('mark_group_read')).toContainEqual({
+          p_group_id: GROUP.id,
+          p_tab: 'questions',
+        }),
+      );
+      await fireEvent.press(screen.getByRole('tab', { name: /^Discussion/ }));
+      await screen.findByText('From last week');
+      expect(rpcCalls('group_read_marks')).toHaveLength(1);
+      expect(bead('feed-seam-top')).toHaveStyle(ORANGE);
+    });
+
+    it('if the marks can’t load: every dot grey, and the tab is still marked read', async () => {
+      fake.rpcResults.group_read_marks = { data: null, error: OFFLINE };
+      await openHome();
+      await screen.findByText('From last week');
+      await waitFor(() =>
+        expect(rpcCalls('mark_group_read')).toContainEqual({
+          p_group_id: GROUP.id,
+          p_tab: 'discussion',
+        }),
+      );
+      expect(bead('feed-seam-top')).toHaveStyle(GREY);
+      expect(bead('feed-seam-line', 0)).toHaveStyle(GREY);
+    });
+  });
+
   it('the replies stay with their post: they are drawn under it, not separated from it', async () => {
     await openHome();
     const thread = await screen.findByText('Carol, this morning');

@@ -18,6 +18,112 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-16 · 6.1aa Close an account, deleted after 30 days, restorable until then · AWAITING DEVICE CHECK
+The human: a closed account should be restorable for a while, with memberships, posts and replies back; after the store feasibility check: 30 days, keep both choices, OK to email, the ministry has confirmed; "Go ahead with replies hidden." (others' replies under a closed person's post are hidden too). Plan approved 2026-12-16.
+Changed:
+- Database, `supabase/migrations/20261216014547_closed_accounts.sql`:
+  - `profiles.closed_at`, `delete_after`, `deletion_reminded_at` (checked together)
+  - `private.set_aside_memberships` (server only; the membership, its read marks and poster rights as they were)
+  - `close_account` / `restore_account` with thin public wrappers (allowlisted)
+  - `assert_caller` refuses a closed signed-in caller (`ACCOUNT_CLOSED`); `assert_same_caller` is the old check, for restore
+  - `post_shown` hides a closed author's posts and the replies under them; unread counts, prayer requests and "I prayed" counts leave them out
+  - groups are readable only with members (a group kept for someone away doesn't show); `join_group` → `NOT_FOUND` for one
+  - pg_cron `purge-closed-accounts` daily at 03:41 UTC through Vault (`purge_closed_accounts_url` / `_secret`), as D16
+- Server functions:
+  - Shared: `_shared/accountDeletion.ts` (the deletion steps, now shared), `_shared/accountDeletionAdmin.ts` (their supabase-js calls), `_shared/accountEmails.ts` (closed / 7-day reminder / deleted; date in the person's time zone; no names or content). `brevo.ts`, `avatars.ts` and `groupImages.ts` moved to `_shared/` (git renames).
+  - `delete-account`: `{ mode: 'close' }` closes as the caller, emails the date and signs out every session; no body or `{ mode: 'now' }` deletes as before, then emails a confirmation. New codes `INVALID_INPUT` (400), `ACCOUNT_CLOSED` (409), `CLOSE_FAILED` (500).
+  - `purge-closed-accounts` (new; `verify_jwt = false` and a shared-secret check): deletes due accounts (50 a run; a failure keeps that one for tomorrow), confirms by email, sends reminders once.
+  - Local only: `supabase/functions/.env` gained `PURGE_CLOSED_ACCOUNTS_SECRET` and `seed.sql` the matching Vault values; `package.json` type-checks the new function.
+- App:
+  - Delete account offers Close my account (default; no typing) or Delete everything now (type DELETE, as before).
+  - New account-closed screen (`src/app/(app)/account-closed.tsx`, `AccountClosedScreen.tsx`): the deletion day in their time zone, Restore my account, Keep it closed, Delete everything now. The route guard shows only it while the profile says closed. A closed account sees Delete account without the close choice.
+  - Welcome: "Your account is closed. To restore it, sign in again before the date in your email."
+  - Also: `profile.ts` (`closedUntil`), `dates.ts` (`formatLongDate`), `errors.ts` (close / restore messages), `useDeleteAccount.ts` (`useCloseAccount`, `useRestoreAccount`, `useKeepClosed`), test fake.
+- Docs: SPEC R10 (closing first), §4 profiles, §6 (`close_account`, `restore_account`, `delete-account` modes, `purge-closed-accounts`, helpers and allowlist), new §10.5; DECISIONS D19; STORE_COMPLIANCE (Apple 5.1.1(v), Google retention).
+- Different from the plan: no `account_status` RPC, because the app reads `closed_at` / `delete_after` from the profile it already loads. Welcome's notice points to "the date in your email" rather than naming it (the notice store holds no personal data); the date is on the closed screen and in the email.
+Proof:
+- `account_closure.test.sql` (new) → 54/54. Covers: hand-over (admin first), kept group hidden and unjoinable, set aside and back with the same joined time and read marks, owner only of the group kept for them, posts and replies under them hidden then shown, unread and prayer counts, every RPC refused while closed, restore `NOT_CLOSED` / `TOO_LATE` / `NOT_ALLOWED` for someone else, a group deleted meanwhile not restored, deletion cascades, the helpers, and the daily call (nothing without Vault values; URL and secret with them). `security.test.sql` passes with the new allowlist and helper. `profiles.test.sql` updated for the 3 columns.
+- `npm run test:db` (after `npx supabase db reset`) → 43 files, 1,688 passed, 0 failed (was 1,634); `check:db-coverage` → every object named (27 tables, 150 functions, 3 buckets).
+- `npm run test:functions` → 274 passed, 0 failed (was 251): emails 6, delete-account close/now/emails 7, purge 10; every function type-checks.
+- `npm run verify:fast` → typecheck and lint clean; Jest 96 suites, 1,662 passed (12 new account tests in `deleteAccount.test.tsx`, 3 date tests).
+- Live, local stack (real functions and database), on seed users: Carol closed through `delete-account` → `deleteAfter` 30 days on, her old refresh token refused, a second close 409 `ACCOUNT_CLOSED`, an RPC as her `ACCOUNT_CLOSED`, her profile still readable; her date moved into the past and the cron call fired → `{deleted: 1}`, her user, posts and set-aside rows gone; Bob closed 25 days ago stayed (no reminder locally: no Brevo key); Bob restored through the public RPC → 4 memberships back, RPCs work, a second restore `NOT_CLOSED`. Local database reset afterwards.
+- Maestro, `--include-tags close,delete,limit` (run `2026-12-16_131154`, log `artifacts/logs/e2e-6.1aa-targeted-2026-12-16.log`) → 3/3 passed in 9m 3s: Close and restore account (new), Delete account (now picks Delete everything now), Groups limit.
+- Full Maestro run (route guard changed; run `2026-12-16_132143`, log `artifacts/logs/e2e-6.1aa-full-2026-12-16.log`) → 30/32 passed. Delete account and Groups picture failed at `"Photo taken on.*" is visible`, before any account step. Android's own photo picker (`com.google.android.photopicker`) crashed in one ("Key "75" was already used", its own grid), and its gallery cache was stale in the other ("No photos yet" with the photo in MediaStore). Re-runs: Groups picture passed (`e2e-6.1aa-rerun-2026-12-16.log`). Delete account failed twice more at the same step, then passed in 2m 40s after `adb shell pm clear com.google.android.photopicker` (`e2e-6.1aa-rerun3-2026-12-16.log`). So all 32 pass.
+- A `test:db` run straight after the Maestro runs failed 4 count tests in `everyone_group` and `group_posts` (the flows' posts and accounts were in the same local database); after `npx supabase db reset` it passed (above).
+- Screenshots checked (`artifacts/maestro/2026-12-16_131154/…/screens/`): `delete-account-light/dark` (Close chosen, What happens), `delete-account-ready-dark` (Delete everything now, list, DELETE typed), `account-close-ready-light/dark`, `welcome-closed-light` (notice), `account-closed-light/dark` (title, day, Restore / Keep it closed / Delete everything now; readable in both), `account-restored-groups-light` (Close Study Circle back, "You started this group", Lou's updates back).
+Device check (human, Pixel, after the cloud dev steps below):
+1. Profile → Delete account → Close my account, with a test account that owns a group with someone else in it → signed out; an email "Your Grow365 account is closed" with the date   [ ] Android
+2. On another phone signed in as the same account → it is signed out within the hour (when its session refreshes)   [ ] Android
+3. As the other member: the closed person's posts and replies (and replies under them) are gone, and the group's owner is now you   [ ] Android
+4. Sign in again as the closed account → a moment of Home may show, then "Your account is closed" with the date; Keep it closed → Welcome's notice   [ ] Android
+5. Sign in again → Restore my account → the app opens; the group shows you as a member, your posts and replies are back   [ ] Android
+6. Delete account → Delete everything now (type DELETE) → deleted; an email "Your Grow365 account has been deleted"   [ ] Android
+Not verified / risks:
+- Emails were not sent locally (no Brevo key): the wording is tested, but the first real email is on cloud dev. Apple "Hide my email" addresses need grow365.net registered with Apple's private relay before they receive these (the human, in the Apple Developer account).
+- The 7-day reminder and the 30-day deletion on cloud dev can only be seen by moving a test account's `delete_after` (I can do that with your OK).
+- An email account that signs in while closed can see Home for a moment before the closed screen (the guard doesn't make email accounts wait for their profile, which existing tests require).
+- The privacy policy (task 1.6) and Play's Data safety form still need the 30-day wording.
+Cloud dev (the human's OK, 2026-12-16: "yes do those four steps"):
+1. `supabase db push --remote`: the dry run listed only `20261216014547_closed_accounts.sql`, and only it was applied. Checked read-only: `private.close_account` DEFINER, `public.close_account` INVOKER, `restore_account` executable by authenticated and not anon, `call_purge_closed_accounts` not by authenticated, cron `purge-closed-accounts` at `41 3 * * *`, no closed accounts.
+2. `functions deploy delete-account purge-closed-accounts`: delete-account v17 (`verify_jwt` true), purge-closed-accounts v1 (`verify_jwt` false).
+3. `secrets set PURGE_CLOSED_ACCOUNTS_SECRET`: a new random 32-byte value, never printed; the temporary files were deleted. `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER` were already set (2026-11-30).
+4. Vault `purge_closed_accounts_url` (the project's function URL) and `purge_closed_accounts_secret` (the same value) created.
+- End to end: `private.call_purge_closed_accounts()` fired once by hand → 200 `{deleted: 0, failed: 0, confirmed: 0, reminded: 0, remindFailed: 0}`, so the Vault secret matches the function's.
+Next: the device check on the Pixel (above). The first real emails come from step 1 of it.
+
+### 2026-12-16 · 6.1z Five groups a person can own · AWAITING DEVICE CHECK
+The human: "Change the max number of groups a user can create to 5. Create the appropriate UI features so the user knows his limit especially when he's about to create one".
+Before changing it: on cloud dev nobody owned more than 5 groups (read-only count, no names: the most was 3).
+Changed:
+- `supabase/migrations/20261216004314_group_limit_five.sql`: `private.create_group` refuses a 6th owned group (`GROUP_LIMIT`); nothing else in it changed.
+- `supabase/tests/groups.test.sql` (plan 147 → 153): 5 owned → the 6th is `GROUP_LIMIT`; deleting one frees a place; making another member owner frees a place; a group passed to you counts, and above 5 you keep them all but can't start another (new user hank).
+- `src/features/groups/lib/groupAllowance.ts` (new): what counts (groups they own, never Lou's updates), room / last one / full / unknown, and the words.
+- `CreateGroupScreen.tsx`: above Create group, a meter: "Groups you own: N of 5", a pip per group (theirs in the primary colour, this one orange, the rest outlined) and "After this one, you can start N more." / "This will be your last one. You can own up to 5 groups." Read out as one sentence. At 5 or more, the form gives way to "You own 5 groups": why, how to make room (delete one, or make another member its owner in Group info), the groups they own (each opens the group, replacing New group so Back goes to Groups) and Back to Groups. If their groups can't load, the form shows "You can own up to 5 groups." and the server decides. Subtitle now "People can find it in Discover."
+- `groups.ts`: `ownedMax: 5`; a `GROUP_LIMIT` refusal refreshes My groups, so the screen turns to the limit (a group started on another phone). `errors.ts`: the refusal now says "You already own 5 groups, the most one person can own. To start another, delete one or make another member its owner."; `isGroupLimitError`.
+- `docs/SPEC.md` R5, §6 (`create_group`), §10.4 row; `docs/PLAN.md` 6.1z.
+- Maestro: `groups-create.yaml` checks the meter at 0 of 5 (light, dark) and gets a `create` tag; new `groups-limit.yaml` (tags `groups`, `limit`, `backend`) and `subflows/create-group.yaml` (used only by it): 4 groups, the last-one note on the 5th, the limit view, a group opening from it, then the account is deleted so its groups go too (R10).
+Proof so far:
+- pgTAP `groups.test.sql` failed first for the new rows (3 of 153: the 6th created, 7 owned, the create above the limit allowed), then passed after the migration.
+- Jest: `groupAllowance.test.ts` (10 new) and GroupsScreens New group (9 new or changed) failed before the code, then passed; groups suites 353 passed.
+- `npm run verify` → Jest 96 suites, 1,647 passed; pgTAP 42 files, 1,634 passed; Deno 251 passed; typecheck and lint clean.
+- Maestro (local stack, Metro 8082; run `2026-12-16_115547`, log `artifacts/logs/e2e-6.1z-2026-12-16.log`): `create`, `limit` + smoke → 5/5 passed in 10m 41s (Auth session, Groups create, Groups limit, Health, Launch). The new subflow `create-group.yaml` is used only by `groups-limit`, so the full suite wasn't run. Afterwards no "Limit Study" group was left in the database (deleted with the account).
+- Screenshots checked: group-create-allowance-light/dark ("Groups you own: 0 of 5", the orange pip, "After this one, you can start 4 more." above Create group), group-create-last-light (4 blue pips and an orange one, "This will be your last one."), group-limit-light/dark ("You own 5 groups", the explanation, the 5 groups with chevrons, Back to Groups).
+Device check (human), after `supabase db push` to cloud dev (asked first) and a reload:
+1. Groups → New group: the meter shows how many groups you own of 5 and how many are left after this one.   [ ] Android  [ ] iPhone
+2. With 4 owned, New group says this will be your last one; after creating it, New group shows "You own 5 groups" with your groups, and one opens from there.   [ ] Android  [ ] iPhone
+3. Delete one (or make another member its owner) → New group shows the form again.   [ ] Android  [ ] iPhone
+4. Light and dark look right; with TalkBack, the meter reads as one sentence.   [ ] Android  [ ] iPhone
+Cloud dev (the human's OK, 2026-12-16): `supabase db push` applied only `20261216004314_group_limit_five.sql`; checked read-only: `create_group` now refuses at 5, runnable by signed-in users, not anon.
+Not verified: iPhone.
+Next: the human runs the device check above (with 6.1y's).
+
+---
+
+### 2026-12-16 · 6.1y The seam's dot is orange only for new posts · AWAITING DEVICE CHECK
+The human: "i want it to be so that the dot is orange only if the message is unread, if it has been read/viewed previously then it is the same color as the fading line". Their answers the same day: the dot follows the post below it, "also make sure there is a orange dot above the newest (or top-most) post", orange until you leave the group, new replies count too. Read as: the new top seam follows the same rule (orange while the newest post is new, grey after).
+Changed:
+- `supabase/migrations/20261215233723_group_read_marks.sql`: `private.group_read_marks(p_user, p_group)` (SECURITY DEFINER, assert_caller, NOT_MEMBER) and the SECURITY INVOKER wrapper `public.group_read_marks(p_group_id)`: the caller's read mark on each tab, or their joining time. `group_reads` stays closed to clients.
+- `supabase/tests/group_read_marks.test.sql` (new, 14), `security.test.sql` (allowlist); `src/types/database.types.ts` regenerated.
+- `src/features/groups/lib/feedSeams.ts`: `threadIsNew` (someone else's post or reply, not removed, after the mark; no mark → nothing new).
+- `src/features/groups/api/unread.ts`: `useGroupReadMarks` (once per visit: its own key per mounted group screen, never refreshed, not retried); `groups.ts`: `readMarks` key, outside `groups` so broad refreshes don't retake it.
+- `GroupHome.tsx`: the marks are taken before the tab is marked read (a failure doesn't hold marking up); each seam's dot is orange while the thread below is new; a seam above the newest thread. `Seam.tsx`: comment.
+- `docs/SPEC.md` §8 (the rule), §6 (`group_read_marks`), §10 (error matrix), the `group_reads` row.
+Proof:
+- `npx supabase test db` (new file + security) → 28 passed; `npm run verify` → Jest 95 suites, 1,629 passed; pgTAP 42 files, 1,628 passed; Deno 251 passed; typecheck and lint clean.
+- Jest: `feedSeams.test.ts` (7 new: after/at/before the mark, other offsets and microseconds, own posts, new replies, removed posts, no mark); GroupDiscussion (4 new: orange and grey by the mark incl. a new reply, the top seam grey when nothing is new, marks taken before the tab is marked read and once per visit across tab switches, all grey and still marked read when the marks fail). The new rule tests failed before `threadIsNew` existed.
+- Maestro (fresh `db reset`, run `2026-12-16_104634`, log `artifacts/logs/e2e-6.1y-2026-12-16.log`): `discussion`, `lou` + smoke → 5/5 passed (Auth session, Groups discussion, Lou's updates, Health, Launch).
+- Screenshots checked (`artifacts/maestro/2026-12-16_104634/`): group-home-light (orange dot above Bob's post, new to Alice), group-thread-rail-light/dark (orange above Carol's question; Bob's reply is new), group-home-bob-light (Bob's view: orange, Alice's reply is new to him), groups-lou-page-light, groups-lou-link-dark (orange above and between Lou's updates, all posted during the run). The local seed has no posts a person has already seen, so no screenshot shows a grey dot: that's Jest's and the Pixel's.
+Device check (human), after `supabase db push` to cloud dev (asked first) and a reload of the Pixel's dev build:
+1. Open a group whose posts you've seen before → every dot grey, including the new one above the newest post.   [ ] Android  [ ] iPhone
+2. From another account or phone, post in that group; open it → orange dot above that post. Go back and open the group again → grey.   [ ] Android  [ ] iPhone
+3. Reply (from the other account) under an older post; open the group → that post's dot is orange.   [ ] Android  [ ] iPhone
+4. Lou's updates behaves the same; light and dark both look right.   [ ] Android  [ ] iPhone
+Not verified / risks: the cloud dev database doesn't have `group_read_marks` until the migration is pushed; until then the Pixel shows every dot grey (the marks fail, as designed) and marking read still works. iPhone not checked.
+Cloud dev (the human's OK, 2026-12-16): `supabase db push` applied only `20261215233723_group_read_marks.sql`; checked read-only: `private.group_read_marks` SECURITY DEFINER, `public.group_read_marks` INVOKER, both runnable by signed-in users, not by anon. The Pixel was unplugged, so the app wasn't reloaded for it.
+Next: the human runs the device check above (they'll do it later).
+
+---
+
 ### 2026-12-16 · Full Maestro run; fixes: Home swipe skips a card, Profile links Back · DONE
 Human: "let's run the maestro runs - we have time also for a full e2e run emulator flows", then "give me updates as a flow completes (pass/fail)".
 Full run (local stack, Metro 8082, fresh `db reset`; run `2026-12-16_081812`, log `artifacts/logs/e2e-full-2026-12-16.log`): **28/30 passed**, including Groups discussion and Lou's updates (6.1w) and I did it (6.1x). Two failures, neither from the 6.1w/6.1x work:

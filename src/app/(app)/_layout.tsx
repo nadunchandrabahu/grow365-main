@@ -26,6 +26,11 @@ import { useTheme } from '@/theme';
  * Task 6.1d: a group's invite (QR code and link) and the QR scanner, a full-screen camera.
  * Task 6.1f: "I did it", a form sheet over the reader.
  * Task 6.1o: an "I did it" opened from the journal.
+ *
+ * Task 6.1aa: a closed account (waiting 30 days to be deleted) sees only the account-closed screen
+ * (Restore, Keep it closed) and, from there, Delete account, as soon as its profile says so. An
+ * email account still doesn't wait for its profile (its screens show their own loading states),
+ * so right after a closed email account signs in, Home can show for a moment first.
  */
 export default function AppLayout() {
   const headerOptions = useHeaderOptions();
@@ -33,11 +38,13 @@ export default function AppLayout() {
   const { session } = useAuth();
   const profile = useMyProfile();
   const emailAccount = signedUpWithEmail(session);
+  const closed = (profile.data?.closedUntil ?? null) !== null;
   const needsTerms = profile.data?.termsAccepted === false;
   // A social account waits for its profile before anything shows, so the app never flashes up
   // before the Terms. If the profile can't load, Finish sign-up shows the error and a retry.
   const checking = !emailAccount && profile.data === undefined && !profile.isError;
-  const finishing = needsTerms || (!emailAccount && profile.isError);
+  const finishing = !closed && (needsTerms || (!emailAccount && profile.isError));
+  const open = !closed && !finishing;
 
   if (checking) {
     return (
@@ -59,10 +66,13 @@ export default function AppLayout() {
   };
   return (
     <ThemedStack>
+      <Stack.Protected guard={closed}>
+        <Stack.Screen name="account-closed" />
+      </Stack.Protected>
       <Stack.Protected guard={finishing}>
         <Stack.Screen name="finish-sign-up" />
       </Stack.Protected>
-      <Stack.Protected guard={!finishing}>
+      <Stack.Protected guard={open}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="profile/edit" options={headerOptions} />
         <Stack.Screen name="profile/appearance" options={headerOptions} />
@@ -70,7 +80,7 @@ export default function AppLayout() {
         <Stack.Screen name="profile/change-password" options={headerOptions} />
       </Stack.Protected>
       <Stack.Screen name="profile/delete-account" options={headerOptions} />
-      <Stack.Protected guard={!finishing}>
+      <Stack.Protected guard={open}>
         {/* The reader draws its own header, which slides away for full-screen reading. */}
         <Stack.Screen name="study/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="study/about/[id]" options={sheetOptions} />

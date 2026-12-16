@@ -9,7 +9,7 @@ import {
 import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
-import { isOfflineError } from '@/lib/errors';
+import { isGroupLimitError, isOfflineError } from '@/lib/errors';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
 /** One query-key factory per feature (CLAUDE.md). */
@@ -39,6 +39,11 @@ export const groupsKeys = {
   // 6.1f: one of the caller's own switches on their membership row (muted, notify_practice).
   // 6.1i: every group's unread counts, for the tiles, the tabs and the Groups tab's badge.
   unread: (userId: string) => [...groupsKeys.all, 'unread', userId] as const,
+  // 6.1y: the caller's read marks in one group, taken once per visit (`visit`). Deliberately not
+  // under `all`: refreshing every group query (blocking someone, a profile change) mustn't take
+  // them again mid-visit, after the tab was marked read, which would turn every dot grey.
+  readMarks: (userId: string, groupId: string, visit: string) =>
+    ['group-read-marks', userId, groupId, visit] as const,
   // 6.1l: whether the caller may post in the everyone's group.
   poster: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'poster', userId, groupId] as const,
@@ -56,7 +61,8 @@ export const GROUP_LIMITS = {
   passwordMin: 6,
   // bcrypt reads only 72 bytes, so the server refuses longer passwords.
   passwordMax: 72,
-  ownedMax: 10,
+  // 6.1z (2026-12-16): groups a person can own, down from 10.
+  ownedMax: 5,
   membersMax: 200,
   reasonMax: 500,
   // R6: posts and replies.
@@ -313,6 +319,11 @@ export function useCreateGroup() {
       return z.string().uuid().parse(data);
     },
     onSuccess: () => invalidateGroups(queryClient),
+    // 6.1z: the server counted more groups than the app knew of (started on another phone):
+    // ask again, so New group turns to the limit.
+    onError: (error) => {
+      if (isGroupLimitError(error)) void invalidateGroups(queryClient);
+    },
   });
 }
 

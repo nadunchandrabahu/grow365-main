@@ -39,14 +39,18 @@ import {
   type Group,
   type GroupRole,
 } from '@/features/groups/api/groups';
-import { useMarkGroupRead, useOneGroupUnread } from '@/features/groups/api/unread';
+import {
+  useGroupReadMarks,
+  useMarkGroupRead,
+  useOneGroupUnread,
+} from '@/features/groups/api/unread';
 import { GroupCover } from '@/features/groups/components/GroupPicture';
 import { LockMark } from '@/features/groups/components/GroupRow';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { GroupTabs } from '@/features/groups/components/GroupTabs';
 import { ICONS } from '@/features/groups/components/InfoList';
 import { POST_AVATAR, PostItem, REPLY_AVATAR } from '@/features/groups/components/PostItem';
-import { feedSeam } from '@/features/groups/lib/feedSeams';
+import { feedSeam, threadIsNew } from '@/features/groups/lib/feedSeams';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
 import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
@@ -128,9 +132,14 @@ export function GroupHome({
   const [tab, setTab] = useState<PostKind>(updates ? 'message' : initialTab);
   const unread = useOneGroupUnread(group.id);
   const feed = useGroupFeed(group.id, tab, true, (unread?.counts[tab] ?? 0) > 0);
+  // 6.1y: what was new when the person came in keeps an orange dot until they leave. The marks
+  // are taken before the tab is marked read (a failure doesn't hold the marking up).
+  const readMarks = useGroupReadMarks(group.id);
+  const since = readMarks.data?.[tab];
+  const marksTaken = !readMarks.isPending || readMarks.fetchStatus === 'idle';
   const setPrayed = useSetPrayed(group.id);
   useGroupFeedLive(group.id, true);
-  useMarkTabsRead(group.id, tab, feed.isSuccess, feed.dataUpdatedAt);
+  useMarkTabsRead(group.id, tab, feed.isSuccess && marksTaken, feed.dataUpdatedAt);
   const titles = useStudyTitles();
   const [refreshing, setRefreshing] = useState(false);
   const scrollY = useSharedValue(0);
@@ -349,6 +358,16 @@ export function GroupHome({
         ListHeaderComponent={header}
         renderItem={({ item, index }: { item: Thread; index: number }) => (
           <View>
+            {/* A seam above the newest post too (6.1y, the human: "make sure there is a orange
+                dot above the newest (or top-most) post"). */}
+            {index === 0 ? (
+              <Seam
+                testID="feed-seam-top"
+                beadX={POST_AVATAR / 2}
+                quiet={!threadIsNew(item, since, me)}
+                roomy={updates}
+              />
+            ) : null}
             <View>
               {renderPost(item, `feed-post-${index}`, false)}
               {item.replies.length > 0 ? <ThreadRail /> : null}
@@ -376,7 +395,8 @@ export function GroupHome({
               testID={`feed-seam-${seam.label !== null ? 'day' : 'line'}`}
               beadX={POST_AVATAR / 2}
               label={seam.label}
-              quiet
+              // The dot is orange only while the post below it is new to the person (6.1y).
+              quiet={!threadIsNew(below, since, me)}
               roomy={updates}
             />
           );

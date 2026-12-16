@@ -1,7 +1,9 @@
 // Sends one email through Brevo's transactional API (the provider already sending the dev
-// project's auth emails; decided with the human 2026-11-30). The API key comes only from the
+// project's auth emails; decided with the human 2026-11-30, D16). Used by notify-report and,
+// since 6.1aa, by delete-account and purge-closed-accounts. The API key comes only from the
 // function secrets (BREVO_API_KEY). Never log the key, the address or the response body.
-import type { ReportEmail } from './email.ts';
+/** One email: a subject, a plain-text body and the same as simple HTML. */
+export type Email = { subject: string; text: string; html: string };
 
 export const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 
@@ -13,7 +15,7 @@ export async function sendWithBrevo(opts: {
   apiKey: string;
   sender: Sender;
   to: string;
-  email: ReportEmail;
+  email: Email;
   fetchFn?: FetchLike;
 }): Promise<SendResult> {
   const fetchFn = opts.fetchFn ?? fetch;

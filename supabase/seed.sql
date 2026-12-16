@@ -136,6 +136,13 @@ select vault.create_secret('http://supabase_kong_grow365:8000/functions/v1/notif
                            'notify_report_url');
 select vault.create_secret('local-notify-report-secret', 'notify_report_secret');
 
+-- 6.1aa: the daily job for closed accounts calls the local purge-closed-accounts function. The secret
+-- matches PURGE_CLOSED_ACCOUNTS_SECRET in the gitignored supabase/functions/.env. Cloud projects set
+-- their own Vault values (SETUP).
+select vault.create_secret('http://supabase_kong_grow365:8000/functions/v1/purge-closed-accounts',
+                           'purge_closed_accounts_url');
+select vault.create_secret('local-purge-closed-accounts-secret', 'purge_closed_accounts_secret');
+
 -- 6.1l: locally, Bob may post in Lou's updates (every seed user joined it at sign-up), so the
 -- groups-lou flow can show an update arrive. The cloud projects' posters are the human's to name.
 insert into public.group_posters (group_id, user_id)

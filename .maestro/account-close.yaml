@@ -1,0 +1,173 @@
+# Task 6.1aa (SPEC R10): Profile → Delete account → Close my account → Welcome says how to restore.
+# Signing in again shows only the account-closed screen with the deletion day; Keep it closed signs
+# out; signing in once more and Restore my account opens the app with the person's group back.
+# Then the account is deleted for good, so its group doesn't stay. Uses a fresh account. Needs the
+# local stack (functions served, for delete-account) and Metro with the local .env.
+appId: ${APP_ID}
+name: Close and restore account
+tags:
+  - auth
+  - backend
+  - profile
+  - close
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow:
+    file: subflows/create-account.yaml
+    env:
+      NEW_PASSWORD: closepass1
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+
+# A group of their own, with nobody else in it: it waits for them while they're away.
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000
+- runFlow:
+    file: subflows/create-group.yaml
+    env:
+      GROUP_NAME: Close Study Circle
+- assertVisible: Close Study Circle
+
+# Profile → Delete account → Close my account (chosen at first).
+- tapOn: Home
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-delete-account
+- tapOn:
+    id: profile-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: delete-account-close
+- takeScreenshot: screens/account-close-ready-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/account-close-ready-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: delete-account-close
+- extendedWaitUntil:
+    visible:
+      id: welcome-notice
+    timeout: 30000
+    label: Welcome says the account is closed
+- assertVisible: .*Your account is closed.*
+- takeScreenshot: screens/welcome-closed-light
+
+# Signing in again: only the closed screen, with the day it will be deleted.
+- tapOn:
+    id: welcome-sign-in
+- tapOn:
+    id: sign-in-email
+- inputText: ${output.newEmail}
+- tapOn:
+    id: sign-in-password
+- inputText: closepass1
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible:
+      id: account-closed-screen
+    timeout: 30000
+    label: A closed account sees only the closed screen
+- assertVisible: .*will be deleted, with everything in it, on.*
+- takeScreenshot: screens/account-closed-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/account-closed-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Keep it closed: signed out, still closed.
+- tapOn:
+    id: account-closed-keep
+- extendedWaitUntil:
+    visible:
+      id: welcome-notice
+    timeout: 30000
+- assertVisible: .*Your account is closed.*
+
+# Back again, and this time restore it.
+- tapOn:
+    id: welcome-sign-in
+- tapOn:
+    id: sign-in-email
+- eraseText
+- inputText: ${output.newEmail}
+- tapOn:
+    id: sign-in-password
+- eraseText
+- inputText: closepass1
+- hideKeyboard
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible:
+      id: account-closed-restore
+    timeout: 30000
+- tapOn:
+    id: account-closed-restore
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 30000
+    label: Restored, the app opens
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Close Study Circle
+    timeout: 15000
+    label: Their group is back
+- takeScreenshot: screens/account-restored-groups-light
+
+# Clean up: delete everything now, so the group doesn't stay for other flows.
+- tapOn: Home
+- tapOn:
+    id: home-profile-link
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-delete-account
+- tapOn:
+    id: profile-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-screen
+    timeout: 15000
+- tapOn:
+    id: delete-account-choice-now
+- tapOn:
+    id: delete-account-confirm
+- inputText: DELETE
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: delete-account-submit
+- tapOn:
+    id: delete-account-submit
+- extendedWaitUntil:
+    visible:
+      id: welcome-notice
+    timeout: 30000
+- assertVisible: Your account has been deleted.

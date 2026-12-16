@@ -26,3 +26,26 @@ export function feedSeam(
   }
   return { label: null };
 }
+
+/** What a post needs to tell whether it's new to someone. */
+type Seen = { authorId: string; createdAt: string; removedAt: string | null };
+
+function isNew(post: Seen, since: number, me: string): boolean {
+  return post.authorId !== me && post.removedAt === null && Date.parse(post.createdAt) > since;
+}
+
+/**
+ * Whether a thread is new to the person (6.1y, the human, 2026-12-16): the post, or a reply under
+ * it, was written by someone else after `since`, their read mark on the tab when they opened the
+ * group. The seam's dot before it is then orange. Removed posts don't count, as on the server
+ * (6.1i); with no mark (still loading, or it couldn't load) nothing is new.
+ */
+export function threadIsNew(
+  thread: Seen & { replies: readonly Seen[] },
+  since: string | undefined,
+  me: string,
+): boolean {
+  const mark = since === undefined ? Number.NaN : Date.parse(since);
+  if (Number.isNaN(mark)) return false;
+  return isNew(thread, mark, me) || thread.replies.some((reply) => isNew(reply, mark, me));
+}

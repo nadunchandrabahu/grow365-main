@@ -503,3 +503,11 @@ verify_jwt = false
 [functions.notify-group-post]
 enabled = true
 verify_jwt = false
+
+# purge-closed-accounts (task 6.1aa): called once a day by pg_cron (private.call_purge_closed_accounts,
+# via pg_net), never by users. verify_jwt is off; the function checks the x-grow365-webhook-secret
+# header against PURGE_CLOSED_ACCOUNTS_SECRET itself, then deletes closed accounts whose 30 days are
+# up and emails the 7-day reminders.
+[functions.purge-closed-accounts]
+enabled = true
+verify_jwt = false

@@ -251,7 +251,7 @@ describe('words for the server’s answers (SPEC §6)', () => {
   });
 
   it('maps create_group errors', () => {
-    expect(createGroupErrorMessage(server('GROUP_LIMIT'))).toMatch(/10 groups/);
+    expect(createGroupErrorMessage(server('GROUP_LIMIT'))).toMatch(/already own 5 groups/);
     expect(createGroupErrorMessage(server('INVALID_INPUT'))).toMatch(/Check the name/);
     expect(createGroupErrorMessage(OFFLINE)).toBe(GROUPS_OFFLINE);
     expect(createGroupErrorMessage(server('something internal'))).toBe(

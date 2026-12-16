@@ -157,6 +157,50 @@ export function deleteAccountErrorMessage(error: unknown): string {
 }
 
 /**
+ * Close my account (6.1aa): delete-account with `{ mode: 'close' }`. 409 is ACCOUNT_CLOSED (closed
+ * on another phone meanwhile); 401 means the session is no longer usable.
+ */
+const CLOSE_NOT_DONE = 'Your account wasn’t closed. Try again in a moment.';
+const CLOSE_SESSION_ENDED =
+  'Your session has ended. Sign in again, then close your account from Profile.';
+const ALREADY_CLOSED = 'This account is already closed.';
+
+function functionStatus(error: object): number | undefined {
+  if (field(error, 'name') !== 'FunctionsHttpError') return undefined;
+  const context = field(error, 'context');
+  const status =
+    typeof context === 'object' && context !== null ? field(context, 'status') : undefined;
+  return typeof status === 'number' ? status : undefined;
+}
+
+export function closeAccountErrorMessage(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return CLOSE_NOT_DONE;
+  if (field(error, 'name') === 'FunctionsFetchError') return OFFLINE_ERROR;
+  const status = functionStatus(error);
+  if (status === 401) return CLOSE_SESSION_ENDED;
+  if (status === 409) return ALREADY_CLOSED;
+  return CLOSE_NOT_DONE;
+}
+
+/**
+ * Restore my account (6.1aa): restore_account. TOO_LATE: the 30 days are up and it's being
+ * deleted. NOT_CLOSED (restored on another phone) isn't an error: the screen just moves on.
+ */
+const RESTORE_NOT_DONE = 'Your account wasn’t restored. Try again in a moment.';
+const RESTORE_TOO_LATE =
+  'It’s too late to restore this account: it’s being deleted. You can sign up again once it’s gone.';
+
+export function isNotClosedError(error: unknown): boolean {
+  return rpcMessage(error) === 'NOT_CLOSED';
+}
+
+export function restoreAccountErrorMessage(error: unknown): string {
+  if (isOfflineError(error)) return OFFLINE_ERROR;
+  if (rpcMessage(error) === 'TOO_LATE') return RESTORE_TOO_LATE;
+  return RESTORE_NOT_DONE;
+}
+
+/**
  * True when a database call (supabase-js .rpc / .from) never reached the server: supabase-js
  * reports a failed fetch as a PostgrestError whose message is the fetch error and whose code is
  * empty (task 2.4). Server errors always carry a code.
@@ -227,12 +271,17 @@ function rpcMessage(error: unknown): unknown {
 export const GROUPS_OFFLINE = 'You’re offline. Connect to the internet and try again.';
 const GROUP_NOT_FOUND = 'This group no longer exists.';
 
+/** create_group refused a new group: the person owns 5 already (R5, 6.1z). */
+export function isGroupLimitError(error: unknown): boolean {
+  return rpcMessage(error) === 'GROUP_LIMIT';
+}
+
 /** create_group failures (task 4.2, SPEC §6). */
 export function createGroupErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;
   const message = rpcMessage(error);
   if (message === 'GROUP_LIMIT')
-    return 'You already have 10 groups, the most one person can start. Delete one to start another.';
+    return 'You already own 5 groups, the most one person can own. To start another, delete one or make another member its owner.';
   if (message === 'INVALID_INPUT')
     return 'Check the name, description and password, then try again.';
   return 'We couldn’t create the group. Try again.';

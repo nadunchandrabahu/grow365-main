@@ -367,14 +367,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_path": string | null,"created_at": string,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string | null,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
+                    "avatar_path": string | null,"closed_at": string | null,"created_at": string,"delete_after": string | null,"deletion_reminded_at": string | null,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string | null,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_path"?: string | null,"created_at"?: string,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_path"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -481,6 +481,9 @@ isOneToOne: false
 "add_bookmark":
 { Args: { "p_study_id": string }; Returns: undefined
                            },
+"close_account":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "create_group":
 { Args: { "p_description"?: string,"p_name": string,"p_password"?: string }; Returns: string
                            },
@@ -515,6 +518,11 @@ isOneToOne: false
 "group_members":
 { Args: { "p_group_id": string }; Returns: {
               "avatar_path": string,"display_name": string,"joined_at": string,"role": string,"user_id": string
+            }[]
+                           },
+"group_read_marks":
+{ Args: { "p_group_id": string }; Returns: {
+              "read_at": string,"tab": string
             }[]
                            },
 "group_today":
@@ -616,6 +624,9 @@ isOneToOne: false
                            },
 "resolve_report":
 { Args: { "p_action": string,"p_report_id": string }; Returns: undefined
+                           },
+"restore_account":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "set_group_admin":
 { Args: { "p_admin": boolean,"p_group_id": string,"p_user_id": string }; Returns: undefined

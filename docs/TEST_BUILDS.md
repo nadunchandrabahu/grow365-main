@@ -29,7 +29,7 @@ Android also needs a whole number (`versionCode`) that goes up by 1 with each bu
 | 2.6.0 | 9 |
 | 2.8.0 | 10 |
 
-**Next version: 2.8.0 (versionCode 10).** Update this line after each build.
+**Next version: 3.0.0 (versionCode 11).** Update this line after each build.
 
 ## How to build one
 
@@ -88,3 +88,4 @@ It uses the same version as the APK built from the same code. In the log, the Ve
 | 2.6.0 (iOS TestFlight) | build 12 | 2026-12-16 | Lou's updates plays Facebook, Clapper and Instagram videos inline (6.1s, 6.1t, 6.1u), and videos start by themselves, with sound, as their post scrolls into view, one at a time (6.1v); the fading line between every post in group feeds, its dot in the line's grey (6.1w); "I did it" starts locked again when a study comes round next year (6.1x; progress saved before is dropped once); the push-token loop fix (also in 2.4.0). Built from `5e5da29`. EAS build `53018a5b`, submission `3b7611b1` to ASC app 6845868042. | on EAS / TestFlight |
 | 2.6.0 | 9 | 2026-12-16 | Same code as TestFlight build 12. Checked: package `net.grow365.app.preview`, 2.6.0 / 9, SHA-1 `5E:8F:16…F6:25`, cloud dev URL and no local addresses in the bundle. Not installed on the emulator (not started, to spare memory). | `artifacts/apk/Grow365-Preview-2.6.0.apk` |
 | 2.4.0 | 8 | 2026-12-15 | Same code as TestFlight build 11. Checked: package `net.grow365.app.preview`, 2.4.0 / 8, SHA-1 `5E:8F:16…F6:25`, cloud dev URL and no local addresses in the bundle; installs and opens to Welcome on the emulator. | `artifacts/apk/Grow365-Preview-2.4.0.apk` |
+| 2.8.0 | 10 | 2026-12-16 | Orange seam dots only for new posts (6.1y); a limit of 5 groups started per person, with the count shown before creating one (6.1z); closing an account (deleted after 30 days, restorable by signing in before then, with emails) next to Delete everything now (6.1aa; its migration and functions reached cloud dev the same day). Built from `f4bccbd` plus the uncommitted 6.1y, 6.1z and 6.1aa changes; none device-checked yet. Checked: package `net.grow365.app.preview`, 2.8.0 / 10, SHA-1 `5E:8F:16…F6:25`, cloud dev URL and no local addresses in the bundle; installs and opens to Welcome on the emulator. | `artifacts/apk/Grow365-Preview-2.8.0.apk` |

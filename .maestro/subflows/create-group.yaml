@@ -1,0 +1,32 @@
+# Starts an open group from the Groups tab and comes back to it: New group → name → Create group →
+# the group opens → Back. The person must be on the Groups tab with room for another group.
+appId: ${APP_ID}
+env:
+  APP_ID: net.grow365.app.dev
+  GROUP_NAME: "${typeof GROUP_NAME === 'undefined' ? 'E2E group' : GROUP_NAME}"
+---
+- tapOn:
+    id: groups-new
+- extendedWaitUntil:
+    visible:
+      id: create-group-name
+    timeout: 15000
+- tapOn:
+    id: create-group-name
+- inputText: ${GROUP_NAME}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: create-group-submit
+- tapOn:
+    id: create-group-submit
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 15000
+    label: The new group opened
+- back
+- extendedWaitUntil:
+    visible:
+      id: groups-screen
+    timeout: 15000

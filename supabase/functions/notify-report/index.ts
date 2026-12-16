@@ -7,7 +7,7 @@
 // @supabase/server provides the admin client from the platform's secret key (never in code).
 import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
-import { parseSender, sendWithBrevo } from './brevo.ts';
+import { parseSender, sendWithBrevo } from '../_shared/brevo.ts';
 import { createNotifyReportHandler, type ReportRow } from './handler.ts';
 
 Deno.serve(async (request) => {

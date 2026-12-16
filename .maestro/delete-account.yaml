@@ -1,5 +1,6 @@
-# Task 1.5 (SPEC R10): Profile → Delete account → type DELETE → Welcome says the account was
-# deleted, and the account can no longer sign in. Uses a fresh account. Needs `npx supabase
+# Task 1.5 (SPEC R10): Profile → Delete account → Delete everything now (6.1aa: the second of two
+# choices) → type DELETE → Welcome says the account was deleted, and the account can no longer
+# sign in. Uses a fresh account. Needs `npx supabase
 # start`, the Edge Function served locally (`npx supabase functions serve`, or the edge runtime
 # from `supabase start`) and Metro with the local .env.
 appId: ${APP_ID}
@@ -8,6 +9,7 @@ tags:
   - auth
   - backend
   - profile
+  - delete
 env:
   APP_ID: net.grow365.app.dev
 ---
@@ -54,12 +56,17 @@ env:
     visible:
       id: delete-account-screen
     timeout: 15000
+# 6.1aa: Close my account is chosen at first, with no typing.
+- assertVisible:
+    id: delete-account-close
 - takeScreenshot: screens/delete-account-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
 - takeScreenshot: screens/delete-account-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+- tapOn:
+    id: delete-account-choice-now
 
 # The button stays disabled until DELETE is typed.
 - scrollUntilVisible:

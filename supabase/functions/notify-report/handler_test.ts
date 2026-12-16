@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from 'jsr:@std/assert@1.0.13';
 
 import { sameSecret } from '../_shared/secret.ts';
-import { BREVO_URL, parseSender, sendWithBrevo } from './brevo.ts';
+import { BREVO_URL, parseSender, sendWithBrevo } from '../_shared/brevo.ts';
 import { composeReportEmail, formatReportTime } from './email.ts';
 import {
   createNotifyReportHandler,

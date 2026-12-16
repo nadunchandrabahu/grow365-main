@@ -1,4 +1,4 @@
-import { feedSeam } from '@/features/groups/lib/feedSeams';
+import { feedSeam, threadIsNew } from '@/features/groups/lib/feedSeams';
 
 // The seams between a group's posts: the line between every two posts (2026-12-16), and the day
 // when the post below is from an older one.
@@ -36,5 +36,68 @@ describe('feedSeam', () => {
     expect(feedSeam(newer, older, now, 'UTC').label).toBe('Yesterday');
     // And in UTC-10 they are 14 Dec 16:00 and 14 Dec 10:00: one day, "today" there.
     expect(feedSeam(newer, older, now, 'Pacific/Honolulu')).toEqual({ label: null });
+  });
+});
+
+// 6.1y (the human, 2026-12-16): the dot before a post is orange only while the post, or a reply
+// under it, is new to the person: written by someone else after their read mark on the tab when
+// they opened the group.
+describe('threadIsNew', () => {
+  const ME = 'me';
+  const since = '2026-12-15T08:00:00+00:00';
+  const item = (authorId: string, createdAt: string, removedAt: string | null = null) => ({
+    authorId,
+    createdAt,
+    removedAt,
+  });
+  const thread = (
+    authorId: string,
+    createdAt: string,
+    replies: ReturnType<typeof item>[] = [],
+  ) => ({ ...item(authorId, createdAt), replies });
+
+  it('someone else’s post after the mark is new', () => {
+    expect(threadIsNew(thread('bob', '2026-12-15T08:30:00+00:00'), since, ME)).toBe(true);
+  });
+
+  it('a post from before the mark, or at it, isn’t', () => {
+    expect(threadIsNew(thread('bob', '2026-12-15T07:59:00+00:00'), since, ME)).toBe(false);
+    expect(threadIsNew(thread('bob', '2026-12-15T08:00:00+00:00'), since, ME)).toBe(false);
+  });
+
+  it('compares times, not text: another offset or fractions of a second', () => {
+    // 09:30+02:00 is 07:30 UTC, before the mark; 08:00:00.5 is after it.
+    expect(threadIsNew(thread('bob', '2026-12-15T09:30:00+02:00'), since, ME)).toBe(false);
+    expect(threadIsNew(thread('bob', '2026-12-15T08:00:00.500123+00:00'), since, ME)).toBe(true);
+  });
+
+  it('the person’s own posts are never new to them', () => {
+    expect(threadIsNew(thread(ME, '2026-12-15T09:00:00+00:00'), since, ME)).toBe(false);
+  });
+
+  it('a new reply under an older post makes it new; their own reply doesn’t', () => {
+    const old = '2026-12-14T20:00:00+00:00';
+    expect(
+      threadIsNew(thread(ME, old, [item('carol', '2026-12-15T08:05:00+00:00')]), since, ME),
+    ).toBe(true);
+    expect(
+      threadIsNew(thread('bob', old, [item(ME, '2026-12-15T08:05:00+00:00')]), since, ME),
+    ).toBe(false);
+    expect(
+      threadIsNew(thread('bob', old, [item('carol', '2026-12-15T07:00:00+00:00')]), since, ME),
+    ).toBe(false);
+  });
+
+  it('a removed post or reply isn’t new (the server doesn’t count them either)', () => {
+    const removed = { ...item('bob', '2026-12-15T09:00:00+00:00', '2026-12-15T09:10:00+00:00') };
+    expect(threadIsNew({ ...removed, replies: [] }, since, ME)).toBe(false);
+    expect(threadIsNew(thread('bob', '2026-12-14T20:00:00+00:00', [removed]), since, ME)).toBe(
+      false,
+    );
+  });
+
+  it('no mark (it couldn’t load, or is still loading): nothing is new', () => {
+    expect(threadIsNew(thread('bob', '2026-12-15T09:00:00+00:00'), undefined, ME)).toBe(false);
+    expect(threadIsNew(thread('bob', '2026-12-15T09:00:00+00:00'), 'not a time', ME)).toBe(false);
   });
 });

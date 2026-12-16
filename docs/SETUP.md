@@ -119,6 +119,8 @@ Secrets (never in the repo or the app):
 | `NOTIFY_REPORT_SECRET` (task 4.4: the database → `notify-report`) | Supabase function secrets, and the same value in Supabase Vault as `notify_report_secret` |
 | `BREVO_API_KEY` (task 4.4: moderator emails) | Supabase function secrets only. Create it in Brevo → SMTP & API → API keys, then paste it in Supabase → Edge Functions → Secrets yourself (never into chat or a file) |
 | `NOTIFY_REPORT_SENDER` (task 4.4) | Supabase function secrets: `Grow365 <an address on the verified Brevo domain>` |
+| `PURGE_CLOSED_ACCOUNTS_SECRET` (6.1aa: the daily job → `purge-closed-accounts`) | Supabase function secrets, and the same value in Supabase Vault as `purge_closed_accounts_secret` |
+| `ACCOUNT_EMAIL_SENDER` (6.1aa, optional) | Supabase function secrets: the sender of the account emails; without it they use `NOTIFY_REPORT_SENDER` |
 | `EXPO_ACCESS_TOKEN` (if Expo's enhanced push security is on) | Supabase function secrets |
 | Apple Sign in with Apple key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `APPLE_CLIENT_IDS`, `APPLE_SERVICES_ID`; tasks 6.1, 6.1e) | Supabase function secrets (used by `apple-token` and `delete-account`) |
 | Google Web client secret, Facebook App secret (task 6.1) | Supabase dashboard → Authentication → Providers only |
@@ -130,6 +132,12 @@ Moderator emails on a cloud project (task 4.4), once per project:
 2. In the SQL editor, store where the function is and the same secret in Vault: `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/notify-report', 'notify_report_url');` and `select vault.create_secret('<the same NOTIFY_REPORT_SECRET>', 'notify_report_secret');`.
 3. Make each moderator: `update public.profiles set is_moderator = true where id = '<their user id>';` (Authentication → Users shows the id).
 Without step 2 nothing is sent; reports still work.
+
+Closed accounts on a cloud project (6.1aa), once per project:
+1. Set `PURGE_CLOSED_ACCOUNTS_SECRET` (a long random value, as above). The emails use `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER` from the moderator emails.
+2. Deploy `delete-account` and `purge-closed-accounts`.
+3. In the SQL editor: `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/purge-closed-accounts', 'purge_closed_accounts_url');` and `select vault.create_secret('<the same PURGE_CLOSED_ACCOUNTS_SECRET>', 'purge_closed_accounts_secret');`.
+Without step 3 closed accounts are never deleted, so it's needed before any store release. For "Hide my email" Apple accounts to get the emails, register the sending domain in the Apple Developer account (Certificates, IDs & Profiles → Services → Sign in with Apple for Email Communication).
 
 When a build crashes on launch, check first that every `EXPO_PUBLIC_*` variable exists in the EAS environment that build used.
 

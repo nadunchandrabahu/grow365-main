@@ -134,6 +134,13 @@ Decided 2026-12-12 (task 6.3; the human chose to include it).
 - **Store forms:** Apple App Privacy "Crash Data" and Google Data safety "Crash logs" and "Diagnostics", not linked to the user, not used for tracking or ads; the privacy policy (task 1.6) names Sentry as a processor.
 - Rejected for now: EAS Observe (app metrics, not crash reports); no crash reporting (testers' crashes would go unseen).
 
+## D19. Closing an account: deleted after 30 days, restorable until then
+Decided 2026-12-16 (task 6.1aa; the human chose 30 days, the two choices and replies hidden; the ministry confirmed).
+- **Decision:** Delete account offers *Close my account* (the default) and *Delete everything now*. Closing hides the person and their posts at once, signs them out everywhere and emails the date; signing in within 30 days offers *Restore my account*, which brings back their groups (as a member where a group passed on), posts and replies. A daily job deletes the account after 30 days exactly as an immediate deletion does, with a reminder email 7 days before and a confirmation after.
+- **Store rules (checked 2026-12-16):** Apple 5.1.1(v) allows a delayed deletion if the person is told how long it takes, gets a confirmation when it's done, and can also delete straight away; offering only deactivation isn't enough, so *Delete everything now* stays. Google Play asks that data be deleted within a reasonable time and that what's kept, and for how long, is disclosed (the privacy policy and the Data safety form say 30 days).
+- **How:** memberships are set aside in a private table, not filtered, so every group query, count and push stays as it is; posts are hidden by one policy helper (`post_shown`). Signed-in RPCs refuse a closed account (`ACCOUNT_CLOSED`) except `restore_account`. Emails go through Brevo (D16); the job is pg_cron → `pg_net` → Edge Function with a shared secret, like D16.
+- Rejected: 90 days (longer than people expect for a deletion request); deactivation only (Apple refuses it); restoring ownership of groups that passed to someone else (the new owner may have changed them).
+
 ## Cost summary while building and testing
 | Service | Testing | At launch |
 |---|---|---|

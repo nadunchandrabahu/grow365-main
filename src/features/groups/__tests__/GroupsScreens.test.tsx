@@ -73,7 +73,7 @@ const serverError = (message: string) => ({ message, code: 'P0001', details: '',
 
 let fake: ReturnType<typeof createFakeSupabase>;
 /** The caller's memberships, as group_members rows with the group embedded. */
-type GroupRowFixture = typeof OPEN & { image_path?: string | null };
+type GroupRowFixture = typeof OPEN & { image_path?: string | null; everyone?: boolean };
 let memberships: { role: 'owner' | 'member'; joined_at: string; group: GroupRowFixture }[];
 let groups: GroupRowFixture[];
 
@@ -650,17 +650,127 @@ describe('New group', () => {
     );
   });
 
-  it('explains the 10-group limit', async () => {
+  it('says the limit when the server refuses a new group', async () => {
     fake.rpcResults.create_group = { data: null, error: serverError('GROUP_LIMIT') };
     await openForm();
     await fireEvent.changeText(screen.getByLabelText('Group name'), 'One more');
     await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
     expect(
       await screen.findByText(
-        'You already have 10 groups, the most one person can start. Delete one to start another.',
+        'You already own 5 groups, the most one person can own. To start another, delete one or make another member its owner.',
       ),
     ).toBeOnTheScreen();
     expect(screen).toHavePathname('/groups/new');
+  });
+
+  it('asks for their groups again on that refusal, so New group turns to the limit', async () => {
+    fake.rpcResults.create_group = { data: null, error: serverError('GROUP_LIMIT') };
+    await openForm();
+    const asked = fake.selects.mock.calls.filter(([c]) => c.table === 'group_members').length;
+    // Started on another phone since the list loaded: the server knows, the app finds out now.
+    memberships = [
+      ...memberships,
+      ...[10, 11, 12, 13].map((n) => ({
+        role: 'owner' as const,
+        joined_at: '2026-11-21T08:00:00+00:00',
+        group: { ...MINE, id: ID(n), name: `Group ${n}` },
+      })),
+    ];
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'One more');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(await screen.findByTestId('create-group-full')).toBeOnTheScreen();
+    expect(screen.getByText('You own 5 groups')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Group name')).toBeNull();
+    expect(
+      fake.selects.mock.calls.filter(([c]) => c.table === 'group_members').length,
+    ).toBeGreaterThan(asked);
+  });
+
+  describe('how many groups they can start (6.1z)', () => {
+    const owned = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        role: 'owner' as const,
+        joined_at: '2026-11-20T08:00:00+00:00',
+        group: i === 0 ? MINE : { ...MINE, id: ID(20 + i), name: `Study ${i + 1}` },
+      }));
+
+    it('shows how many they own of 5 and how many they can start after this one', async () => {
+      await openForm();
+      const meter = screen.getByTestId('create-group-allowance');
+      expect(meter).toHaveAccessibleName(
+        'Groups you own: 1 of 5. After this one, you can start 3 more.',
+      );
+      expect(within(meter).getByText('After this one, you can start 3 more.')).toBeOnTheScreen();
+    });
+
+    it('doesn’t count Lou’s updates or groups they’re only in', async () => {
+      memberships = [
+        ...memberships,
+        {
+          role: 'member',
+          joined_at: '2026-11-01T08:00:00+00:00',
+          group: { ...OPEN, everyone: true },
+        },
+        { role: 'member', joined_at: '2026-11-02T08:00:00+00:00', group: LOCKED },
+      ];
+      await openForm();
+      expect(screen.getByTestId('create-group-allowance')).toHaveAccessibleName(
+        /^Groups you own: 1 of 5\./,
+      );
+    });
+
+    it('says when this one is the last', async () => {
+      memberships = owned(4);
+      await openForm();
+      expect(screen.getByTestId('create-group-allowance')).toHaveAccessibleName(
+        'Groups you own: 4 of 5. This will be your last one. You can own up to 5 groups.',
+      );
+      expect(screen.getByLabelText('Group name')).toBeOnTheScreen();
+    });
+
+    it('at 5, explains the limit instead of the form and lists their groups to open', async () => {
+      memberships = owned(5);
+      await openForm();
+      const full = within(screen.getByTestId('create-group-full'));
+      expect(screen.getByText('You own 5 groups')).toBeOnTheScreen();
+      expect(
+        full.getByText(
+          'That’s the most one person can own. To start a new one, delete a group you own, or make another member its owner in Group info.',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Group name')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create group' })).toBeNull();
+      for (const name of ['Family Study', 'Study 2', 'Study 5']) {
+        expect(full.getByRole('button', { name: `Open ${name}` })).toBeOnTheScreen();
+      }
+      await fireEvent.press(full.getByRole('button', { name: 'Open Family Study' }));
+      await waitFor(() => expect(screen).toHavePathname(`/groups/${MINE.id}`));
+    });
+
+    it('above 5 (made owner of more), still no new group', async () => {
+      memberships = owned(7);
+      await openForm();
+      expect(screen.getByText('You own 7 groups')).toBeOnTheScreen();
+      expect(screen.getByText(/^One person can own up to 5 groups\./)).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Group name')).toBeNull();
+    });
+
+    it('goes back to the Groups tab from the limit', async () => {
+      memberships = owned(5);
+      await openForm();
+      await fireEvent.press(screen.getByRole('button', { name: 'Back to Groups' }));
+      expect(await screen.findByTestId('groups-screen')).toBeOnTheScreen();
+    });
+
+    it('shows the form with the limit when their groups can’t load', async () => {
+      fake.selectResults.group_members = { data: null, error: OFFLINE };
+      await renderRouter(APP_ROUTES, { initialUrl: '/groups/new' });
+      expect(await screen.findByTestId('create-group-screen')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Group name')).toBeOnTheScreen();
+      expect(screen.getByTestId('create-group-allowance')).toHaveAccessibleName(
+        'You can own up to 5 groups.',
+      );
+    });
   });
 });
 

@@ -14,6 +14,9 @@ import { useTheme, withAlpha } from '@/theme';
 
 const NOTICES: Record<AccountNotice, string> = {
   accountDeleted: 'Your account has been deleted.',
+  // 6.1aa: Close my account, or Keep it closed on the account-closed screen.
+  accountClosed:
+    'Your account is closed. To restore it, sign in again before the date in your email.',
 };
 
 // The app icon (PLACEHOLDER artwork from scripts/make-icons.mjs, same file as app.config.ts's

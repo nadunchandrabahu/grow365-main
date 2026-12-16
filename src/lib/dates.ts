@@ -95,6 +95,22 @@ export function formatMemberSince(instant: string, locale?: string, timeZone?: s
   }
 }
 
+/**
+ * "15 January 2027": a day written out in full, in the given time zone (6.1aa: the day a closed
+ * account will be deleted, in the person's own time zone, as the email says it). Empty for a time
+ * that isn't one; an unknown time zone falls back to UTC.
+ */
+export function formatLongDate(instant: string, locale?: string, timeZone?: string): string {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return '';
+  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date);
+  }
+}
+
 export type RelativeDay = -1 | 0 | 1;
 
 export function relativeDayLabel(day: number): 'Yesterday' | 'Today' | 'Tomorrow' {

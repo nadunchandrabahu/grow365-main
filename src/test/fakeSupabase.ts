@@ -174,6 +174,15 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     mark_group_read: { data: null, error: null },
   };
   const rpc = jest.fn(async (name: string, args?: Record<string, unknown>) => {
+    // 6.1aa: restore_account opens a closed account (NOT_CLOSED otherwise), like the server.
+    if (name === 'restore_account' && !rpcResults[name]) {
+      if (profileRow.closed_at == null) {
+        return { data: null, error: { message: 'NOT_CLOSED', code: 'P0001' } };
+      }
+      profileRow.closed_at = null;
+      profileRow.delete_after = null;
+      return { data: 3, error: null };
+    }
     // Task 6.1: accept_terms records the Terms (once) and the chosen name, like the server.
     if (name === 'accept_terms' && !rpcResults[name]) {
       if (profileRow.terms_accepted_at === null) {
@@ -213,12 +222,18 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     }),
   };
 
-  // Edge Functions. delete-account answers like the real one on success (task 1.5).
+  // Edge Functions. delete-account answers like the real one on success (task 1.5; 6.1aa: with
+  // `{ mode: 'close' }` it closes instead, 30 days from the tests' usual today).
   const functions = {
-    invoke: jest.fn(async (_name: string, _options?: { method?: string; body?: unknown }) => ({
-      data: { deleted: true } as unknown,
-      error: null as unknown,
-    })),
+    invoke: jest.fn(async (_name: string, options?: { method?: string; body?: unknown }) => {
+      const body = options?.body as { mode?: string } | undefined;
+      return body?.mode === 'close'
+        ? {
+            data: { closed: true, deleteAfter: '2026-12-30T10:00:00.000Z' } as unknown,
+            error: null as unknown,
+          }
+        : { data: { deleted: true } as unknown, error: null as unknown };
+    }),
   };
 
   // Table deletes (owner-only RLS on the server): `from(table).delete().eq(column, value)`.

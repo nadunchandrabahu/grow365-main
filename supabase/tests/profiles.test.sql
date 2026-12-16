@@ -8,7 +8,9 @@ select plan(52);
 select has_table('public', 'profiles', 'profiles exists');
 select columns_are('public', 'profiles', array[
   'id', 'display_name', 'avatar_path', 'timezone', 'timezone_changed_at', 'theme',
-  'is_moderator', 'terms_accepted_at', 'created_at', 'updated_at'
+  'is_moderator', 'terms_accepted_at', 'created_at', 'updated_at',
+  -- 6.1aa: a closed account and when it will be deleted.
+  'closed_at', 'delete_after', 'deletion_reminded_at'
 ], 'profiles has the SPEC §4 columns');
 select tests.rls_enabled('public', 'profiles');
 select policies_are('public', 'profiles', array[

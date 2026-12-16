@@ -4,7 +4,7 @@
 -- RPC bodies run as the server with fixed instants around T = 2026-11-18 13:30 UTC; RLS, the
 -- public wrappers and anon run as clients.
 begin;
-select plan(147);
+select plan(153);
 
 -- The local seed makes Bob a poster in Lou's updates (6.1l), whose row every member would see.
 delete from public.group_posters;
@@ -17,6 +17,7 @@ select tests.create_grow365_user('ray', 'Ray', 'UTC');
 select tests.create_grow365_user('sam', 'Sam', 'UTC');
 select tests.create_grow365_user('gail', 'Gail', 'UTC');
 select tests.create_grow365_user('kiri', 'Kiri', 'Pacific/Kiritimati');
+select tests.create_grow365_user('hank', 'Hank', 'UTC');
 
 -- Group ids by name. Clients read it (granted below); pg_temp functions aren't executable by them.
 create temp table g (name text primary key, id uuid);
@@ -109,18 +110,32 @@ select lives_ok($$ insert into g values ('edges', private.create_group(pg_temp.u
 select throws_ok($$ select private.create_group(null, 'Nobody''s', '', null, '2026-11-18 13:30Z') $$,
   'P0001', 'NOT_ALLOWED', 'a null user is refused');
 
--- 10.4 "User creates an 11th group" → GROUP_LIMIT (owned groups count)
+-- 10.4 "User creates a 6th group" → GROUP_LIMIT (owned groups count; 6.1z, 5 since 2026-12-16)
 do $$ begin
-  for i in 1..10 loop
+  for i in 1..5 loop
     insert into g values ('gail-' || i, private.create_group(tests.get_supabase_uid('gail'), 'Gail group ' || i, '', null, '2026-11-18 13:30Z'));
   end loop;
 end $$;
-select is((select count(*)::int from public.groups where owner_id = pg_temp.u('gail')), 10, 'gail owns 10 groups');
-select throws_ok($$ select private.create_group(pg_temp.u('gail'), 'Eleventh', '', null, '2026-11-18 13:30Z') $$,
-  'P0001', 'GROUP_LIMIT', '10.4 user creates an 11th group → GROUP_LIMIT');
+select is((select count(*)::int from public.groups where owner_id = pg_temp.u('gail')), 5, 'gail owns 5 groups');
+select throws_ok($$ select private.create_group(pg_temp.u('gail'), 'Sixth', '', null, '2026-11-18 13:30Z') $$,
+  'P0001', 'GROUP_LIMIT', '10.4 user creates a 6th group → GROUP_LIMIT');
 select lives_ok($$ select private.delete_group(pg_temp.u('gail'), pg_temp.gid('gail-1')) $$, 'gail deletes one');
-select lives_ok($$ select private.create_group(pg_temp.u('gail'), 'Eleventh', '', null, '2026-11-18 13:30Z') $$,
+select lives_ok($$ select private.create_group(pg_temp.u('gail'), 'Sixth', '', null, '2026-11-18 13:30Z') $$,
   'the limit counts the groups she owns now, so she can create another');
+-- Groups owned, however they came to be: making someone else the owner frees a place, and a
+-- group passed to you counts, even above the limit (you keep it but can't start another).
+select lives_ok($$ select private.join_group(pg_temp.u('hank'), pg_temp.gid('gail-2'), null, '2026-11-18 13:31Z') $$,
+  'hank joins one of gail''s groups');
+select lives_ok($$ select private.transfer_group_ownership(pg_temp.u('gail'), pg_temp.gid('gail-2'), pg_temp.u('hank')) $$,
+  'gail makes hank its owner');
+select lives_ok($$ select private.create_group(pg_temp.u('gail'), 'Seventh', '', null, '2026-11-18 13:32Z') $$,
+  'giving a group away frees a place: gail starts another');
+select lives_ok($$ select private.transfer_group_ownership(pg_temp.u('hank'), pg_temp.gid('gail-2'), pg_temp.u('gail')) $$,
+  'hank gives it back to gail');
+select is((select count(*)::int from public.groups where owner_id = pg_temp.u('gail')), 6,
+  'a group passed to her counts: gail owns 6, above the limit, and keeps them all');
+select throws_ok($$ select private.create_group(pg_temp.u('gail'), 'Eighth', '', null, '2026-11-18 13:33Z') $$,
+  'P0001', 'GROUP_LIMIT', 'above the limit, she can''t start another');
 
 -- Clients: Discover, the wrappers, and nothing written directly -----------------------------
 select tests.authenticate_as('nate');
