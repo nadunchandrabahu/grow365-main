@@ -27,6 +27,8 @@ export type NotificationPrefs = {
   groupPrayer: boolean;
   /** "I did it" shares in the person's groups (6.1f, R13). */
   groupPractice: boolean;
+  /** 6.1ab: a push when a moderator decides on something the person reported. */
+  reportUpdates: boolean;
 };
 
 /** R9: the reminder is off (07:00) until the person turns it on; group activity is on. */
@@ -37,10 +39,11 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   groupQuestions: true,
   groupPrayer: true,
   groupPractice: true,
+  reportUpdates: true,
 };
 
 const PREFS_COLUMNS =
-  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions, group_prayer, group_practice';
+  'daily_reminder_enabled, daily_reminder_time, group_messages, group_questions, group_prayer, group_practice, report_updates';
 
 const prefsRow = z.object({
   daily_reminder_enabled: z.boolean(),
@@ -50,6 +53,8 @@ const prefsRow = z.object({
   group_prayer: z.boolean(),
   // Absent from a server before 6.1f: on, the default.
   group_practice: z.boolean().optional(),
+  // Absent from a server before 6.1ab: on, the default.
+  report_updates: z.boolean().optional(),
 });
 
 export function toNotificationPrefs(row: unknown): NotificationPrefs {
@@ -62,6 +67,7 @@ export function toNotificationPrefs(row: unknown): NotificationPrefs {
     groupQuestions: parsed.group_questions,
     groupPrayer: parsed.group_prayer,
     groupPractice: parsed.group_practice ?? true,
+    reportUpdates: parsed.report_updates ?? true,
   };
 }
 
@@ -72,6 +78,7 @@ type PrefsColumns = Partial<{
   group_questions: boolean;
   group_prayer: boolean;
   group_practice: boolean;
+  report_updates: boolean;
 }>;
 
 /** Only the settings that changed go to the server, so two quick changes can't undo each other. */
@@ -84,6 +91,7 @@ export function toPrefsColumns(patch: Partial<NotificationPrefs>): PrefsColumns 
   if (patch.groupQuestions !== undefined) columns.group_questions = patch.groupQuestions;
   if (patch.groupPrayer !== undefined) columns.group_prayer = patch.groupPrayer;
   if (patch.groupPractice !== undefined) columns.group_practice = patch.groupPractice;
+  if (patch.reportUpdates !== undefined) columns.report_updates = patch.reportUpdates;
   return columns;
 }
 

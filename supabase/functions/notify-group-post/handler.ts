@@ -7,6 +7,12 @@
 //   - { practice_id }: an "I did it" shared to one or more groups (6.1f, R13), announced once by
 //     record_practice. Each group's post goes to its own members who want it, and each person
 //     hears once, from the first of the share's groups (by id) where they would.
+//   - { report_ids }: reports a moderator just decided (6.1ab; trigger reports_notify_reporters).
+//     Each reporter hears once ("A moderator reviewed your report", nothing about what), except
+//     the moderator who decided and anyone who turned report updates off. Since 6.1ae the author
+//     of a post or reply the moderator removed hears "A moderator removed your post", and a
+//     group's owner and admins hear when its picture was removed: always (no switch), never the
+//     deciding moderator.
 //   - { check_receipts: true }: from pg_cron every 30 minutes. Reads the receipts of tickets older
 //     than 15 minutes, removes dead tokens and forgets the tickets.
 //
@@ -17,7 +23,13 @@
 import { errorResponse, jsonResponse } from '../_shared/http.ts';
 import { sameSecret } from '../_shared/secret.ts';
 import { type PushError, readReceipts, type SendResult, sendPushes } from './expo.ts';
-import { composePush } from './message.ts';
+import {
+  composePush,
+  composeRemovedPicturePush,
+  composeRemovedPostPush,
+  type PushContent,
+  REPORT_DECIDED_PUSH,
+} from './message.ts';
 import {
   type GroupPrefs,
   type PostKind,
@@ -42,9 +54,26 @@ export type GroupPost = {
   body: string;
   hidden: boolean;
   deleted: boolean;
+  /** A reply (it has a parent): 6.1ae says "your reply". */
+  isReply?: boolean;
 };
 
 export type PendingTicket = { ticketId: string; token: string };
+/**
+ * A report as notify-group-post needs it (6.1ab): who made it, whether and by whom it was decided;
+ * since 6.1ae also what it was about and the outcome (reports.outcome).
+ */
+export type DecidedReport = {
+  id: string;
+  reporterId: string;
+  open: boolean;
+  decidedBy: string | null;
+  targetType: 'post' | 'user' | 'group';
+  targetId: string;
+  outcome: string | null;
+};
+/** At most this many report ids in one call (a decision settles every report about one thing). */
+export const REPORT_IDS_MAX = 500;
 export type Platform = 'ios' | 'android';
 export type PhoneToken = { userId: string; token: string; platform?: Platform };
 
@@ -87,6 +116,12 @@ export type NotifyGroupPostDeps = {
     groupId: string,
   ) => Promise<{ userId: string; muted: boolean; notifyPractice?: boolean }[]>;
   getPrefs: (userIds: string[]) => Promise<GroupPrefs[]>;
+  /** 6.1ab: these reports (missing ones are left out). */
+  getReports: (ids: string[]) => Promise<DecidedReport[]>;
+  /** 6.1ab: of these users, the ones who turned report updates off. */
+  getReportUpdatesOff: (userIds: string[]) => Promise<string[]>;
+  /** 6.1ae: the group's owner and admins. */
+  getGroupManagers: (groupId: string) => Promise<string[]>;
   /** Of these users, the ones who have blocked the author. */
   getBlockersOf: (authorId: string, userIds: string[]) => Promise<string[]>;
   /** Each phone's token, and its platform so a failure can say which kind of phone it was. */
@@ -103,6 +138,7 @@ export type NotifyGroupPostDeps = {
 type Body =
   | { kind: 'post'; postId: string }
   | { kind: 'practice'; practiceId: string }
+  | { kind: 'reports'; reportIds: string[] }
   | { kind: 'receipts' }
   | null;
 
@@ -116,6 +152,13 @@ async function readBody(request: Request): Promise<Body> {
       return { kind: 'post', postId: b.post_id };
     if (typeof b.practice_id === 'string' && UUID.test(b.practice_id))
       return { kind: 'practice', practiceId: b.practice_id };
+    if (
+      Array.isArray(b.report_ids) &&
+      b.report_ids.length > 0 &&
+      b.report_ids.length <= REPORT_IDS_MAX &&
+      b.report_ids.every((id) => typeof id === 'string' && UUID.test(id))
+    )
+      return { kind: 'reports', reportIds: [...new Set(b.report_ids as string[])] };
     return null;
   } catch {
     return null;
@@ -191,7 +234,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
 
   /** Sends each batch, forgets dead phones, keeps the tickets, and answers with the counts. */
   async function deliver(
-    batches: { tokens: string[]; content: ReturnType<typeof composePush> }[],
+    batches: { tokens: string[]; content: PushContent }[],
     platforms: Map<string, Platform | undefined>,
   ): Promise<Response> {
     const results: SendResult = (
@@ -251,7 +294,7 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     if (visible.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NOT_VISIBLE' });
     const authorId = visible[0].authorId;
 
-    let batches: { tokens: string[]; content: ReturnType<typeof composePush> }[];
+    let batches: { tokens: string[]; content: PushContent }[];
     let platforms: Map<string, Platform | undefined>;
     try {
       const memberLists = await Promise.all(visible.map((p) => deps.getMembers(p.groupId)));
@@ -313,6 +356,80 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
     return deliver(batches, platforms);
   }
 
+  async function notifyReports(reportIds: string[]): Promise<Response> {
+    const batches: { tokens: string[]; content: PushContent }[] = [];
+    let platforms: Map<string, Platform | undefined>;
+    try {
+      const reports = (await deps.getReports(reportIds)).filter((r) => !r.open);
+
+      // Reporters: decided ones only, and never the moderator who decided (6.1ab).
+      const reporters = [
+        ...new Set(reports.filter((r) => r.reporterId !== r.decidedBy).map((r) => r.reporterId)),
+      ];
+      const off = reporters.length > 0 ? await deps.getReportUpdatesOff(reporters) : [];
+      const wantUpdates = reporters.filter((id) => !off.includes(id));
+
+      // 6.1ae: what was taken down, once per thing (a decision settles every report on it).
+      const removed = new Map<string, DecidedReport>();
+      for (const r of reports) {
+        const takenDown =
+          (r.outcome === 'removed' && r.targetType === 'post') ||
+          (r.outcome === 'picture_removed' && r.targetType === 'group');
+        if (takenDown && !removed.has(`${r.targetType}:${r.targetId}`))
+          removed.set(`${r.targetType}:${r.targetId}`, r);
+      }
+      const notices: { userIds: string[]; content: PushContent }[] = [];
+      for (const r of removed.values()) {
+        if (r.targetType === 'post') {
+          const post = await deps.getPost(r.targetId);
+          // Deleted meanwhile, or the moderator removed their own post: nothing to say.
+          if (post === null || post.deleted || post.authorId === r.decidedBy) continue;
+          notices.push({
+            userIds: [post.authorId],
+            content: composeRemovedPostPush({
+              id: post.id,
+              groupId: post.groupId,
+              tab: post.tab,
+              isReply: post.isReply === true,
+            }),
+          });
+        } else {
+          const managers = (await deps.getGroupManagers(r.targetId)).filter(
+            (id) => id !== r.decidedBy,
+          );
+          if (managers.length === 0) continue;
+          const groupName = await deps.getGroupName(r.targetId);
+          notices.push({
+            userIds: [...new Set(managers)],
+            content: composeRemovedPicturePush({ groupId: r.targetId, groupName }),
+          });
+        }
+      }
+
+      const everyone = [...new Set([...wantUpdates, ...notices.flatMap((n) => n.userIds)])];
+      if (everyone.length === 0)
+        return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+      const phoneTokens = await deps.getTokens(everyone);
+      const tokensOf = (userIds: string[]) => {
+        const wanted = new Set(userIds);
+        return [...new Set(phoneTokens.filter((p) => wanted.has(p.userId)).map((p) => p.token))];
+      };
+      const updateTokens = tokensOf(wantUpdates);
+      if (updateTokens.length > 0)
+        batches.push({ tokens: updateTokens, content: REPORT_DECIDED_PUSH });
+      for (const notice of notices) {
+        const tokens = tokensOf(notice.userIds);
+        if (tokens.length > 0) batches.push({ tokens, content: notice.content });
+      }
+      platforms = platformOf(phoneTokens);
+    } catch {
+      log({ event: 'lookup_failed', step: 'reports' });
+      return errorResponse(500, 'LOOKUP_FAILED', 'The reports could not be read.');
+    }
+    if (batches.length === 0) return jsonResponse({ sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+    return deliver(batches, platforms);
+  }
+
   async function checkReceipts(): Promise<Response> {
     const now = deps.now().getTime();
     let pending: PendingTicket[];
@@ -368,11 +485,12 @@ export function createNotifyGroupPostHandler(deps: NotifyGroupPostDeps) {
       return errorResponse(
         422,
         'INVALID_INPUT',
-        'Send { "post_id": "<uuid>" }, { "practice_id": "<uuid>" } or { "check_receipts": true }.',
+        'Send { "post_id": "<uuid>" }, { "practice_id": "<uuid>" }, { "report_ids": ["<uuid>"] } or { "check_receipts": true }.',
       );
     }
     if (body.kind === 'post') return notifyPost(body.postId);
     if (body.kind === 'practice') return notifyPractice(body.practiceId);
+    if (body.kind === 'reports') return notifyReports(body.reportIds);
     return checkReceipts();
   };
 }

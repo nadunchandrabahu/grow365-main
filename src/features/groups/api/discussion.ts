@@ -23,6 +23,7 @@ import { kindsInTab, type AnyPostKind, type PostKind } from '@/features/groups/l
 import { journalKeys } from '@/features/journal/api/journal';
 import { libraryKeys } from '@/features/library/api/library';
 import { practiceKeys } from '@/features/practice/api/practice';
+import { invalidateSafety } from '@/features/safety/api/safety';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
 /**
@@ -39,7 +40,7 @@ import type { AppSupabaseClient } from '@/lib/supabase';
 /** Top-level posts per page; their replies come with them. */
 export const FEED_PAGE_SIZE = 30;
 const POST_COLUMNS =
-  'id, group_id, author_id, kind, study_id, parent_id, body, created_at, edited_at, removed_at';
+  'id, group_id, author_id, kind, study_id, parent_id, body, created_at, edited_at, removed_at, hidden_at';
 
 // ---- Members -------------------------------------------------------------------------------
 
@@ -155,6 +156,8 @@ const postRow = z.object({
   edited_at: z.string().nullable(),
   // Absent from a server before 6.1b.
   removed_at: z.string().nullable().optional(),
+  // 6.1ab: the author still reads their own post after a moderator hid it; nobody else does.
+  hidden_at: z.string().nullable().optional(),
 });
 
 export {
@@ -178,6 +181,11 @@ export type GroupPost = {
    * placeholder with no text, and its replies stay under it.
    */
   removedAt: string | null;
+  /**
+   * Set when a moderator removed it (6.1ab). Only its author still gets it from the server, and
+   * sees it greyed with a notice; it takes no replies, edits or "I prayed".
+   */
+  hiddenAt: string | null;
 };
 /** "I prayed" on a prayer request: how many prayed, and whether the caller did. */
 export type Prayed = { count: number; mine: boolean };
@@ -216,6 +224,7 @@ export function toPosts(rows: unknown): GroupPost[] {
       createdAt: row.created_at,
       editedAt: row.edited_at,
       removedAt: row.removed_at ?? null,
+      hiddenAt: row.hidden_at ?? null,
     }));
 }
 
@@ -632,7 +641,8 @@ export function useSetBlocked() {
       // Blocking twice is the same as blocking once.
       if (error && !(blocked && (error as { code?: string }).code === '23505')) throw error;
     },
-    onSuccess: () => invalidateGroups(queryClient),
+    // 6.1ab: Profile → Blocked people too.
+    onSuccess: () => Promise.all([invalidateGroups(queryClient), invalidateSafety(queryClient)]),
   });
 }
 

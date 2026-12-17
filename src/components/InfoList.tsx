@@ -92,6 +92,7 @@ export function InfoRow({
   accessibilityLabel,
   accessibilityHint,
   accessibilityRole = 'button',
+  trailing,
 }: {
   testID: string;
   icon: RowIcon;
@@ -107,6 +108,8 @@ export function InfoRow({
   accessibilityLabel?: string;
   accessibilityHint?: string;
   accessibilityRole?: 'button' | 'link';
+  /** Something small before the chevron, such as a count (6.1ab); decorative. */
+  trailing?: ReactNode;
 }) {
   const { colors, spacing, typography, minTouchTarget } = useTheme();
   const ink = tone === 'danger' ? colors.textDanger : colors.text;
@@ -159,6 +162,7 @@ export function InfoRow({
           </Text>
         ) : null}
       </View>
+      {trailing}
       {busy ? (
         <ActivityIndicator color={colors.primary} />
       ) : external ? (

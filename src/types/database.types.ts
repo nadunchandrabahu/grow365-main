@@ -51,16 +51,30 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"blocked_terms": {
+                },"blocked_domains": {
                   Row: {
-                    "term": string
+                    "created_at": string,"domain": string,"reason": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "term": string
+                    "created_at"?: string,"domain": string,"reason": string
                   }
                   Update: {
-                    "term"?: string
+                    "created_at"?: string,"domain"?: string,"reason"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"blocked_terms": {
+                  Row: {
+                    "match": string,"pattern": string | null,"term": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "match"?: string,"pattern"?: never,"term": string
+                  }
+                  Update: {
+                    "match"?: string,"pattern"?: never,"term"?: string
                   }
                   Relationships: [
                     
@@ -299,14 +313,14 @@ isOneToOne: false
                   ]
                 },"notification_prefs": {
                   Row: {
-                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_practice": boolean,"group_prayer": boolean,"group_questions": boolean,"updated_at": string,"user_id": string
+                    "daily_reminder_enabled": boolean,"daily_reminder_time": string,"group_messages": boolean,"group_practice": boolean,"group_prayer": boolean,"group_questions": boolean,"report_updates": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id": string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"report_updates"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "daily_reminder_enabled"?: boolean,"daily_reminder_time"?: string,"group_messages"?: boolean,"group_practice"?: boolean,"group_prayer"?: boolean,"group_questions"?: boolean,"report_updates"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -409,14 +423,14 @@ isOneToOne: false
                   ]
                 },"reports": {
                   Row: {
-                    "created_at": string,"id": string,"reason": string,"reporter_id": string,"resolved_at": string | null,"resolved_by": string | null,"status": string,"target_id": string,"target_type": string
+                    "created_at": string,"id": string,"outcome": string | null,"outcome_note": string | null,"reason": string,"reporter_id": string,"reporter_seen_at": string | null,"resolved_at": string | null,"resolved_by": string | null,"status": string,"target_id": string,"target_type": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"reason": string,"reporter_id": string,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: string,"target_id": string,"target_type": string
+                    "created_at"?: string,"id"?: string,"outcome"?: string | null,"outcome_note"?: string | null,"reason": string,"reporter_id": string,"reporter_seen_at"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: string,"target_id": string,"target_type": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"reason"?: string,"reporter_id"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: string,"target_id"?: string,"target_type"?: string
+                    "created_at"?: string,"id"?: string,"outcome"?: string | null,"outcome_note"?: string | null,"reason"?: string,"reporter_id"?: string,"reporter_seen_at"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: string,"target_id"?: string,"target_type"?: string
                   }
                   Relationships: [
                     
@@ -481,8 +495,18 @@ isOneToOne: false
 "add_bookmark":
 { Args: { "p_study_id": string }; Returns: undefined
                            },
+"check_links":
+{ Args: { "p_hosts": (string)[] }; Returns: {
+              "host": string,"reason": string
+            }[]
+                           },
 "close_account":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"content_rules":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "match": string,"term": string
+            }[]
                            },
 "create_group":
 { Args: { "p_description"?: string,"p_name": string,"p_password"?: string }; Returns: string
@@ -569,15 +593,28 @@ isOneToOne: false
                            },
 "list_open_reports":
 { Args: Record<PropertyKey, never>; Returns: {
-              "created_at": string,"id": string,"reason": string,"reporter_id": string,"target_id": string,"target_text": string,"target_type": string
+              "author_name": string,"created_at": string,"group_id": string,"group_name": string,"id": string,"reason": string,"reasons": (string)[],"report_count": number,"reporter_id": string,"target_id": string,"target_text": string,"target_type": string
             }[]
                            },
 "mark_group_read":
 { Args: { "p_group_id": string,"p_tab": string }; Returns: undefined
                            },
+"mark_reports_seen":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"my_blocked_people":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "avatar_path": string,"blocked_at": string,"closed": boolean,"display_name": string,"person_id": string
+            }[]
+                           },
 "my_library":
 { Args: Record<PropertyKey, never>; Returns: {
               "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"special_label": string,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
+"my_reports":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"group_name": string,"id": string,"is_new": boolean,"outcome": string,"outcome_note": string,"reason": string,"resolved_at": string,"status": string,"target_id": string,"target_state": string,"target_text": string,"target_type": string
             }[]
                            },
 "practice_count":
@@ -624,6 +661,8 @@ isOneToOne: false
                            },
 "resolve_report":
 { Args: { "p_action": string,"p_report_id": string }; Returns: undefined
+                           } |
+{ Args: { "p_action": string,"p_note": string,"p_report_id": string }; Returns: number
                            },
 "restore_account":
 { Args: Record<PropertyKey, never>; Returns: number

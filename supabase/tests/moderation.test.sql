@@ -3,7 +3,7 @@
 -- hide_post). Moderators are profiles.is_moderator (set by the ministry in the dashboard).
 -- Bodies run as the server at T = 2026-11-18 13:30 UTC.
 begin;
-select plan(61);
+select plan(65);
 
 -- Start from no reports: the counts below cover every open report, and the local stack may hold
 -- some from Maestro's report flow (task 4.2). Rolled back with everything else at the end.
@@ -101,7 +101,8 @@ select ok(private.is_moderator(), 'the policy helper says mod is a moderator');
 select is((select count(*)::int from public.reports), 7, 'a moderator reads every report');
 select throws_ok($$ update public.reports set status = 'dismissed' $$, '42501', null,
   'even a moderator changes reports only through the RPCs');
-select is((select count(*)::int from public.list_open_reports()), 7, 'the public wrapper lists the open reports for a moderator');
+-- 6.1ab: one row per reported thing (seven open reports about five things).
+select is((select count(*)::int from public.list_open_reports()), 5, 'the public wrapper lists the reported things for a moderator');
 select tests.clear_authentication();
 reset role;
 
@@ -112,16 +113,21 @@ select throws_ok($$ select public.report_content('user', (select id from x where
 reset role;
 
 -- list_open_reports: oldest first, with the reported text -----------------------------------
+-- 6.1ab: one row per reported thing, under its oldest open report, with how many people reported
+-- it, every reason, and for a post its group and author.
 select results_eq(
-  $$ select id, target_type, target_text, reason from private.list_open_reports(pg_temp.u('mod'))
-      where id <> pg_temp.x('r-wrapper') $$,
-  $$ values (pg_temp.x('r-post'), 'post'::text, 'Something unkind.'::text, 'Unkind words'::text),
-            (pg_temp.x('r-user'), 'user', 'Sid', 'Harassing me'),
-            (pg_temp.x('r-group'), 'group', 'Romans Group', 'Spam group'),
-            (pg_temp.x('r-post-2'), 'post', 'Something else unkind.', 'Also unkind'),
-            (pg_temp.x('r-post-olive'), 'post', 'Be kind.', 'I disagree'),
-            (pg_temp.x('r-post-2-olive'), 'post', 'Something else unkind.', 'Owner agrees') $$,
-  'moderators see each open report, oldest first, with the post text, name or group name');
+  $$ select id, target_type, target_text, reason, report_count, reasons, group_name, author_name
+       from private.list_open_reports(pg_temp.u('mod')) $$,
+  $$ values (pg_temp.x('r-post'), 'post'::text, 'Something unkind.'::text, 'Unkind words'::text, 1,
+             array['Unkind words']::text[], 'Romans Group'::text, 'Sid'::text),
+            (pg_temp.x('r-user'), 'user', 'Sid', 'Harassing me', 1, array['Harassing me'], null, null),
+            (pg_temp.x('r-group'), 'group', 'Romans Group', 'Spam group', 2,
+             array['Spam group', 'Through the wrapper'], 'Romans Group', null),
+            (pg_temp.x('r-post-2'), 'post', 'Something else unkind.', 'Also unkind', 2,
+             array['Also unkind', 'Owner agrees'], 'Romans Group', 'Sid'),
+            (pg_temp.x('r-post-olive'), 'post', 'Be kind.', 'I disagree', 1, array['I disagree'],
+             'Romans Group', 'Olive') $$,
+  'moderators see each reported thing once, oldest first, with its text, context and every reason');
 select throws_ok($$ select * from private.list_open_reports(pg_temp.u('olive')) $$, 'P0001', 'NOT_ALLOWED',
   'a group owner is not a moderator');
 
@@ -140,66 +146,80 @@ select is((select count(*)::int from public.group_posts where id = (select id fr
   '10.4 moderator hides a post → hidden from members');
 select tests.clear_authentication();
 reset role;
+-- 6.1ab (the human's answer): its author still reads it, to see the app's notice.
 select tests.authenticate_as('sid');
-select is((select count(*)::int from public.group_posts where id = (select id from x where name = 'sid-post-2')), 0,
-  '… including its author');
+select is((select count(*)::int from public.group_posts where id = (select id from x where name = 'sid-post-2')), 1,
+  '… except its author, who still reads it (the app shows it greyed with the notice)');
 select tests.clear_authentication();
 reset role;
 select results_eq(
-  $$ select id, status, resolved_by, resolved_at from public.reports where target_id = pg_temp.x('sid-post-2') order by created_at $$,
-  $$ values (pg_temp.x('r-post-2'), 'actioned'::text, pg_temp.u('mod'), '2026-11-18 14:00Z'::timestamptz),
-            (pg_temp.x('r-post-2-olive'), 'actioned', pg_temp.u('mod'), '2026-11-18 14:00Z') $$,
+  $$ select id, status, outcome, outcome_note, resolved_by, resolved_at from public.reports where target_id = pg_temp.x('sid-post-2') order by created_at $$,
+  $$ values (pg_temp.x('r-post-2'), 'actioned'::text, 'removed'::text, null::text, pg_temp.u('mod'), '2026-11-18 14:00Z'::timestamptz),
+            (pg_temp.x('r-post-2-olive'), 'actioned', 'removed', null, pg_temp.u('mod'), '2026-11-18 14:00Z') $$,
   'hiding a post settles every open report about it');
 select throws_ok($$ select private.edit_group_post(pg_temp.u('sid'), pg_temp.x('sid-post-2'), 'Kind now', '2026-11-18 09:05Z') $$,
   'P0001', 'NOT_FOUND', 'a hidden post can''t be edited');
 select throws_ok($$ select private.create_group_post(pg_temp.u('rae'), pg_temp.x('g'), 'message', 'Re', null, pg_temp.x('sid-post-2'), '2026-11-18 14:01Z') $$,
   'P0001', 'NOT_FOUND', 'nobody can reply to a hidden post');
 
--- resolve_report ----------------------------------------------------------------------------
-select throws_ok($$ select private.resolve_report(pg_temp.u('rae'), pg_temp.x('r-post'), 'dismiss', '2026-11-18 14:05Z') $$,
+-- resolve_report (6.1ab: with the note the reporters see) ------------------------------------
+select throws_ok($$ select private.resolve_report(pg_temp.u('rae'), pg_temp.x('r-post'), 'dismiss', 'Fine', '2026-11-18 14:05Z') $$,
   'P0001', 'NOT_ALLOWED', 'a non-moderator can''t resolve reports');
-select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), 'ban', '2026-11-18 14:05Z') $$,
-  'P0001', 'INVALID_INPUT', 'only dismiss, hide_post or actioned');
-select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), null, '2026-11-18 14:05Z') $$,
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), 'ban', null, '2026-11-18 14:05Z') $$,
+  'P0001', 'INVALID_INPUT', 'only dismiss, hide_post, actioned or remove_group_image');
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), null, null, '2026-11-18 14:05Z') $$,
   'P0001', 'INVALID_INPUT', 'a missing action is refused');
-select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-user'), 'hide_post', '2026-11-18 14:05Z') $$,
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-user'), 'hide_post', null, '2026-11-18 14:05Z') $$,
   'P0001', 'INVALID_INPUT', 'hide_post only applies to post reports');
-select lives_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'dismiss', '2026-11-18 14:06Z') $$,
-  'a moderator dismisses a report');
-select results_eq($$ select status, resolved_by, resolved_at from public.reports where id = pg_temp.x('r-post-olive') $$,
-  $$ values ('dismissed'::text, pg_temp.u('mod'), '2026-11-18 14:06Z'::timestamptz) $$, 'it is dismissed by the moderator');
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'dismiss', null, '2026-11-18 14:06Z') $$,
+  'P0001', 'REASON_REQUIRED', '6.1ab: keeping something up without a reason → REASON_REQUIRED');
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'dismiss', '   ', '2026-11-18 14:06Z') $$,
+  'P0001', 'REASON_REQUIRED', '… a blank reason too');
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'dismiss', repeat('n', 501), '2026-11-18 14:06Z') $$,
+  'P0001', 'INVALID_INPUT', 'a 501-character note is refused');
+select is(private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'dismiss', '  It doesn''t break the guidelines. ', '2026-11-18 14:06Z'), 1,
+  'a moderator keeps a post up with a reason');
+select results_eq($$ select status, outcome, outcome_note, resolved_by, resolved_at from public.reports where id = pg_temp.x('r-post-olive') $$,
+  $$ values ('dismissed'::text, 'kept'::text, 'It doesn''t break the guidelines.'::text, pg_temp.u('mod'), '2026-11-18 14:06Z'::timestamptz) $$,
+  'it is dismissed as kept, with the trimmed reason');
 select is((select hidden_at from public.group_posts where id = pg_temp.x('olive-post')), null::timestamptz,
-  'dismissing leaves the post alone');
-select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'actioned', '2026-11-18 14:07Z') $$,
+  'keeping it leaves the post alone');
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post-olive'), 'actioned', null, '2026-11-18 14:07Z') $$,
   'P0001', 'NOT_FOUND', 'a resolved report can''t be resolved again');
-select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), gen_random_uuid(), 'dismiss', '2026-11-18 14:07Z') $$,
+select throws_ok($$ select private.resolve_report(pg_temp.u('mod'), gen_random_uuid(), 'dismiss', 'Fine', '2026-11-18 14:07Z') $$,
   'P0001', 'NOT_FOUND', 'a missing report → NOT_FOUND');
-select lives_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-user'), 'actioned', '2026-11-18 14:08Z') $$,
-  'a moderator marks a report about a person as actioned (handled in the dashboard)');
-select is((select status from public.reports where id = pg_temp.x('r-user')), 'actioned', 'it is actioned');
-select lives_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), 'hide_post', '2026-11-18 14:09Z') $$,
-  'a moderator resolves a post report by hiding the post');
+select lives_ok($$ select private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-user'), 'actioned', null, '2026-11-18 14:08Z') $$,
+  'a moderator marks a report about a person as dealt with, with no note');
+select results_eq($$ select status, outcome, outcome_note from public.reports where id = pg_temp.x('r-user') $$,
+  $$ values ('actioned'::text, 'action_taken'::text, null::text) $$, 'it is actioned: action taken');
+select is(private.resolve_report(pg_temp.u('mod'), pg_temp.x('r-post'), 'hide_post', 'Thanks for telling us.', '2026-11-18 14:09Z'), 1,
+  'a moderator resolves a post report by removing the post, with a note');
 select ok((select hidden_at = '2026-11-18 14:09Z' from public.group_posts where id = pg_temp.x('sid-post'))
-          and (select status = 'actioned' from public.reports where id = pg_temp.x('r-post')),
-  'the post is hidden and the report actioned');
-select results_eq($$ select id from private.list_open_reports(pg_temp.u('mod')) $$,
-  $$ values (pg_temp.x('r-group')), (pg_temp.x('r-wrapper')) $$,
-  'only the unresolved reports are still listed');
+          and (select status = 'actioned' and outcome = 'removed' and outcome_note = 'Thanks for telling us.'
+                 from public.reports where id = pg_temp.x('r-post')),
+  'the post is hidden and the report actioned: removed, with the note');
+select results_eq($$ select id, report_count from private.list_open_reports(pg_temp.u('mod')) $$,
+  $$ values (pg_temp.x('r-group'), 2) $$,
+  'only the undecided thing is still listed');
 select is(private.report_content(pg_temp.u('rae'), 'user', pg_temp.u('sid'), 'He''s back', '2026-11-18 15:00Z') <> pg_temp.x('r-user'), true,
   'after a report is resolved, the same person can be reported again');
 
 select tests.authenticate_as('mod');
-select lives_ok($$ select public.resolve_report((select id from x where name = 'r-group'), 'dismiss') $$,
-  'the public wrapper resolves a report');
+select throws_ok($$ select public.resolve_report((select id from x where name = 'r-group'), 'dismiss') $$,
+  'P0001', 'REASON_REQUIRED', '6.1ab: the old two-argument wrapper (older builds) can''t keep something up');
+select is(public.resolve_report((select id from x where name = 'r-group'), 'dismiss', 'Not spam: a real study group.'), 2,
+  'the wrapper with a note decides, settling both reports about the group');
 select lives_ok($$ select public.hide_post((select id from x where name = 'olive-post')) $$,
   'the public wrapper hides a post');
 select throws_ok($$ select private.hide_post(tests.get_supabase_uid('rae'), (select id from x where name = 'olive-post'), now()) $$,
   'P0001', 'NOT_ALLOWED', 'a moderator can''t act as someone else');
 select tests.clear_authentication();
 reset role;
-select ok((select resolved_at is not null from public.reports where id = pg_temp.x('r-group'))
+select ok((select bool_and(resolved_at is not null and resolved_by = pg_temp.u('mod') and outcome = 'kept'
+                            and outcome_note = 'Not spam: a real study group.')
+             from public.reports where id in (pg_temp.x('r-group'), pg_temp.x('r-wrapper')))
           and (select hidden_at is not null from public.group_posts where id = pg_temp.x('olive-post')),
-  'both wrappers used the server''s clock and the moderator''s id');
+  'both wrappers used the server''s clock and the moderator''s id, and both reports got the reason');
 
 -- Moderators can't make themselves: is_moderator is not writable by users (profiles grants).
 select tests.authenticate_as('rae');

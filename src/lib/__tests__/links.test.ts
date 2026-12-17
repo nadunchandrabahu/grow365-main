@@ -7,6 +7,7 @@ describe('public links', () => {
     expect(LEGAL_URLS).toEqual({
       privacy: 'https://www.grow365.net/privacy',
       terms: 'https://www.grow365.net/terms',
+      faq: 'https://www.grow365.net/faq',
       support: 'https://www.grow365.net/support',
       deleteAccount: 'https://www.grow365.net/delete-account',
       childSafety: 'https://www.grow365.net/child-safety',

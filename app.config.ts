@@ -35,18 +35,21 @@ const CROP_COLORS = {
 };
 
 /**
- * PLACEHOLDER artwork from `node scripts/make-icons.mjs`. Swap in the designer's
- * full-bleed exports (SPEC §8) when they arrive; src/__tests__/app-config.test.ts
- * checks sizes and transparency.
+ * The app icon: Lou's "365 and a drop" design, redrawn as vectors (2026-12-17, SPEC §8). Every
+ * file comes from `scripts/make-icons.cjs` (sources in assets/images/app-icon/source/);
+ * src/__tests__/app-config.test.ts checks sizes and transparency.
  */
 const ICONS = {
-  icon: './assets/images/placeholder/icon.png',
-  androidForeground: './assets/images/placeholder/android-foreground.png',
-  androidMonochrome: './assets/images/placeholder/android-monochrome.png',
-  splash: './assets/images/placeholder/splash.png',
-  favicon: './assets/images/placeholder/favicon.png',
-  notification: './assets/images/placeholder/notification-icon.png',
+  icon: './assets/images/app-icon/icon.png',
+  androidForeground: './assets/images/app-icon/android-foreground.png',
+  androidBackground: './assets/images/app-icon/android-background.png',
+  androidMonochrome: './assets/images/app-icon/android-monochrome.png',
+  splash: './assets/images/app-icon/splash.png',
+  favicon: './assets/images/app-icon/favicon.png',
+  notification: './assets/images/app-icon/notification-icon.png',
 } as const;
+/** The middle of the icon's blue ground, for launchers that use a colour instead of the image. */
+const ICON_BLUE = '#1684E0';
 
 /** Firebase's Android config for push (task 5.4), if this machine or EAS build has it. */
 function googleServicesFile(): { googleServicesFile?: string } {
@@ -118,7 +121,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name,
     slug: 'grow365',
     owner: 'nadunchandrabahu',
-    version: '2.8.0',
+    version: '3.4.0',
     orientation: 'portrait',
     icon: ICONS.icon,
     scheme,
@@ -133,13 +136,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: id,
       // Test APKs (docs/TEST_BUILDS.md): +1 with each sideloaded build. EAS builds use the
       // remote versionCode instead (appVersionSource: "remote").
-      versionCode: 10,
+      versionCode: 13,
       // Android push (task 5.4): Firebase's config, from the gitignored file locally or the EAS
       // file variable GOOGLE_SERVICES_JSON in cloud builds. Left out when neither exists (CI, a
       // fresh clone), so builds still work without push.
       ...googleServicesFile(),
       adaptiveIcon: {
-        backgroundColor: BRAND_BLUE,
+        backgroundColor: ICON_BLUE,
+        backgroundImage: ICONS.androidBackground,
         foregroundImage: ICONS.androidForeground,
         monochromeImage: ICONS.androidMonochrome,
       },

@@ -31,6 +31,8 @@ import {
 } from '@/features/groups/lib/groupAllowance';
 import { initialOf } from '@/features/groups/lib/initial';
 import { charCount, createGroupSchema, type CreateGroupValues } from '@/features/groups/schemas';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { createGroupErrorMessage } from '@/lib/errors';
 import { useTheme, withAlpha } from '@/theme';
 
@@ -75,8 +77,13 @@ function CreateGroupForm({ allowance }: { allowance: Exclude<GroupAllowance, { k
   const usePassword = useWatch({ control, name: 'usePassword' });
   const description = useWatch({ control, name: 'description' });
   const name = useWatch({ control, name: 'name' });
+  // 6.1ac: words or links that aren't allowed are named under each box; Create stays off.
+  const nameProblem = useContentCheck(name ?? '');
+  const descriptionProblem = useContentCheck(description ?? '');
+  const blocked = nameProblem !== null || descriptionProblem !== null;
 
   const submit = handleSubmit((values) => {
+    if (blocked) return;
     const parsed = createGroupSchema.parse(values);
     create.mutate(
       {
@@ -109,6 +116,7 @@ function CreateGroupForm({ allowance }: { allowance: Exclude<GroupAllowance, { k
         returnKeyType="next"
         editable={!create.isPending}
       />
+      <ContentWarning testID="create-group-name-warning" problem={nameProblem} />
       <View style={{ gap: spacing.xs }}>
         <FormTextField
           control={control}
@@ -136,6 +144,7 @@ function CreateGroupForm({ allowance }: { allowance: Exclude<GroupAllowance, { k
           {charCount(description ?? '')} / {GROUP_LIMITS.descriptionMax}
         </Text>
       </View>
+      <ContentWarning testID="create-group-description-warning" problem={descriptionProblem} />
       {/* The password option and its fields as one card, so they read as one choice. */}
       <View
         style={[
@@ -201,6 +210,7 @@ function CreateGroupForm({ allowance }: { allowance: Exclude<GroupAllowance, { k
         testID="create-group-submit"
         label="Create group"
         busy={create.isPending}
+        disabled={blocked}
         onPress={() => void submit()}
       />
     </AuthScreenLayout>

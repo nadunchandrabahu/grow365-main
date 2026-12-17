@@ -7,12 +7,27 @@ env:
 ---
 - addMedia:
     - ../media/avatar-test-photo.png
-- tapOn:
-    id: edit-profile-choose-photo
-- extendedWaitUntil:
-    visible: 'Photo taken on.*'
-    timeout: 15000
-    label: The system photo picker shows the gallery
+# The picker can open before its own index has caught up with the photo just added ("No photos
+# yet"), so close it and open it again, at most twice (an emulator timing, not the app).
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: edit-profile-choose-photo
+          commands:
+            - back
+            - extendedWaitUntil:
+                visible:
+                  id: edit-profile-choose-photo
+                timeout: 10000
+      - tapOn:
+          id: edit-profile-choose-photo
+      - extendedWaitUntil:
+          visible: 'Photo taken on.*'
+          timeout: 15000
+          label: The system photo picker shows the gallery
 - tapOn:
     text: 'Photo taken on.*'
     index: 0

@@ -263,6 +263,7 @@ describe('DidItSheet', () => {
     [serverError('I_DID_IT_LIMIT'), /10 times in the last hour/],
     [serverError('I_DID_IT_TODAY'), /already said “Did it” today/],
     [serverError('BLOCKED_CONTENT'), /words this community doesn’t allow/],
+    [serverError('BLOCKED_LINK'), /links to a site that isn’t allowed/],
     [OFFLINE, /You’re offline. Your note is still here/],
   ])('keeps the note and explains a refusal (%#)', async (error, message) => {
     fake.rpcResults.record_practice = { data: null, error };
@@ -276,6 +277,22 @@ describe('DidItSheet', () => {
       screen.getByLabelText('How did you put this into practice? (optional)').props.value,
     ).toBe('Gave my lunch away.');
     expect(screen.queryByRole('header', { name: /Saved/ })).toBeNull();
+  });
+
+  it('names a word that isn’t allowed in the note and keeps Save off (6.1ac)', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'fuck', match: 'anywhere' }], error: null };
+    await openSheet();
+    await screen.findByRole('checkbox', { name: 'Share with Family Study' });
+    await fireEvent.changeText(
+      screen.getByLabelText('How did you put this into practice? (optional)'),
+      'fuuuck yes',
+    );
+    expect(await screen.findByTestId('did-it-note-warning')).toHaveTextContent(
+      'Please change “f***”. Words like this aren’t allowed in Grow365.',
+    );
+    expect(screen.getByRole('button', { name: 'Save to journal' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save to journal' }));
+    expect(recordCalls()).toEqual([]);
   });
 
   it('says when the groups didn’t load, and can try again', async () => {

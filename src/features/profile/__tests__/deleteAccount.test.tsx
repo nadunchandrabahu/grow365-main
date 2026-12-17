@@ -157,6 +157,28 @@ describe('delete account', () => {
     expect(screen.queryByText(DELETED_NOTICE)).toBeNull();
   });
 
+  // The human's report (2026-12-17): after a deletion, Continue with Google / Apple / Facebook skips
+  // Create account and Sign in, so the notice outlived the next account's whole visit.
+  it('drops the notice once someone signs in, whichever way, so it is gone at their sign-out', async () => {
+    await openDeleteScreen();
+    await chooseDeleteNow();
+    await typeConfirmation('DELETE');
+    await fireEvent.press(deleteButton());
+    expect(await screen.findByText(DELETED_NOTICE)).toBeOnTheScreen();
+
+    await act(async () => {
+      await fake.client.auth.signInWithIdToken({ provider: 'google', token: 'google-id-token' });
+    });
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
+    await act(async () => {
+      await fake.client.auth.signOut();
+    });
+
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
+    expect(screen.queryByText(DELETED_NOTICE)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it.each([
     [
       'the server can’t be reached',
@@ -239,6 +261,23 @@ describe('close account (6.1aa)', () => {
     });
     expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(mockDrafts.has(key)).toBe(true);
+  });
+
+  it('drops the closed notice once another account signs in, so it is gone at their sign-out', async () => {
+    await openDeleteScreen();
+    await fireEvent.press(closeButton());
+    expect(await screen.findByText(CLOSED_NOTICE)).toBeOnTheScreen();
+
+    await act(async () => {
+      await fake.client.auth.exchangeCodeForSession('facebook-code');
+    });
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen();
+    await act(async () => {
+      await fake.client.auth.signOut();
+    });
+
+    expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([

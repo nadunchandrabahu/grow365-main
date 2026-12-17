@@ -27,7 +27,7 @@ type NotificationsMock = typeof Notifications & {
 const mock = (Notifications as NotificationsMock).__mock;
 
 describe('channels', () => {
-  it('creates the reminder, messages, questions, prayer and “Did it” channels on Android', async () => {
+  it('creates the reminder, messages, questions, prayer, “Did it”, report and moderator channels on Android', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await ensureNotificationChannels();
     expect(Object.keys(mock.channels()).sort()).toEqual(
@@ -37,12 +37,21 @@ describe('channels', () => {
         CHANNELS.groupQuestions,
         CHANNELS.groupPrayer,
         CHANNELS.groupPractice,
+        CHANNELS.reportUpdates,
+        CHANNELS.moderatorNotices,
       ].sort(),
     );
     expect(mock.channels()[CHANNELS.reminder].name).toBe('Daily reminder');
     // notify-group-post sends "I did it" pushes on this channel (6.1f).
     expect(CHANNELS.groupPractice).toBe('group-practice');
     expect(mock.channels()[CHANNELS.groupPractice].name).toBe('Group “Did it”');
+    // 6.1ab: notify-group-post sends "A moderator reviewed your report" on this channel.
+    expect(CHANNELS.reportUpdates).toBe('report-updates');
+    expect(mock.channels()[CHANNELS.reportUpdates].name).toBe('Report updates');
+    // 6.1ae: notify-group-post sends "A moderator removed your post" on this channel. Without it
+    // Android wouldn't show that push at all.
+    expect(CHANNELS.moderatorNotices).toBe('moderator-notices');
+    expect(mock.channels()[CHANNELS.moderatorNotices].name).toBe('Moderator notices');
   });
 
   it('has nothing to create on iOS', async () => {

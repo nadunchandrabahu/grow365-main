@@ -1,8 +1,8 @@
+import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import * as WebBrowser from 'expo-web-browser';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
-import { LEGAL_URLS } from '@/lib/links';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import {
@@ -148,9 +148,13 @@ describe('sign up', () => {
   it('opens the Terms of Use and Privacy Policy', async () => {
     await open('/sign-up');
     await press('Terms of Use', 'link');
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(LEGAL_URLS.terms);
+    // Built into the app (2026-12-17), so they open signed out, offline and in every build.
+    expect(await screen.findByTestId('legal-page-terms')).toBeOnTheScreen();
+    expect(screen).toHavePathname('/legal/terms');
+    await act(async () => router.back());
     await press('Privacy Policy', 'link');
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(LEGAL_URLS.privacy);
+    expect(await screen.findByTestId('legal-page-privacy')).toBeOnTheScreen();
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
   it.each([

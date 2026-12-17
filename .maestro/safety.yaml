@@ -1,0 +1,257 @@
+# Task 6.1ab: Profile → Safety. Alice reports Carol (the person) from Group info in "Thursday Night
+# Study" → Your reports lists it Under review → the local moderator (mod@test.local, seed) takes no
+# action with a quick reason in the card's decision panel → Alice's Profile shows the update and Your
+# reports shows the reason → Alice blocks Carol from her profile sheet → Profile → Blocked people
+# lists her → Alice unblocks her there and the list is empty again. No other flow reports Carol as
+# a person, and the flow ends with nobody blocked, so it runs in any order. The push the decision
+# sends is checked with SQL and Deno tests (no push service locally), not here.
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Safety
+tags:
+  - safety
+  - moderation
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+# Alice reports Carol from her profile sheet.
+- tapOn: Groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-members
+    timeout: 15000
+- scrollUntilVisible:
+    element: '^Carol$'
+- tapOn: '^Carol$'
+- extendedWaitUntil:
+    visible:
+      id: member-report
+    timeout: 10000
+- tapOn:
+    id: member-report
+- extendedWaitUntil:
+    visible:
+      id: report-sheet
+    timeout: 10000
+- tapOn:
+    id: report-reason
+- inputText: Testing person reports from Maestro.
+- hideKeyboard
+- tapOn:
+    id: report-submit
+- extendedWaitUntil:
+    visible: Report sent
+    timeout: 15000
+- tapOn:
+    id: report-done
+- back
+- back
+- tapOn: Home
+
+# Your reports lists it, under review.
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-reports
+- tapOn:
+    id: profile-reports
+- extendedWaitUntil:
+    visible:
+      id: your-reports-list
+    timeout: 15000
+- extendedWaitUntil:
+    visible: 'Your reason: Testing person reports from Maestro\.'
+    timeout: 15000
+    label: Alice's report is listed
+- assertVisible:
+    text: Under review
+    above:
+      text: 'Your reason: Testing person reports from Maestro\.'
+- takeScreenshot: screens/your-reports-open-light
+- back
+- back
+
+# The moderator takes no action, giving a reason (required) from the quick reasons.
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: mod@test.local
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-moderation
+- tapOn:
+    id: profile-moderation
+- scrollUntilVisible:
+    element: Testing person reports from Maestro.
+    timeout: 15000
+    label: Alice's report is in the queue
+- tapOn:
+    id: 'moderation-report-[0-9]+-dismiss'
+    below:
+      text: Testing person reports from Maestro.
+- extendedWaitUntil:
+    visible:
+      id: 'moderation-report-[0-9]+-decision'
+    timeout: 5000
+# Confirming with no reason says what's missing.
+- scrollUntilVisible:
+    element:
+      id: 'moderation-report-[0-9]+-decision-confirm'
+- tapOn:
+    id: 'moderation-report-[0-9]+-decision-confirm'
+- extendedWaitUntil:
+    visible: Write a reason, or tap one above.
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: 'moderation-report-[0-9]+-decision-quick-0'
+    direction: UP
+- tapOn:
+    id: 'moderation-report-[0-9]+-decision-quick-0'
+- takeScreenshot: screens/moderation-decision-keep-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/moderation-decision-keep-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'moderation-report-[0-9]+-decision-confirm'
+- tapOn:
+    id: 'moderation-report-[0-9]+-decision-confirm'
+- extendedWaitUntil:
+    notVisible: Testing person reports from Maestro.
+    timeout: 15000
+    label: The report left the queue
+- back
+- back
+
+# Alice sees the update on Profile, and the reason in Your reports.
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-reports
+- extendedWaitUntil:
+    visible:
+      id: profile-reports
+      text: 'Your reports: [0-9]+ updates?'
+    timeout: 15000
+    label: Profile shows a new decision
+- takeScreenshot: screens/profile-safety-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-safety-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn:
+    id: profile-reports
+- extendedWaitUntil:
+    visible:
+      id: your-reports-list
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'Your reason: Testing person reports from Maestro\.'
+    timeout: 15000
+- scrollUntilVisible:
+    element: It doesn’t break the community guidelines.
+    timeout: 10000
+    label: The moderator's reason is shown
+- assertVisible:
+    text: 'A moderator reviewed this and took no action\.'
+    above:
+      text: It doesn’t break the community guidelines.
+- takeScreenshot: screens/your-reports-decided-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/your-reports-decided-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- back
+- back
+
+# Alice blocks Carol from her profile sheet.
+- tapOn: Groups
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-today
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-members
+    timeout: 15000
+- scrollUntilVisible:
+    element: '^Carol$'
+- tapOn: '^Carol$'
+- extendedWaitUntil:
+    visible:
+      id: member-block
+    timeout: 10000
+- tapOn:
+    id: member-block
+- extendedWaitUntil:
+    visible: Block Carol?
+    timeout: 5000
+- assertVisible: '.*Profile → Blocked people\.'
+- tapOn:
+    id: confirm-dialog-confirm
+- extendedWaitUntil:
+    visible:
+      id: member-blocked
+    timeout: 10000
+- tapOn:
+    id: member-close
+- back
+- back
+- tapOn: Home
+
+# Blocked people lists her; Alice unblocks her there.
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-blocked
+- tapOn:
+    id: profile-blocked
+- extendedWaitUntil:
+    visible:
+      id: blocked-people-list
+    timeout: 15000
+- assertVisible: Carol
+- takeScreenshot: screens/blocked-people-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/blocked-people-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- tapOn: Unblock Carol
+- extendedWaitUntil:
+    visible: Unblock Carol?
+    timeout: 5000
+- tapOn:
+    id: confirm-dialog-confirm
+- extendedWaitUntil:
+    visible:
+      id: blocked-people-empty
+    timeout: 15000
+    label: Nobody is blocked now
+- takeScreenshot: screens/blocked-people-empty-light
+- back

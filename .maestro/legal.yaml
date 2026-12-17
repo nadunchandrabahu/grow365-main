@@ -1,0 +1,60 @@
+# The built-in legal pages signed out (the human's request, 2026-12-17): Sign up's Terms of Use
+# and Privacy Policy links open the pages in the app, before there's an account.
+# Needs Metro with the local .env (no account is made).
+appId: ${APP_ID}
+name: Legal pages signed out
+tags:
+  - legal
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- tapOn:
+    id: welcome-create-account
+- extendedWaitUntil:
+    visible:
+      id: sign-up-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: sign-up-terms-link
+- tapOn:
+    id: sign-up-terms-link
+- extendedWaitUntil:
+    visible:
+      id: legal-page-terms
+    timeout: 15000
+- assertVisible: Terms of Use
+- assertVisible:
+    text: '.*zero tolerance for objectionable content and abusive users.*'
+- waitForAnimationToEnd
+- takeScreenshot: screens/legal-terms-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/legal-terms-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+# The governing law is a marked gap until the ministry decides (2026-12-17).
+- scrollUntilVisible:
+    element:
+      text: '.*governing law to be confirmed.*'
+    timeout: 60000
+- takeScreenshot: screens/legal-terms-gaps
+- back
+- extendedWaitUntil:
+    visible:
+      id: sign-up-screen
+    timeout: 15000
+- tapOn:
+    id: sign-up-privacy-link
+- extendedWaitUntil:
+    visible:
+      id: legal-page-privacy
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: sign-up-screen
+    timeout: 15000

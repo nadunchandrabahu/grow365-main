@@ -21,6 +21,9 @@ import { useTheme } from '@/theme';
 export const FORMER_MEMBER = 'Former member';
 /** What's left of a post the group's owner, an admin or a moderator deleted (6.1b). */
 export const REMOVED_POST = 'This message was deleted by an admin.';
+/** 6.1ab (the human's wording): what the author of a post a moderator removed sees under it. */
+export const HIDDEN_POST_NOTICE =
+  'Removed by a moderator because it broke the community guidelines. Only you can see it.';
 
 type Props = {
   post: GroupPost;
@@ -85,6 +88,8 @@ export function PostItem({
   const when = postTimeLabel(new Date(post.createdAt), current, timeZone);
   const question = post.kind === 'question';
   const removed = post.removedAt !== null;
+  // 6.1ab: only its author gets a post a moderator removed; it shows greyed, with the notice.
+  const hidden = post.hiddenAt !== null && !removed;
   const share = post.kind === 'practice' && !removed;
   const linkTitle = studyTitle ?? practice?.title ?? null;
   return (
@@ -168,11 +173,29 @@ export function PostItem({
             testID={testID}
             postId={post.id}
             rich={richLinks}
-            style={[typography.body, { color: colors.text }]}
+            style={[typography.body, { color: hidden ? colors.textMuted : colors.text }]}
           />
         )}
         {post.studyId && !removed && !share ? (
           <StudyLink testID={`${testID}-study`} title={linkTitle} onPress={onStudy} />
+        ) : null}
+        {hidden ? (
+          <View
+            testID={`${testID}-hidden`}
+            accessible
+            accessibilityLabel={HIDDEN_POST_NOTICE}
+            style={[styles.removed, { gap: spacing.xs }]}
+          >
+            <Icon
+              name={{ ios: 'eye.slash', android: 'visibility_off' }}
+              size={14}
+              tintColor={colors.textMuted}
+              fallback={null}
+            />
+            <Text style={[typography.caption, styles.shrink, { color: colors.textMuted }]}>
+              {HIDDEN_POST_NOTICE}
+            </Text>
+          </View>
         ) : null}
         {removed ? null : (
           <View style={[styles.actions, { gap: spacing.xs, marginLeft: -spacing.sm }]}>

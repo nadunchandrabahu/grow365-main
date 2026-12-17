@@ -196,16 +196,17 @@ env:
     timeout: 15000
 - tapOn:
     id: profile-moderation
-# Other flows may have reported Morning Psalms too (Groups join), so act on this report's card.
+# Other flows may have reported Morning Psalms too (Groups join). Since 6.1ab the queue shows one
+# card per group with every reason, quoted when there are several, so match either way.
 - scrollUntilVisible:
-    element: Testing group picture reports from Maestro.
+    element: '“?Testing group picture reports from Maestro\.”?'
     timeout: 15000
     label: Carol's report is in the queue
 - scrollUntilVisible:
     element:
-      text: Remove picture
+      id: 'moderation-report-[0-9]+-remove-picture'
       below:
-        text: Testing group picture reports from Maestro.
+        text: '“?Testing group picture reports from Maestro\.”?'
     label: Its card shows the picture and Remove picture
 - takeScreenshot: screens/moderation-group-picture-light
 - setDarkMode: enabled
@@ -213,17 +214,23 @@ env:
 - takeScreenshot: screens/moderation-group-picture-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+# Remove picture opens the card's decision panel (6.1ab); the message is optional.
 - tapOn:
-    text: Remove picture
+    id: 'moderation-report-[0-9]+-remove-picture'
     below:
-      text: Testing group picture reports from Maestro.
+      text: '“?Testing group picture reports from Maestro\.”?'
 - extendedWaitUntil:
-    visible: Remove this group’s picture?
+    visible:
+      id: 'moderation-report-[0-9]+-decision'
     timeout: 5000
+- assertVisible: Remove the group’s picture
+- scrollUntilVisible:
+    element:
+      id: 'moderation-report-[0-9]+-decision-confirm'
 - tapOn:
-    id: confirm-dialog-confirm
+    id: 'moderation-report-[0-9]+-decision-confirm'
 - extendedWaitUntil:
-    notVisible: Testing group picture reports from Maestro.
+    notVisible: '“?Testing group picture reports from Maestro\.”?'
     timeout: 15000
     label: The report left the queue
 - back

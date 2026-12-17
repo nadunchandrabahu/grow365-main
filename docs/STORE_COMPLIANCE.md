@@ -9,7 +9,7 @@ What Apple and Google require, how Grow365 meets it, and when. Checked against t
 ## Apple App Store
 | Rule | Requirement (paraphrased) | How Grow365 meets it | Phase |
 |---|---|---|---|
-| 1.2 User-generated content | Filter objectionable material, let users report content with timely responses, block abusive users, publish contact information | Blocked-terms trigger (R6); Report on every post, member and group; Block; moderator queue with a 24-hour target; support email in the app and listing; Terms with zero tolerance accepted at sign-up | 1, 4 |
+| 1.2 User-generated content | Filter objectionable material, let users report content with timely responses, block abusive users, publish contact information | Blocked-terms trigger (R6); Report on every post, member and group; Block; moderator queue with a 24-hour target (moderators emailed a summary at 08:00 and 18:00 their time when reports are open, 6.1ad); support email in the app and listing; Terms with zero tolerance accepted at sign-up | 1, 4 |
 | 2.1(a) App completeness | Final build; demo account details; backend live during review | Reviewer demo account with a seeded group, journal entries and studies; review notes explaining the reader and moderation | 6 |
 | 3.1.1 In-app purchase | Unlocking content or features (including subscriptions) must use in-app purchase | RevenueCat with StoreKit; no other unlock mechanism | 7 |
 | 3.1.2 Subscriptions | Ongoing value; period of at least 7 days; works on all the user's devices; say clearly what they get before asking them to subscribe | Access to a growing library of past studies; paywall shows price, period, renewal terms, Terms and Privacy links; restore purchases; manage-subscription link | 7 |

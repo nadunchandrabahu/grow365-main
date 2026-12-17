@@ -12,6 +12,8 @@ import { useUpdateGroup } from '@/features/groups/api/discussion';
 import { GROUP_LIMITS, useGroup, type Group } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { charCount, editGroupSchema, type EditGroupValues } from '@/features/groups/schemas';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -73,7 +75,14 @@ function EditForm({ group }: { group: Group }) {
     defaultValues: { name: group.name, description: group.description },
   });
   const description = useWatch({ control, name: 'description' });
+  const name = useWatch({ control, name: 'name' });
+  // 6.1ac: words or links that aren't allowed are named under each box; Save stays off. Like the
+  // server, only what changed is checked.
+  const nameProblem = useContentCheck(name ?? '', name !== group.name);
+  const descriptionProblem = useContentCheck(description ?? '', description !== group.description);
+  const blocked = nameProblem !== null || descriptionProblem !== null;
   const submit = handleSubmit((values) => {
+    if (blocked) return;
     const parsed = editGroupSchema.parse(values);
     update.mutate(
       { groupId: group.id, name: parsed.name, description: parsed.description },
@@ -91,6 +100,7 @@ function EditForm({ group }: { group: Group }) {
         autoCapitalize="words"
         editable={!update.isPending}
       />
+      <ContentWarning testID="edit-group-name-warning" problem={nameProblem} />
       <View style={{ gap: spacing.xs }}>
         <FormTextField
           control={control}
@@ -104,6 +114,7 @@ function EditForm({ group }: { group: Group }) {
           {charCount(description ?? '')}/{GROUP_LIMITS.descriptionMax}
         </Text>
       </View>
+      <ContentWarning testID="edit-group-description-warning" problem={descriptionProblem} />
       <FormMessage
         testID="edit-group-error"
         message={update.isError ? groupActionErrorMessage(update.error) : null}
@@ -113,6 +124,7 @@ function EditForm({ group }: { group: Group }) {
           testID="edit-group-save"
           label="Save changes"
           busy={update.isPending}
+          disabled={blocked}
           onPress={() => void submit()}
         />
         <Button

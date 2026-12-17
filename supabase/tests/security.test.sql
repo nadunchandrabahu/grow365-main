@@ -100,12 +100,12 @@ select results_eq(
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-        and p.proname not in ('is_group_member', 'is_moderator', 'manages_group_folder', 'post_shown', 'sees_member')
+        and p.proname not in ('is_group_member', 'is_moderator', 'manages_group_folder', 'parent_author_blocked', 'post_shown', 'sees_member')
       order by 1 $$,
-  $$ values ('accept_terms'::text), ('add_bookmark'), ('close_account'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
+  $$ values ('accept_terms'::text), ('add_bookmark'), ('check_links'), ('close_account'), ('content_rules'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
             ('delete_group'), ('delete_group_post'), ('delete_practice'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_read_marks'), ('group_today'), ('group_unread_counts'), ('hide_post'), ('home_specials'), ('home_studies'), ('join_group'),
-            ('journal_feed'), ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('mark_group_read'), ('my_library'), ('practice_count'), ('practice_post_studies'), ('practice_status'), ('practice_totals'), ('prayer_counts'),
+            ('journal_feed'), ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('mark_group_read'), ('mark_reports_seen'), ('my_blocked_people'), ('my_library'), ('my_reports'), ('practice_count'), ('practice_post_studies'), ('practice_status'), ('practice_totals'), ('prayer_counts'),
             ('record_practice'), ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'), ('restore_account'),
             ('set_group_admin'), ('set_group_image'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'
@@ -116,19 +116,21 @@ select results_eq(
 -- the caller see this member's row" (6.1l: in Lou's updates only the posters and themselves).
 -- They only ever answer about auth.uid() (sees_member's p_member is the row asked about).
 -- post_shown (6.1aa) answers whether a post's author (and the author of the post it replies to)
--- has a closed account, which hiding their posts already shows.
+-- has a closed account, which hiding their posts already shows. parent_author_blocked (6.1ab)
+-- answers whether the caller blocked the author of the post a reply is under.
 select results_eq(
   $$ select p.proname::text collate "default", pg_get_function_identity_arguments(p.oid)::text collate "default"
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private'
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-        and p.proname in ('is_group_member', 'is_moderator', 'manages_group_folder', 'post_shown', 'sees_member')
+        and p.proname in ('is_group_member', 'is_moderator', 'manages_group_folder', 'parent_author_blocked', 'post_shown', 'sees_member')
       order by 1 $$,
   $$ values ('is_group_member'::text, 'p_group uuid'::text), ('is_moderator', ''),
-            ('manages_group_folder', 'p_folder text'), ('post_shown', 'p_author uuid, p_parent uuid'),
+            ('manages_group_folder', 'p_folder text'), ('parent_author_blocked', 'p_parent uuid'),
+            ('post_shown', 'p_author uuid, p_parent uuid'),
             ('sees_member', 'p_group uuid, p_member uuid') $$,
-  'the only other private functions signed-in users can execute are the five policy helpers'
+  'the only other private functions signed-in users can execute are the six policy helpers'
 );
 select is_empty(
   $$ select p.proname::text

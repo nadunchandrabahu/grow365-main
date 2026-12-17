@@ -232,16 +232,16 @@ select private.set_group_image(pg_temp.u('ola'), pg_temp.gid('g1'), pg_temp.f('g
 create temp table r as
   select private.report_content(pg_temp.u('max'), 'group', pg_temp.gid('g1'), 'Unsuitable picture', '2026-11-18 09:00Z') as group_report,
          private.report_content(pg_temp.u('max'), 'user', pg_temp.u('ola'), 'Testing', '2026-11-18 09:01Z') as user_report;
-select throws_ok($$ select private.resolve_report(pg_temp.u('ola'), (select group_report from r), 'remove_group_image', '2026-11-18 10:00Z') $$,
+select throws_ok($$ select private.resolve_report(pg_temp.u('ola'), (select group_report from r), 'remove_group_image', null, '2026-11-18 10:00Z') $$,
   'P0001', 'NOT_ALLOWED', 'only moderators resolve reports');
-select throws_ok($$ select private.resolve_report(pg_temp.u('moe'), (select user_report from r), 'remove_group_image', '2026-11-18 10:00Z') $$,
+select throws_ok($$ select private.resolve_report(pg_temp.u('moe'), (select user_report from r), 'remove_group_image', null, '2026-11-18 10:00Z') $$,
   'P0001', 'INVALID_INPUT', 'remove_group_image is for group reports only');
-select lives_ok($$ select private.resolve_report(pg_temp.u('moe'), (select group_report from r), 'remove_group_image', '2026-11-18 10:00Z') $$,
+select lives_ok($$ select private.resolve_report(pg_temp.u('moe'), (select group_report from r), 'remove_group_image', null, '2026-11-18 10:00Z') $$,
   '10.4 moderator removes a reported group''s picture → allowed');
 select is((select image_path from public.groups where id = pg_temp.gid('g1')), null, 'the picture is cleared');
 select results_eq(
-  $$ select status, resolved_by from public.reports where id = (select group_report from r) $$,
-  $$ values ('actioned'::text, pg_temp.u('moe')) $$,
+  $$ select status, outcome, resolved_by from public.reports where id = (select group_report from r) $$,
+  $$ values ('actioned'::text, 'picture_removed'::text, pg_temp.u('moe')) $$,
   'and the report is actioned by the moderator'
 );
 select is((select status from public.reports where id = (select user_report from r)), 'open',

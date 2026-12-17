@@ -15,7 +15,11 @@ import {
 import { managesGroup, useMyGroups, useUserId } from '@/features/groups/api/groups';
 import { groupIdParam } from '@/features/groups/components/GroupScreen';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
-import { FORMER_MEMBER, REMOVED_POST } from '@/features/groups/components/PostItem';
+import {
+  FORMER_MEMBER,
+  HIDDEN_POST_NOTICE,
+  REMOVED_POST,
+} from '@/features/groups/components/PostItem';
 import { groupActionErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -107,7 +111,7 @@ export function PostActionsSheet() {
     confirm({
       title: `Block ${authorName}?`,
       message:
-        'You won’t see anything they write, in any group. They aren’t told. You can unblock them from their profile.',
+        'You won’t see anything they write, or the replies under their posts, in any group. They aren’t told. You can unblock them in Profile → Blocked people.',
       confirmLabel: 'Block',
       destructive: true,
       icon: POST_ICONS.block,
@@ -139,6 +143,15 @@ export function PostActionsSheet() {
             {current.body}
           </Text>
         </View>
+      ) : null}
+      {/* 6.1ab: a moderator removed it; only its author sees it, and can still delete it. */}
+      {current.hiddenAt !== null ? (
+        <Text
+          testID="post-actions-hidden"
+          style={[typography.caption, { color: colors.textMuted }]}
+        >
+          {HIDDEN_POST_NOTICE}
+        </Text>
       ) : null}
       <View style={{ gap: spacing.md }}>
         {!own ? (

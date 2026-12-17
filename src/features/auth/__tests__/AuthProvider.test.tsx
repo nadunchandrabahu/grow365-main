@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { AppStateStatus } from 'react-native';
 import { Text } from 'react-native';
 
+import { useSuggestedName } from '@/features/auth/api/socialSignIn';
 import { AuthProvider, useAuth } from '@/features/auth/components/AuthProvider';
+import { useAccountNotice } from '@/features/auth/store/accountNotice';
 import type { AppStateLike } from '@/lib/auth/autoRefresh';
 import { createQueryClient } from '@/lib/queryClient';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
@@ -48,6 +50,11 @@ async function renderProvider(initialSession: Parameters<typeof createFakeSupaba
 }
 
 describe('AuthProvider', () => {
+  afterEach(() => {
+    useAccountNotice.getState().clear();
+    useSuggestedName.getState().set(null);
+  });
+
   it('is loading until the stored session has been read', async () => {
     await renderProvider(undefined);
     expect(screen.getByTestId('probe')).toHaveTextContent('loading|none|false');
@@ -121,6 +128,34 @@ describe('AuthProvider', () => {
     expect(fake.listenerCount()).toBe(0);
     expect(appState.size()).toBe(0);
     expect(fake.auth.stopAutoRefresh).toHaveBeenCalled();
+  });
+
+  // One-off messages for the signed-out screens must not reach the next person (2026-12-17).
+  it('drops the Welcome notice when someone signs in', async () => {
+    const { fake } = await renderProvider(null);
+    expect(await screen.findByText('signedOut|none|false')).toBeOnTheScreen();
+    useAccountNotice.getState().show('accountDeleted');
+
+    await act(async () => fake.emit('SIGNED_IN', fakeSession('bob@test.local')));
+    expect(useAccountNotice.getState().notice).toBeNull();
+  });
+
+  it('keeps a notice set while signed in, for Welcome after the sign-out', async () => {
+    const { fake } = await renderProvider(fakeSession('alice@test.local'));
+    expect(await screen.findByText('signedIn|alice@test.local|false')).toBeOnTheScreen();
+    useAccountNotice.getState().show('accountClosed');
+    await act(async () => fake.emit('TOKEN_REFRESHED', fakeSession('alice@test.local')));
+    await act(async () => fake.emit('SIGNED_OUT', null));
+    expect(useAccountNotice.getState().notice).toBe('accountClosed');
+  });
+
+  it('forgets the name Apple shared when that person signs out', async () => {
+    const { fake } = await renderProvider(fakeSession('ada@test.local'));
+    expect(await screen.findByText('signedIn|ada@test.local|false')).toBeOnTheScreen();
+    useSuggestedName.getState().set('Ada Lovelace');
+
+    await act(async () => fake.emit('SIGNED_OUT', null));
+    expect(useSuggestedName.getState().name).toBeNull();
   });
 
   it('throws a clear error when used outside the provider', async () => {

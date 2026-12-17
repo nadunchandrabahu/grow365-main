@@ -200,9 +200,12 @@ env:
     timeout: 15000
     label: The Facebook update arrives with its video card
 - assertVisible: A word for this week
+# Centre the whole reel, as a person looking at it would. Centring only its "Facebook · Reel" line
+# pushed the tall post's top off the screen, below the 70% that counts as in view, so the YouTube
+# post under it was the topmost in view and the reel never started (2026-12-17).
 - scrollUntilVisible:
     element:
-      id: feed-post-0-video-facebook
+      id: feed-post-0-video
     centerElement: true
 - assertVisible: 'Facebook . Reel'
 - takeScreenshot: screens/groups-lou-facebook-light

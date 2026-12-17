@@ -582,6 +582,43 @@ describe('New group', () => {
     expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
   });
 
+  it('names words and links that aren’t allowed, under their box, and keeps Create off (6.1ac)', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'fuck', match: 'anywhere' }], error: null };
+    fake.rpcResults.check_links = { data: [{ host: 'stake.com', reason: 'gambling' }], error: null };
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'F.U.C.K Club');
+    expect(await screen.findByTestId('create-group-name-warning')).toHaveTextContent(
+      'Please change “f***”. Words like this aren’t allowed in Grow365.',
+    );
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'Romans Circle');
+    await fireEvent.changeText(
+      screen.getByLabelText('Description (optional)'),
+      'Odds at stake.com',
+    );
+    expect(
+      await screen.findByTestId('create-group-description-warning', {}, { timeout: 3000 }),
+    ).toHaveTextContent('Links to stake.com aren’t allowed in Grow365. Please remove it.');
+    expect(screen.queryByTestId('create-group-name-warning')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create group' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(fake.rpc).not.toHaveBeenCalledWith('create_group', expect.anything());
+  });
+
+  it('explains a group the server refuses for its words (6.1ac)', async () => {
+    fake.rpcResults.create_group = {
+      data: null,
+      error: { message: 'BLOCKED_CONTENT', code: 'P0001' },
+    };
+    await openForm();
+    await fireEvent.changeText(screen.getByLabelText('Group name'), 'Romans Circle');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create group' }));
+    expect(
+      await screen.findByText(
+        'The name or description includes words this community doesn’t allow. Change them and try again.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('needs the password typed twice the same', async () => {
     await openForm();
     await fireEvent.changeText(screen.getByLabelText('Group name'), 'Romans Circle');

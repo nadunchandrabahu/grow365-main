@@ -1,0 +1,131 @@
+# Task 6.1ac (SPEC R6): the content filter warns while writing. Alice opens the composer in
+# "Thursday Night Study", types a disguised word ("F.U.C.K"): the note under the box names it masked
+# ("f***") and Post is off. She swaps it for a shortened link: once typing pauses the note says why
+# (bit.ly hides where it goes). An ordinary message clears the note and turns Post on. Then Edit
+# profile: a name with look-alikes ("Sh1t Head") is named and Save name stays off. Nothing is
+# posted or saved, so the flow runs in any order. Every disguise and surface is covered in pgTAP
+# (content_filter.test.sql) and Jest; this shows the real lists from the server reach the phone.
+# Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
+appId: ${APP_ID}
+name: Content filter
+tags:
+  - filter
+  - groups
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml
+
+- tapOn: Groups
+- extendedWaitUntil:
+    visible: Thursday Night Study
+    timeout: 15000
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible:
+      id: group-write
+    timeout: 15000
+- tapOn:
+    id: group-write
+- extendedWaitUntil:
+    visible:
+      id: compose-screen
+    timeout: 10000
+
+# A disguised word: named masked, Post off.
+- tapOn:
+    id: compose-body
+- inputText: What the F.U.C.K
+- extendedWaitUntil:
+    visible:
+      id: compose-warning
+    timeout: 10000
+    label: The note under the box appears
+- assertVisible: 'Please change “f\*\*\*”\. Words like this aren’t allowed in Grow365\.'
+- assertVisible:
+    id: compose-submit
+    enabled: false
+- hideKeyboard
+- takeScreenshot: screens/filter-word-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/filter-word-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# A shortened link: the server says why, once typing pauses.
+- tapOn:
+    id: compose-body
+- eraseText: 40
+- inputText: See https://bit.ly/abc
+- extendedWaitUntil:
+    visible: 'Shortened links like bit\.ly hide where they go\. Paste the full link instead\.'
+    timeout: 10000
+    label: The link is checked on the server
+- assertVisible:
+    id: compose-submit
+    enabled: false
+- hideKeyboard
+- takeScreenshot: screens/filter-link-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/filter-link-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Ordinary words (one that contains a listed word, too): no note, Post on.
+- tapOn:
+    id: compose-body
+- eraseText: 40
+- inputText: Grace to the assassin in Scunthorpe
+- extendedWaitUntil:
+    notVisible:
+      id: compose-warning
+    timeout: 10000
+- assertVisible:
+    id: compose-submit
+    enabled: true
+- hideKeyboard
+- tapOn:
+    id: compose-cancel
+
+# Edit profile: a name with look-alikes.
+- extendedWaitUntil:
+    visible:
+      id: group-write
+    timeout: 10000
+# The group screen hides the tabs: go back to the Groups list first.
+- back
+- extendedWaitUntil:
+    visible: Profile
+    timeout: 10000
+- tapOn: Profile
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 15000
+- tapOn:
+    id: profile-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-profile-name
+    timeout: 15000
+- tapOn:
+    id: edit-profile-name
+- eraseText: 40
+- inputText: Sh1t Head
+- extendedWaitUntil:
+    visible:
+      id: edit-profile-name-warning
+    timeout: 10000
+- assertVisible: 'Please change “s\*\*\*”\. Words like this aren’t allowed in Grow365\.'
+- assertVisible:
+    id: edit-profile-save-name
+    enabled: false
+- hideKeyboard
+- takeScreenshot: screens/filter-name-light
+- back

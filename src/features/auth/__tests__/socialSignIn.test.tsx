@@ -548,6 +548,25 @@ describe('Continue with Apple (Android: Apple’s page in the browser sheet)', (
 });
 
 describe('Continue with Apple (iOS)', () => {
+  it('forgets the name Apple shared when the sign-in fails, so no other account is offered it', async () => {
+    jest.mocked(AppleAuthentication.signInAsync).mockResolvedValueOnce({
+      user: 'apple-user',
+      identityToken: 'apple-id-token',
+      authorizationCode: null,
+      fullName: { givenName: 'Ada', familyName: 'Lovelace' },
+      email: null,
+      realUserStatus: 1,
+      state: null,
+    } as never);
+    jest.mocked(fake.auth.signInWithIdToken).mockResolvedValueOnce({
+      data: { session: null, user: null },
+      error: { message: 'Invalid token', status: 400, code: 'bad_jwt' },
+    } as never);
+
+    await expect(signInWithApple(fake.client)).rejects.toBeTruthy();
+    expect(useSuggestedName.getState().name).toBeNull();
+  });
+
   it('signs in with Apple’s ID token, keeps the first-time name and sends the code to apple-token', async () => {
     jest.mocked(AppleAuthentication.signInAsync).mockResolvedValueOnce({
       user: 'apple-user',
@@ -608,6 +627,14 @@ describe('finishing a new social account (name and Terms)', () => {
     expect(screen.getByLabelText('Your name')).toHaveDisplayValue('Alice Social');
   });
 
+  it('opens the Terms and Privacy Policy built into the app before they’re accepted', async () => {
+    await signInWithGoogle();
+    jest.mocked(WebBrowser.openBrowserAsync).mockClear();
+    await press('Terms of Use', 'link');
+    expect(await screen.findByTestId('legal-page-terms')).toBeOnTheScreen();
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+  });
+
   it('needs the Terms box ticked', async () => {
     await signInWithGoogle();
     await press('Continue');
@@ -657,6 +684,34 @@ describe('finishing a new social account (name and Terms)', () => {
       await screen.findByText('Use 1 to 40 letters, numbers or punctuation for your name.'),
     ).toBeOnTheScreen();
     expect(screen.queryByTestId('home-screen')).toBeNull();
+  });
+
+  it('names a name that isn’t allowed and keeps Continue off (6.1ac)', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'shit', match: 'word' }], error: null };
+    await signInWithGoogle();
+    await fireEvent.changeText(screen.getByLabelText('Your name'), 'Sh1t Head');
+    expect(
+      await screen.findByText('Please change “s***”. Words like this aren’t allowed in Grow365.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText('Your name'), 'Alice G');
+    await waitFor(() => expect(screen.queryByTestId('finish-sign-up-name-warning')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+  });
+
+  it('explains a name the server refuses (6.1ac)', async () => {
+    fake.rpcResults.accept_terms = {
+      data: null,
+      error: { message: 'BLOCKED_CONTENT', code: 'P0001' },
+    };
+    await signInWithGoogle();
+    await press(/I agree to the Terms of Use and Privacy Policy/, 'checkbox');
+    await press('Continue');
+    expect(
+      await screen.findByText(
+        'Your name includes words this community doesn’t allow. Choose another name.',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('can sign out instead, which also forgets the Google account on this phone', async () => {

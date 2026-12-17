@@ -20,6 +20,8 @@ import {
   useUpdateDisplayName,
 } from '@/features/profile/api/profile';
 import { prepareAvatar } from '@/features/profile/lib/avatarImage';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { avatarErrorMessage, displayNameErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -193,8 +195,11 @@ function NameSection({ profile }: { profile: MyProfile }) {
   });
   const typed = useWatch({ control, name: 'displayName' });
   const unchanged = typed.trim() === profile.displayName;
+  // 6.1ac: a name with words or links that aren't allowed is named here; Save stays off.
+  const nameProblem = useContentCheck(typed, !unchanged);
 
   const submit = handleSubmit(({ displayName }) => {
+    if (nameProblem) return;
     updateName.mutate(displayName, {
       onSuccess: (saved) => reset({ displayName: saved.displayName }),
     });
@@ -216,6 +221,7 @@ function NameSection({ profile }: { profile: MyProfile }) {
         onSubmitEditing={() => void submit()}
         editable={!updateName.isPending}
       />
+      <ContentWarning testID="edit-profile-name-warning" problem={nameProblem} />
       <FormMessage
         testID="edit-profile-name-message"
         tone={updateName.isError ? 'error' : 'info'}
@@ -231,7 +237,7 @@ function NameSection({ profile }: { profile: MyProfile }) {
         testID="edit-profile-save-name"
         label="Save name"
         busy={updateName.isPending}
-        disabled={unchanged}
+        disabled={unchanged || nameProblem !== null}
         onPress={() => void submit()}
       />
     </View>

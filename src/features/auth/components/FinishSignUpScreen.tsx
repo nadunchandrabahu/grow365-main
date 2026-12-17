@@ -1,21 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/form/Button';
 import { Checkbox } from '@/components/form/Checkbox';
 import { FormMessage } from '@/components/form/FormMessage';
 import { FormTextField } from '@/components/form/FormTextField';
-import { useSuggestedName } from '@/features/auth/api/socialSignIn';
+import { useSuggestedName } from '@/features/auth/store/suggestedName';
 import { useSignOut } from '@/features/auth/api/useSignOut';
 import { AuthScreenLayout } from '@/features/auth/components/AuthScreenLayout';
 import { finishSignUpSchema, type FinishSignUpValues } from '@/features/auth/schemas';
 import { useAcceptTerms, useMyProfile, type MyProfile } from '@/features/profile/api/profile';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { deviceTimeZone } from '@/lib/dates';
 import { acceptTermsErrorMessage, isOfflineError } from '@/lib/errors';
-import { LEGAL_URLS } from '@/lib/links';
+import { legalPath } from '@/features/legal/lib/pages';
 import { useTheme } from '@/theme';
 
 /** The name the trigger gives a social account whose provider shared none (migration 6.1). */
@@ -63,6 +64,7 @@ export function FinishSignUpScreen() {
 }
 
 function FinishSignUpForm({ profile }: { profile: MyProfile }) {
+  const router = useRouter();
   const { spacing } = useTheme();
   const acceptTerms = useAcceptTerms();
   const suggested = useSuggestedName((state) => state.name);
@@ -74,7 +76,12 @@ function FinishSignUpForm({ profile }: { profile: MyProfile }) {
     defaultValues: { displayName: initialName, acceptTerms: false },
   });
 
+  // 6.1ac: a name with words or links that aren't allowed is named here; Continue stays off.
+  const typedName = useWatch({ control, name: 'displayName' });
+  const nameProblem = useContentCheck(typedName ?? '');
+
   const submit = handleSubmit((values) => {
+    if (nameProblem) return;
     const { displayName } = finishSignUpSchema.parse(values);
     acceptTerms.mutate(
       { displayName, timezone: deviceTimeZone() },
@@ -103,6 +110,7 @@ function FinishSignUpForm({ profile }: { profile: MyProfile }) {
         returnKeyType="done"
         editable={!acceptTerms.isPending}
       />
+      <ContentWarning testID="finish-sign-up-name-warning" problem={nameProblem} />
       <View style={{ gap: spacing.xs }}>
         <Controller
           control={control}
@@ -122,13 +130,13 @@ function FinishSignUpForm({ profile }: { profile: MyProfile }) {
             testID="finish-sign-up-terms-link"
             variant="link"
             label="Terms of Use"
-            onPress={() => void WebBrowser.openBrowserAsync(LEGAL_URLS.terms)}
+            onPress={() => router.push(legalPath('terms'))}
           />
           <Button
             testID="finish-sign-up-privacy-link"
             variant="link"
             label="Privacy Policy"
-            onPress={() => void WebBrowser.openBrowserAsync(LEGAL_URLS.privacy)}
+            onPress={() => router.push(legalPath('privacy'))}
           />
         </View>
       </View>
@@ -140,6 +148,7 @@ function FinishSignUpForm({ profile }: { profile: MyProfile }) {
         testID="finish-sign-up-submit"
         label="Continue"
         busy={acceptTerms.isPending}
+        disabled={nameProblem !== null}
         onPress={() => void submit()}
       />
       <View style={{ gap: spacing.xs }}>

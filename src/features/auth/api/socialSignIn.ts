@@ -14,9 +14,9 @@ import {
   type OneTapResponse,
 } from 'react-native-nitro-google-signin';
 import { z } from 'zod';
-import { create } from 'zustand';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { useSuggestedName } from '@/features/auth/store/suggestedName';
 import { authCallbackUrl, parseAuthCallback } from '@/features/auth/lib/authCallback';
 import { requireEnv, type Env } from '@/lib/env';
 import type { AppSupabaseClient } from '@/lib/supabase';
@@ -62,15 +62,8 @@ export class SocialSignInCancelled extends Error {
   }
 }
 
-/**
- * Apple shares the person's name only at their first sign-in, and never inside the ID token.
- * Held here (memory only) so the Terms screen can suggest it; cleared once used.
- */
-type SuggestedNameState = { name: string | null; set: (name: string | null) => void };
-export const useSuggestedName = create<SuggestedNameState>((set) => ({
-  name: null,
-  set: (name) => set({ name }),
-}));
+// The name Apple shares at a first sign-in: kept in its own store so AuthProvider can clear it.
+export { useSuggestedName };
 
 async function nonce(): Promise<{ raw: string; hashed: string }> {
   const raw = Crypto.randomUUID();
@@ -207,7 +200,11 @@ export async function signInWithApple(client: AppSupabaseClient): Promise<void> 
     token: credential.identityToken,
     nonce: raw,
   });
-  if (error) fromSupabase(error);
+  if (error) {
+    // Nobody signed in: the name mustn't wait for whoever signs in next on this phone.
+    useSuggestedName.getState().set(null);
+    fromSupabase(error);
+  }
 
   // Best effort: if this fails, the account still works; only the revoke at deletion is missed,
   // and the next Apple sign-in on this phone tries again.

@@ -1,11 +1,12 @@
-import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, type ReactNode } from 'react';
 
-import { useConfirm } from '@/components/ConfirmDialog';
+import { Icon } from '@/components/Icon';
 import { Button } from '@/components/form/Button';
 import { FormMessage } from '@/components/form/FormMessage';
+import { TextField } from '@/components/form/TextField';
 import { useGroup } from '@/features/groups/api/groups';
 import { GroupThumb } from '@/features/groups/components/GroupPicture';
 import {
@@ -26,14 +27,31 @@ const KIND_LABEL: Record<OpenReport['kind'], string> = {
   group: 'Group',
 };
 
+/** The message to the people who reported it: at most this long (the server's limit). */
+export const NOTE_MAX = 500;
+
 /**
- * The moderation queue (task 4.4, R6): open reports, oldest first, each with what was reported
- * (the post's words, or the person's or group's name), the reporter's reason and when. A post
- * report can hide the post (it leaves every feed); a group report on a group with a picture shows
- * the picture and can remove it (6.1c); any report can be dismissed or marked handled
- * (dealt with another way, for example in the dashboard). Moderators are emailed about each new
- * report; the target is to answer within 24 hours. Only moderators reach this screen, and the
- * server refuses anyone else.
+ * Reasons a moderator can start from when keeping something up (6.1ab). Tapping one fills the box;
+ * it can still be edited. Written for the person who reported it to read.
+ */
+export const QUICK_REASONS = [
+  'It doesn’t break the community guidelines.',
+  'It’s a difference of opinion, not abuse.',
+  'There isn’t enough here to act on.',
+  'It’s already been dealt with.',
+] as const;
+
+const LAYOUT = LinearTransition.duration(200).reduceMotion(ReduceMotion.System);
+const APPEAR = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
+/**
+ * The moderation queue (task 4.4, R6; 6.1ab): one card per reported thing, oldest first, with
+ * what was reported (the post's words with its author and group, or the person's or group's name),
+ * how many people reported it and every reason. Each decision opens a short panel in the card with
+ * a message for the people who reported it: required to keep something up (with quick reasons to
+ * start from), optional otherwise. One decision settles every report about the thing, and each
+ * reporter sees it in Profile → Your reports. Only moderators reach this screen; the server
+ * refuses anyone else.
  */
 export function ModerationScreen() {
   const { colors, spacing, typography } = useTheme();
@@ -100,7 +118,8 @@ export function ModerationScreen() {
       testID="moderation-list"
       data={reports.data}
       keyExtractor={(report: OpenReport) => report.id}
-      itemLayoutAnimation={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
+      itemLayoutAnimation={LAYOUT}
+      keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, flexGrow: 1 }}
       ListHeaderComponent={
         <View style={{ gap: spacing.xs }}>
@@ -135,10 +154,48 @@ export function ModerationScreen() {
   );
 }
 
+/** What each decision says in its panel, for this kind of report. */
+function decisionCopy(
+  action: ResolveAction,
+  report: OpenReport,
+): { title: string; detail: string; confirm: string; destructive: boolean } {
+  const people = report.reportCount === 1 ? 'The person' : `The ${report.reportCount} people`;
+  switch (action) {
+    case 'hide_post':
+      return {
+        title: 'Remove this post',
+        detail: `It disappears for everyone in the group, with its replies. Its author sees it was removed by a moderator, never who reported it. ${people} who reported it will see it was removed.`,
+        confirm: 'Remove post',
+        destructive: true,
+      };
+    case 'remove_group_image':
+      return {
+        title: 'Remove the group’s picture',
+        detail: `Everyone sees the group’s first letter instead; its owner can add a new one. ${people} who reported it will see the picture was removed.`,
+        confirm: 'Remove picture',
+        destructive: true,
+      };
+    case 'actioned':
+      return {
+        title: 'Mark as dealt with',
+        detail: `For when you handled it another way, such as talking to them. ${people} who reported it will see action was taken.`,
+        confirm: 'Mark dealt with',
+        destructive: false,
+      };
+    case 'dismiss':
+      return {
+        title: report.kind === 'post' ? 'Keep this post' : 'Take no action',
+        detail: `Nothing changes. ${people} who reported it will see your reason.`,
+        confirm: report.kind === 'post' ? 'Keep post' : 'Take no action',
+        destructive: false,
+      };
+  }
+}
+
 function ReportCard({ report, testID }: { report: OpenReport; testID: string }) {
   const { colors, spacing, radii, typography } = useTheme();
   const resolve = useResolveReport();
-  const { confirm, dialog } = useConfirm();
+  const [deciding, setDeciding] = useState<ResolveAction | null>(null);
   const label = postTimeLabel(new Date(report.createdAt), now(), deviceTimeZone());
   // Mid-sentence: "Reported just now", "Reported today, 9:00 am" (weekday labels stay as they are).
   const when = /^(Just|Today|Yesterday)\b/.test(label)
@@ -147,35 +204,27 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
   // A group report shows the group's picture, which a moderator can remove (6.1c).
   const group = useGroup(report.targetId, report.kind === 'group');
   const picture = report.kind === 'group' ? (group.data ?? null) : null;
-  const act = (action: ResolveAction) => resolve.mutate({ reportId: report.id, action });
-  const confirmRemovePicture = () =>
-    confirm({
-      title: 'Remove this group’s picture?',
-      message:
-        'Everyone will see the group’s first letter instead. The group and its owner can add a new one.',
-      confirmLabel: 'Remove',
-      destructive: true,
-      icon: { ios: 'photo', android: 'hide_image' },
-      onConfirm: () =>
-        resolve.mutate({
-          reportId: report.id,
-          action: 'remove_group_image',
-          imagePath: picture?.imagePath ?? null,
-        }),
-    });
-  const confirmHide = () =>
-    confirm({
-      title: 'Hide this post?',
-      message: 'It will disappear for everyone in the group, and other reports about it close too.',
-      confirmLabel: 'Hide',
-      destructive: true,
-      icon: { ios: 'eye.slash', android: 'visibility_off' },
-      onConfirm: () => act('hide_post'),
-    });
+  const context =
+    report.kind === 'post'
+      ? [
+          report.authorName ? `By ${report.authorName}` : null,
+          report.groupName ? `in ${report.groupName}` : null,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : null;
+  const reporters =
+    report.reportCount === 1 ? 'Reported by 1 person' : `Reported by ${report.reportCount} people`;
+
+  const choose = (action: ResolveAction) => {
+    resolve.reset();
+    setDeciding(action);
+  };
 
   return (
-    <View
+    <Animated.View
       testID={testID}
+      layout={LAYOUT}
       style={[
         styles.card,
         {
@@ -187,7 +236,6 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
         },
       ]}
     >
-      {dialog}
       <View style={[styles.line, { gap: spacing.sm }]}>
         <Text style={[typography.label, { color: colors.heading }]}>{KIND_LABEL[report.kind]}</Text>
         <Text style={[typography.caption, { color: colors.textMuted }]}>Reported {when}</Text>
@@ -207,61 +255,251 @@ function ReportCard({ report, testID }: { report: OpenReport; testID: string }) 
             testID={`${testID}-picture`}
           />
         ) : null}
-        <Text
-          testID={`${testID}-target`}
-          style={[typography.body, styles.shrink, { color: colors.text }]}
-        >
-          {report.targetText ?? 'This has already been removed.'}
-        </Text>
+        <View style={[styles.shrink, { gap: spacing.xxs }]}>
+          <Text testID={`${testID}-target`} style={[typography.body, { color: colors.text }]}>
+            {report.targetText ?? 'This has already been removed.'}
+          </Text>
+          {context ? (
+            <Text
+              testID={`${testID}-context`}
+              style={[typography.caption, { color: colors.textMuted }]}
+            >
+              {context}
+            </Text>
+          ) : null}
+        </View>
       </View>
+      <View style={{ gap: spacing.xs }}>
+        <Text testID={`${testID}-count`} style={[typography.caption, { color: colors.textMuted }]}>
+          {report.reportCount === 1 ? 'Reason' : `${reporters}. Their reasons:`}
+        </Text>
+        {report.reasons.map((reason, i) => (
+          <Text
+            key={`${i}-${reason}`}
+            testID={i === 0 ? `${testID}-reason` : `${testID}-reason-${i}`}
+            style={[typography.body, { color: colors.text }]}
+          >
+            {report.reasons.length > 1 ? `“${reason}”` : reason}
+          </Text>
+        ))}
+      </View>
+
+      {deciding === null ? (
+        <View style={[styles.line, { gap: spacing.sm }]}>
+          {report.kind === 'post' ? (
+            <Button
+              testID={`${testID}-hide`}
+              variant="danger"
+              label="Remove post"
+              onPress={() => choose('hide_post')}
+            />
+          ) : null}
+          {picture?.imagePath ? (
+            <Button
+              testID={`${testID}-remove-picture`}
+              variant="danger"
+              label="Remove picture"
+              accessibilityLabel={`Remove the picture of ${picture.name}`}
+              onPress={() => choose('remove_group_image')}
+            />
+          ) : null}
+          <Button
+            testID={`${testID}-dismiss`}
+            variant="secondary"
+            label={report.kind === 'post' ? 'Keep post' : 'No action'}
+            accessibilityLabel={
+              report.kind === 'post'
+                ? 'Keep post: it stays up, and you give a reason'
+                : 'No action: nothing changes, and you give a reason'
+            }
+            onPress={() => choose('dismiss')}
+          />
+          <Button
+            testID={`${testID}-handled`}
+            variant="secondary"
+            label="Dealt with"
+            accessibilityLabel="Dealt with: you handled it another way"
+            onPress={() => choose('actioned')}
+          />
+        </View>
+      ) : (
+        <DecisionPanel
+          key={deciding}
+          action={deciding}
+          report={report}
+          testID={`${testID}-decision`}
+          busy={resolve.isPending}
+          error={resolve.isError ? moderationErrorMessage(resolve.error) : null}
+          onCancel={() => setDeciding(null)}
+          onConfirm={(note) =>
+            resolve.mutate({
+              reportId: report.id,
+              action: deciding,
+              note,
+              imagePath: deciding === 'remove_group_image' ? (picture?.imagePath ?? null) : null,
+            })
+          }
+        />
+      )}
+    </Animated.View>
+  );
+}
+
+/**
+ * The decision, in the card (6.1ab): what will happen, the message to the people who reported it
+ * (a reason is required to keep something up, with quick reasons to start from), and Confirm or
+ * Cancel. The reported words stay in view above it.
+ */
+function DecisionPanel({
+  action,
+  report,
+  testID,
+  busy,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  action: ResolveAction;
+  report: OpenReport;
+  testID: string;
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: (note: string | null) => void;
+}) {
+  const { colors, spacing, radii, typography } = useTheme();
+  const copy = decisionCopy(action, report);
+  const required = action === 'dismiss';
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const trimmed = note.trim();
+  const missing = required && trimmed === '';
+
+  const confirm = () => {
+    setTried(true);
+    if (missing) return;
+    onConfirm(trimmed === '' ? null : trimmed);
+  };
+
+  return (
+    <Animated.View
+      testID={testID}
+      entering={APPEAR}
+      style={[
+        styles.panel,
+        {
+          gap: spacing.md,
+          padding: spacing.md,
+          borderRadius: radii.md,
+          borderColor: copy.destructive ? colors.textDanger : colors.outline,
+          backgroundColor: colors.background,
+        },
+      ]}
+    >
       <View style={{ gap: spacing.xxs }}>
-        <Text style={[typography.caption, { color: colors.textMuted }]}>Reason</Text>
-        <Text testID={`${testID}-reason`} style={[typography.body, { color: colors.text }]}>
-          {report.reason}
+        <Text accessibilityRole="header" style={[typography.label, { color: colors.heading }]}>
+          {copy.title}
         </Text>
+        <Text style={[typography.caption, { color: colors.textMuted }]}>{copy.detail}</Text>
       </View>
-      <View style={[styles.line, { gap: spacing.sm }]}>
-        {report.kind === 'post' ? (
-          <Button
-            testID={`${testID}-hide`}
-            variant="danger"
-            label="Hide post"
-            busy={resolve.isPending && resolve.variables?.action === 'hide_post'}
-            onPress={confirmHide}
-          />
-        ) : null}
-        {picture?.imagePath ? (
-          <Button
-            testID={`${testID}-remove-picture`}
-            variant="danger"
-            label="Remove picture"
-            accessibilityLabel={`Remove the picture of ${picture.name}`}
-            busy={resolve.isPending && resolve.variables?.action === 'remove_group_image'}
-            onPress={confirmRemovePicture}
-          />
-        ) : null}
-        <Button
-          testID={`${testID}-handled`}
-          variant="secondary"
-          label="Mark handled"
-          accessibilityLabel="Mark handled: you dealt with it another way"
-          busy={resolve.isPending && resolve.variables?.action === 'actioned'}
-          onPress={() => act('actioned')}
-        />
-        <Button
-          testID={`${testID}-dismiss`}
-          variant="secondary"
-          label="Dismiss"
-          accessibilityLabel="Dismiss: nothing needs doing"
-          busy={resolve.isPending && resolve.variables?.action === 'dismiss'}
-          onPress={() => act('dismiss')}
-        />
-      </View>
-      <FormMessage
-        testID={`${testID}-error`}
-        message={resolve.isError ? moderationErrorMessage(resolve.error) : null}
+      {required ? (
+        <View style={[styles.line, { gap: spacing.xs }]}>
+          {QUICK_REASONS.map((reason, i) => (
+            <QuickReason
+              key={reason}
+              testID={`${testID}-quick-${i}`}
+              label={reason}
+              chosen={trimmed === reason}
+              onPress={() => setNote(reason)}
+            />
+          ))}
+        </View>
+      ) : null}
+      <TextField
+        testID={`${testID}-note`}
+        label={
+          required
+            ? 'Reason for the people who reported it'
+            : 'Message for the people who reported it'
+        }
+        optional={!required}
+        hint={`They see this, never your name. Up to ${NOTE_MAX} characters.`}
+        error={tried && missing ? 'Write a reason, or tap one above.' : undefined}
+        value={note}
+        onChangeText={setNote}
+        multiline
+        minHeight={72}
+        maxLength={NOTE_MAX}
+        editable={!busy}
       />
-    </View>
+      <FormMessage testID={`${testID}-error`} message={error} />
+      <View style={[styles.line, { gap: spacing.sm }]}>
+        <Button
+          testID={`${testID}-confirm`}
+          variant={copy.destructive ? 'danger' : 'primary'}
+          label={copy.confirm}
+          busy={busy}
+          onPress={confirm}
+        />
+        <Button
+          testID={`${testID}-cancel`}
+          variant="secondary"
+          label="Cancel"
+          disabled={busy}
+          onPress={onCancel}
+        />
+      </View>
+    </Animated.View>
+  );
+}
+
+/** A quick reason: tapping it fills the reason box (it can still be edited). */
+function QuickReason({
+  testID,
+  label,
+  chosen,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  chosen: boolean;
+  onPress: () => void;
+}) {
+  const { colors, radii, spacing, typography, minTouchTarget } = useTheme();
+  const ink = chosen ? colors.onPrimary : colors.text;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`Use the reason: ${label}`}
+      accessibilityState={{ selected: chosen }}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          minHeight: minTouchTarget - spacing.sm,
+          gap: spacing.xs,
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.xs,
+          borderRadius: radii.lg,
+          borderColor: chosen ? colors.primary : colors.outline,
+          backgroundColor: chosen ? colors.primary : colors.surface,
+          opacity: pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      {chosen ? (
+        <Icon
+          name={{ ios: 'checkmark', android: 'check' }}
+          size={14}
+          weight="bold"
+          tintColor={ink}
+          fallback={null}
+        />
+      ) : null}
+      <Text style={[typography.caption, styles.shrink, { color: ink }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -272,4 +510,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   quote: { borderLeftWidth: 3 },
   shrink: { flexShrink: 1 },
+  panel: { borderWidth: 1 },
+  chip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, maxWidth: '100%' },
 });

@@ -6,6 +6,8 @@ import AppearanceRoute from '@/app/(app)/profile/appearance';
 import NotificationsRoute from '@/app/(app)/profile/notifications';
 import ChangePasswordRoute from '@/app/(app)/profile/change-password';
 import DeleteAccountRoute from '@/app/(app)/profile/delete-account';
+import BlockedPeopleRoute from '@/app/(app)/profile/blocked';
+import YourReportsRoute from '@/app/(app)/profile/reports';
 import FinishSignUpRoute from '@/app/(app)/finish-sign-up';
 import AccountClosedRoute from '@/app/(app)/account-closed';
 import EditProfileRoute from '@/app/(app)/profile/edit';
@@ -37,6 +39,7 @@ import SignInRoute from '@/app/(auth)/sign-in';
 import SignUpRoute from '@/app/(auth)/sign-up';
 import VerifyEmailRoute from '@/app/(auth)/verify-email';
 import WelcomeRoute from '@/app/(auth)/welcome';
+import LegalPageRoute from '@/app/legal/[page]';
 import RootLayout from '@/app/_layout';
 
 /** The app's route tree for `renderRouter` tests. Screens that need native views are stubbed. */
@@ -71,6 +74,8 @@ export const APP_ROUTES = {
   '(app)/profile/notifications': NotificationsRoute,
   '(app)/profile/change-password': ChangePasswordRoute,
   '(app)/profile/delete-account': DeleteAccountRoute,
+  '(app)/profile/reports': YourReportsRoute,
+  '(app)/profile/blocked': BlockedPeopleRoute,
   '(app)/study/[id]': StudyRoute,
   '(app)/study/about/[id]': StudyAboutRoute,
   '(app)/study/did-it/[id]': DidItRoute,
@@ -81,4 +86,5 @@ export const APP_ROUTES = {
   '(auth)/verify-email': VerifyEmailRoute,
   '(auth)/forgot-password': ForgotPasswordRoute,
   '(auth)/reset-password': ResetPasswordRoute,
+  'legal/[page]': LegalPageRoute,
 };

@@ -19,9 +19,9 @@ const NOTICES: Record<AccountNotice, string> = {
     'Your account is closed. To restore it, sign in again before the date in your email.',
 };
 
-// The app icon (PLACEHOLDER artwork from scripts/make-icons.mjs, same file as app.config.ts's
-// icon; swap both when the designer's exports arrive). Shown as a rounded tile, as on a home screen.
-const APP_LOGO = require('../../../../assets/images/placeholder/icon.png') as number;
+// The app icon's artwork (scripts/make-icons.cjs, the same design as app.config.ts's icon), shown
+// as a rounded tile, as on a home screen.
+const APP_LOGO = require('../../../../assets/images/app-icon/logo.png') as number;
 const LOGO_SIZE = 96;
 /** The translucent ring around the logo: how far it reaches past the tile. */
 const RING = 10;
@@ -57,7 +57,8 @@ export function WelcomeScreen() {
   const focused = useIsFocused();
   const router = useRouter();
   // Shown until the person moves on (Create account or Sign in), so it appears once. Not cleared
-  // on mount: navigation and React's development checks can mount a screen twice.
+  // on mount: navigation and React's development checks can mount a screen twice. Any sign-in
+  // (Apple, Google, Facebook, an email link) also drops it, in AuthProvider.
   const notice = useAccountNotice((state) => state.notice);
   const clearNotice = useAccountNotice((state) => state.clear);
   const go = (href: '/sign-up' | '/sign-in') => {

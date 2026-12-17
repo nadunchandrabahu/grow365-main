@@ -6,11 +6,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
 
+import { useAccountNotice } from '@/features/auth/store/accountNotice';
+import { useSuggestedName } from '@/features/auth/store/suggestedName';
 import { bindAutoRefreshToAppState, type AppStateLike } from '@/lib/auth/autoRefresh';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
@@ -78,6 +81,21 @@ export function AuthProvider({ client, appState = AppState, children }: Props) {
     // screens have unmounted, so no query is re-created behind it.
     if (state.status === 'signedOut') queryClient.clear();
   }, [state.status, queryClient]);
+
+  // One-off messages held in memory for the signed-out screens belong to one visit, never to the
+  // next person (the human's report, 2026-12-17: after a deletion, a Google sign-in skipped
+  // Welcome's buttons, so "Your account has been deleted." was still there at the next sign-out).
+  // A sign-in drops Welcome's notice; a sign-out drops the name Apple shared.
+  const previousStatus = useRef<AuthStatus>('loading');
+  useEffect(() => {
+    const previous = previousStatus.current;
+    previousStatus.current = state.status;
+    if (state.status === previous) return;
+    if (state.status === 'signedIn') useAccountNotice.getState().clear();
+    if (state.status === 'signedOut' && previous === 'signedIn') {
+      useSuggestedName.getState().set(null);
+    }
+  }, [state.status]);
 
   const finishRecovery = useCallback(
     () => setState((previous) => ({ ...previous, recovering: false })),

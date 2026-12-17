@@ -78,6 +78,8 @@ export default function AppLayout() {
         <Stack.Screen name="profile/appearance" options={headerOptions} />
         <Stack.Screen name="profile/notifications" options={headerOptions} />
         <Stack.Screen name="profile/change-password" options={headerOptions} />
+        <Stack.Screen name="profile/reports" options={headerOptions} />
+        <Stack.Screen name="profile/blocked" options={headerOptions} />
       </Stack.Protected>
       <Stack.Screen name="profile/delete-account" options={headerOptions} />
       <Stack.Protected guard={open}>

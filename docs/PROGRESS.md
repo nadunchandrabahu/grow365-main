@@ -18,6 +18,269 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-17 · Pixel sign-off: 6.1y, 6.1z, 6.1aa, 6.1ab, 6.1ac, 6.1ae, 6.1ah DONE; 6.1af, 6.1ag device-checked · DONE
+The human, after the 3.4.0 builds (dev build over the cloud Metro, and Preview 3.4.0 / versionCode 13 on the Pixel): "i've done the pixel checks - everything works well - tick them".
+Device check (human, Pixel 10 Pro, cloud dev):
+- 6.1y orange dots only on new posts → passed   [x] Android  [ ] iPhone
+- 6.1z five groups a person can own → passed   [x] Android  [ ] iPhone
+- 6.1aa close an account, restore, delete everything now → passed   [x] Android
+- 6.1ab Your reports, Blocked people, moderator reasons → passed   [x] Android  [ ] iPhone
+- 6.1ac content filter → passed   [x] Android  [ ] iPhone
+- 6.1ae moderator-removal pushes and the "Moderator notices" channel → passed   [x] Android  [ ] iPhone
+- 6.1af no "account deleted" notice for the next account → passed   [x] Android  [ ] iPhone
+- 6.1ag legal pages and FAQ in the app → passed   [x] Android
+- 6.1ah new launcher icon, themed icon, splash, Welcome and study logos, push icon → passed   [x] Android  [ ] iPhone
+PLAN: 6.1y, 6.1z, 6.1aa, 6.1ab, 6.1ac, 6.1ae and 6.1ah ticked (Android sign-off, as for 6.1x).
+Still open:
+- 6.1af and 6.1ag: the full Maestro run (auth/session code and the root layout changed), postponed by the human to run with the others.
+- 6.1ad: a summary email in a moderator's inbox at 08:00 or 18:00 (an email check, not part of the Pixel checks).
+- 6.1z follow-up: the pgTAP hand-over test above the five-group limit (noted).
+- iPhone: not checked for any of these; TestFlight 3.4.0 (build 16) is the build to check on.
+Proof before the commit: `npm run verify:fast` → typecheck and lint clean; Jest 100 suites, 1,813 passed, 0 failed.
+
+---
+
+### 2026-12-17 · 6.1ah Lou's new app icon, redrawn as vectors · AWAITING DEVICE CHECK
+The human: "i've got a new icon from Lou … recreate the exact same icon in vector style, good looking, modern, cool, slick fashion - use the same colors and pretty much the exact same design, replace the app icon and wherever the icon is used in the app".
+Changed:
+- `scripts/make-icons.cjs` (new; replaces the placeholder `make-icons.mjs`): one vector definition, measured from Lou's 319 px PNG and scaled to 1024. The digits are Nunito ExtraBold outlines (the closest open-licence match: round-top 3, curled 6, soft ends; Lexend's flat-top 3 didn't match). The blue ground is sampled from the PNG (`#19B0F0` to `#0B4DC4`, with a faint light from above). The glass drop has a pointed tip, a dark rim at the lower left, light through the bottom, two highlight streaks and two glints. Writes `assets/images/app-icon/source/*.svg` and the PNGs; rendering uses @resvg/resvg-js and pngjs installed outside the app (not dependencies).
+- `assets/images/app-icon/`:
+  - `icon.png`: 1024, RGB, full bleed.
+  - `logo.png`: 384, for in the app.
+  - Android: `android-foreground.png` (art at 62%, inside the launcher circle), `android-background.png` (the ground) and `android-monochrome.png`.
+  - `splash.png`: the rounded tile at 50%, inside Android 12's splash circle.
+  - `favicon.png` (48) and `notification-icon.png` (96, the white drop).
+  - A README with the source and the font licence.
+- `assets/images/placeholder/` (the tree) deleted.
+- `app.config.ts`: `ICONS` point at `app-icon/`. The adaptive icon gets `backgroundImage` and `backgroundColor` `#1684E0` (it was brand blue with no image). The splash and notification colours stay `#004080`.
+- `WelcomeScreen` and `StudyReaderScreen` (the study opening screen) show `logo.png`. These are the only two places in the app that show the icon. The reader's comment about the logo on brand blue has been updated.
+- SPEC §8 "Icons and splash" rewritten.
+Proof:
+- `app-config.test.ts`, written first:
+  - New test: every icon file comes from `app-icon/`.
+  - The adaptive icon test now expects the background image (1024, RGB) and `#1684E0`.
+  - Before the config change: 2 failed, 24 passed. After: 26 passed.
+- `npm run verify:fast` → typecheck and lint clean; Jest 100 suites, 1,813 passed.
+- Renders checked by eye:
+  - `artifacts/screens/app-icon-compare.png`: Lou's PNG beside the redraw, same layout and colours.
+  - `artifacts/screens/app-icon-exports.png`: the adaptive layers with the circle mask, the circle launcher, monochrome, the splash on `#004080` inside the circle, the favicon at 48, the notification drop.
+- `npx expo prebuild -p android --clean --no-install`: `mipmap-anydpi-v26/ic_launcher.xml` has background, foreground and monochrome layers. `ic_launcher_round.webp` is the new icon. `notification_icon.png` and `splashscreen_logo.png` were generated. `android/` is the development setup again.
+Device check (new build needed for the launcher icon, splash and notification icon; the in-app logos show over Metro now):
+1. Pixel, cloud Metro, signed out: Welcome shows the new 365 and drop tile above "Grow365". Then Create account and Sign in.   [ ] Android  [ ] iPhone
+2. Open a study without a cover photo, then one with a cover photo: the opening screen shows the new tile.   [ ] Android  [ ] iPhone
+3. On the next build, check the home-screen icon:
+   - Android: a circle or squircle with nothing clipped. Themed icons on: the white 365 and drop.
+   - iPhone: the rounded icon.   [ ] Android  [ ] iPhone
+4. On the next build, the splash shows the tile on deep blue.   [ ] Android  [ ] iPhone
+5. On the next build, a push shows the white drop in the status bar (Android).   [ ] Android
+Not verified / risks:
+- No Maestro run: the human postponed flows to run all together, and `sign-up` takes the Welcome screenshot.
+- No launcher, splash or push seen on a device yet.
+- Android 7 (API 24–25) uses a round icon cut from the full-bleed icon: the 3 and 5 touch its edge. Expo makes that file and it can't be set separately; those versions are a tiny share of devices.
+Next: the human's device checks on the next test build (3.4.0 / versionCode 13).
+
+### 2026-12-17 · 6.1ag (addition) Frequently asked questions page · AWAITING DEVICE CHECK
+The human: "can we also create a new FAQ section within the app that would also be in the About section on the profile page. it will also be a html file which will later recieve a live link - so just like the privacy policy page. also create th word file for this".
+Changed:
+- New `docs/legal/faq.md` (six sections: Getting started; Studies and your streak; Your journal; Groups; Notifications and settings; Your account), checked against SPEC R1–R16 (study window, specials' 14 days, streak catch-up, "Did it", journal privacy and My Studies, joining with Join group, passwords, QR and invite links, 2,000 characters and the 15-minute edit, "I prayed" counts without names, owner and admin powers, the five-group limit, Lou's updates, reminder and Android lateness, mute, themes, closing and deleting). `support.md` now holds Get in touch, Report harmful content, a link to the FAQ, and Policies.
+- Slug `faq` in `scripts/legal-pages.js`, `LEGAL_SLUGS`, `LegalSlug`, the page icons (text.bubble / quiz), `LEGAL_URLS.faq` and `scripts/check-links.js` (`https://www.grow365.net/faq`); `npm run legal:build` → 6 pages. Profile → About: "Frequently asked questions" row (`profile-faq`) between Terms of Use and Help and contact.
+- `.maestro/profile-links.yaml`: Profile → FAQ, its contents → Groups, screenshots `legal-faq-light` and `legal-faq-groups`. Not run yet (the human: flows later, all together).
+- Word: `docs/legal/Grow365 FAQ.docx` (3 pages) and a new `Grow365 Help and contact.docx` (1 page), from the Markdown.
+Proof:
+- Tests updated first: 5 failed before `legal:build` (pages and slugs out of step), all pass after. New content checks: the FAQ's five-group limit and "I prayed" answers, Help's password warning and its FAQ link. `links.test.ts` lists the FAQ address.
+- `npm run verify:fast` → typecheck and lint clean; Jest 100 suites, 1,812 passed.
+- Headless Chrome: `faq.html` at phone width (contents list, questions, highlighted link styles) and `support.html` at 1280 px. Word → PDF of both Word files, every page checked.
+Device check (Pixel, cloud Metro): Profile → Frequently asked questions opens in the app; "On this page" → Groups scrolls there; the "Delete your account" and "Help and contact" links open those pages; dark mode and largest text look right; Help and contact links to the FAQ.
+
+### 2026-12-17 · 6.1ag The legal pages built into the app, and ready for the website · AWAITING DEVICE CHECK
+Asked for by the human: pretty Markdown/HTML legal pages with accurate information, built into the app so they open in development, preview and store builds before they're on the ministry's website. Answers: the legal name, postal address and governing law show as marked gaps; Help promises a reply within a week.
+Changed:
+- `docs/legal/{privacy,terms,support,delete-account,child-safety}.md`: rewritten from the app as built (social sign-in and Apple's token, closing an account with 30-day deletion and the three emails, Sentry, Brevo, Expo/Apple/Google push, Adobe Express, Lou's updates' videos from YouTube/Facebook/Instagram/Clapper and link previews, the content filter, moderators removing posts and pictures with a push, owners and admins, the five-group limit, retention: join attempts 7 days, logs and backups 7 days, crash reports up to 90 days; EEA/UK legal grounds; App Store terms in the Terms). Gaps: `[[legal name to be confirmed]]`, `[[postal address to be confirmed]]`, `[[governing law to be confirmed]]`, `[[date to be confirmed]]`. `docs/legal/README.md` rewritten (one source, two places; the Markdown subset; what to confirm before release; publishing).
+- `scripts/legal-pages.js` (+ `.d.ts`), `npm run legal:build` (`-- --check` to verify): a strict Markdown subset → `src/features/legal/pages.generated.ts` and `docs/legal/site/*.html` (standalone: blue title band, "In short" box with an orange bar, "On this page", Lexend from Google Fonts with a system fallback, light and dark by the browser's setting, print styles). Both generated paths are in `.prettierignore`.
+- `src/features/legal/`: `lib/types.ts`, `lib/pages.ts` (slugs, routes, link targets), `components/LegalPageScreen.tsx`; route `src/app/legal/[page].tsx`, registered in the root stack outside the auth guards with the plain Back header.
+- Profile (rows now open screens: chevron, no "Opens in your browser"), Sign up and Finish sign-up push the built-in pages instead of opening the browser. `src/lib/links.ts` comment: the website addresses are for the store listings.
+- Maestro: `.maestro/profile-links.yaml` rewritten (tags `profile`, `legal`), new `.maestro/legal.yaml` (tag `legal`, signed out from Sign up).
+Proof:
+- Website pages: headless Chrome screenshots at 375 px (two side by side), 420 px light and dark, and 1280 px. Checked: no sideways overflow at phone width, the title band, the "In short" box, the contents list (bulleted, not numbered, as Terms' headings carry their own numbers; first try numbered them twice, fixed), gaps highlighted in the band and the text, dark colours.
+- `npx jest src/__tests__/legal-pages-script.test.ts` → 37 passed. Shown to fail when a page is edited without `legal:build` (1 failed), and pass again after the edit was undone.
+- `npx jest src/features/legal` → 17 passed. The contents test checks the scroll position; with the first version's offset (heading's place within the text only) it fails, as on the emulator (see below).
+- Updated: `ProfileScreen.test.tsx` (the three rows open `/legal/<page>`, not the browser; no browser hint), `authFlows.test.tsx` (Sign up's links), `socialSignIn.test.tsx` (Finish sign-up's Terms link).
+- `npm run verify:fast` → typecheck and lint clean; Jest 100 suites, 1,808 passed.
+- Maestro, `npm run e2e -- --include-tags legal -e METRO_URL=http://10.0.2.2:8082`: first run "Legal pages signed out" passed, "Profile links" failed (Security wasn't on screen after "On this page" → Security: the heading's position was measured within the text, not the page). After the fix: 2/2 passed in 2m 43s.
+- Screenshots checked: `legal-terms-light`, `legal-terms-dark` (title, the date gap, "In short", numbered sections), `legal-terms-gaps` (the governing law gap; the first run's padding spaces left a stray orange underline at a line end, fixed), `legal-privacy-light`, `legal-privacy-contents`, `legal-privacy-security` (lands on Security), `legal-privacy-more` (Contact's two gaps, More from Grow365), `legal-support-light`, `legal-support-dark`, `profile-links-light`, `profile-links-dark`. The Privacy dark shot came out light twice: the status bar was light too, so the emulator hadn't switched (two switches seconds apart); dropped from the flow, as Terms and Help show the screen dark.
+- Not run: the `legal,smoke` rerun after that last flow edit, and the full Maestro run the root layout change needs. Both cancelled at the human's request (2026-12-17: "we can cancel the flows for now, we'll run them all later together"); run them with 6.1af's before ticking.
+Device check (Pixel, after the next test build):
+1. Profile → Privacy Policy: the page opens in the app (no browser), with "Effective date to be confirmed" highlighted, the "In short" box and "On this page".
+2. Tap "Security" under "On this page": it scrolls to Security (smoothly; with Reduce Motion / Remove animations on, at once).
+3. In the text, tap "Delete your account": that page opens; Back returns to Privacy.
+4. At the bottom, tap "Email support@grow365.net": your mail app opens a message to it.
+5. Terms of Use and Help and contact from Profile; switch to dark mode and to the largest text size: nothing cut off.
+6. Sign out → Create account → Terms of Use / Privacy Policy: the same pages open before signing in. Turn on airplane mode and open them again: they still open.
+Follow-ups: the ministry's legal name, address, governing law and effective date, and its approval (1.6); the website publishing (`docs/legal/site/*.html`, links point to `<page>.html` and need the slugs on Wix); confirm the prod region and retention in 6.5.
+
+### 2026-12-17 · 6.1af The "account deleted" notice no longer stays for the next account · AWAITING DEVICE CHECK
+The human: after deleting an account, signing in with another account and signing out again, Welcome still said the account was deleted.
+Cause: Welcome's notice is held in memory (`useAccountNotice`) and was cleared only by Welcome's Create account and Sign in buttons. Continue with Apple / Google / Facebook, and email links, sign in without them.
+Changed:
+- `src/features/auth/components/AuthProvider.tsx`: when the status turns to signed in, Welcome's notice is cleared; when it turns from signed in to signed out, the name Apple shared is cleared. A notice set while signed in (delete, close, Keep it closed) still reaches Welcome.
+- Same kind of leftover elsewhere: the Apple first-sign-in name (`useSuggestedName`) is moved to `src/features/auth/store/suggestedName.ts` (AuthProvider can't import `socialSignIn.ts`, which imports it) and is also cleared when the Apple sign-in itself fails, so the next account's Terms screen can't be offered it. Reviewed and left as they are: pending invite (meant for whoever signs in next, 6.1d), Groups tab count (zeroed when the tab unmounts), playing video (post keys only), practice reads (keyed by account). Notices on signed-in screens are component state and go with the screens at sign-out.
+- Comments in `WelcomeScreen.tsx` and `accountNotice.ts`; SPEC R10 (the notice and when it goes); PLAN 6.1af.
+Proof:
+- Tests written first and seen failing: `deleteAccount.test.tsx` "drops the notice once someone signs in, whichever way…" failed with "Your account has been deleted." still on Welcome after a Google sign-in and sign-out; its closed-account twin (Facebook) and the AuthProvider and Apple tests failed too. All pass after the change.
+- `npm run verify:fast` → Jest 98 suites, 1,753 passed (6 new).
+- Not run yet: the full Maestro run this change needs (auth/session code). Started, then cancelled at the human's request (2026-12-17: "let's do it later after more changes"); run it before ticking.
+Device check (human, needs the next test build):
+1. Delete (or close) an account → Welcome says so → Continue with Google with another account → sign out → Welcome shows no notice   [ ] Android  [ ] iPhone
+2. Delete an account → Welcome says so → tap Sign in, then back → no notice (unchanged)   [ ] Android
+
+ a moderator takes down your post or your group's picture · AWAITING DEVICE CHECK (Android after a new test build)
+The human: "Push notifications if your post got reported and moderators decided to take it down." Answers: say plainly it was removed; always sent (no switch); also when a group's picture is removed (owner and admins).
+Changed:
+- `notify-group-post` (`{ report_ids }`, called once per decision by trigger `reports_notify_reporters`): also reads each report's target and outcome; for a post decided `removed` sends its author "A moderator removed your post" / "your reply" + "It broke the community guidelines. Tap to see it." (data: the group push's `group-post` with group, post and tab); for a group decided `picture_removed` sends its owner and admins "A moderator removed your group’s picture" / "The picture of <group> broke the community guidelines. Tap to open the group." (data: `group-post` with the group). Once per thing, never the deciding moderator, nothing for a deleted post, kept or dealt with; not affected by the Report updates switch. Channel `moderator-notices`. `index.ts`: `getReports` reads `target_type`, `target_id`, `outcome`; `getPost` says if it's a reply; new `getGroupManagers` (owner and admins).
+- App: Android channel "Moderator notices" ("When a moderator removes your post or your group’s picture.") in `src/features/notifications/lib/reminder.ts`. Taps need no change: the push carries a group push's data (`Notifications.test.tsx` already covers a group push with and without a tab).
+- No migration.
+- Docs: PLAN 6.1ae; SPEC R6 (taken down), R9 (channel, push), §6 `notify-group-post`, §10.4 rows.
+- Expo docs checked: a push for an Android channel the app hasn't created isn't shown. So on Android these pushes need a build with the new channel; iPhones show them on the current TestFlight build.
+Proof:
+- Tests written to fail first: the channel test failed before the channel existed (1 failed), then passed.
+- `npm run verify` → exit 0: typecheck and lint clean; Jest 98 suites, 1,747 passed; pgTAP 45 files, 1,860 passed, coverage complete; Deno 287 passed (8 new: 6 handler, 2 message).
+- Incident, fixed: a broken Python call of mine emptied `supabase/functions/notify-group-post/handler_test.ts` (it opened the file for writing, then failed on a bad argument). Restored from Claude Code's file history (`~/.claude/file-history/5711b8cb-…/5de6341bcef6c3e9@v3`, 16 Dec 19:37, 616 lines, the 6.1ab version: same line count, test names and line numbers as read earlier this session; +65 lines over the last commit = the 6.1ab tests), then re-applied the 6.1ae edits from a script file. All 66 tests in the file pass.
+- Not run: Maestro (no screen changed; pushes can't be received on the local stack).
+Device check (human, after the deploy and a new test build):
+1. As a member, post something in a group; as another account, report it; as a moderator, Remove post → the author's phone gets "A moderator removed your post"; tapping it opens the group on that tab with the post greyed   [ ] Android (new build)  [ ] iPhone
+2. Same for a reply → "A moderator removed your reply"   [ ] Android  [ ] iPhone
+3. Report a group that has a picture; moderator Remove picture → the owner and admins get "A moderator removed your group’s picture"; plain members don't   [ ] Android  [ ] iPhone
+4. Keep post (No action) on a reported post → the author gets nothing; the reporter still gets "A moderator reviewed your report"   [ ] Android  [ ] iPhone
+5. Turn Report updates off as the author, repeat 1 → the author still gets it   [ ] Android
+6. Android: Settings → Apps → Grow365 → Notifications lists "Moderator notices"   [ ] Android
+Not verified / risks:
+- Android phones with builds before 6.1ae (2.8.0 and older) won't show these pushes; iPhones on the current TestFlight build will.
+- A post a moderator removes that's also its author's own report: they get both pushes (rare, harmless).
+- Cloud dev (2026-12-17, human: "ok"): `npx supabase functions deploy notify-group-post --remote --yes` → ACTIVE, version 16. A call without the secret answers 401 `BAD_SECRET` (deployed and guarded).
+Next: a new test build (Android channel) and the device check; iPhones can check on the current TestFlight build.
+
+### 2026-12-17 · 6.1ad Moderators get a report summary twice a day, not an email per report · AWAITING DEVICE CHECK
+The human: "Stop emailing moderators on every report by a user - maybe 1 per day at a fixed time would be good." Answers: twice a day (08:00 and 18:00 in each moderator's own timezone); send nothing when no reports are open.
+Changed:
+- Database, `supabase/migrations/20261216195257_report_digest.sql` (local only so far):
+  - dropped trigger `reports_notify_moderators` and `private.notify_new_report()` (no email per report)
+  - `private.report_digests` (moderator, last summary; RLS on, no client access)
+  - `private.report_digest_slot(p_tz, p_now)` (latest local 08:00 or 18:00; unknown timezone = UTC), `private.report_digests_due(p_now)` (moderators with open accounts, in the first hour of a slot, not yet sent in it, something open; counts per reported thing), `private.send_report_digests(p_now)` (one pg_net call with counts only for everyone due, then marks them; nothing without the Vault entries)
+  - pg_cron `report-digests` every 15 minutes (catches half- and quarter-hour timezones)
+- `notify-report`: takes `{ digests: [{ moderator_id, timezone, open_things, new_things, oldest_open_at }] }` (zod), reads each address with the service role, emails each moderator their own summary: "Grow365: 3 reports to review" / "3 reported things are waiting for review in Grow365. 2 are new since your last summary. The oldest was reported on 16 Dec 2026, 09:41 UTC." + where to look (Profile, Safety, Moderation) and why they get it. No reported words, names, reasons or addresses; logs hold counts only.
+- Tests: `report_notifications.test.sql` rewritten for the summary (42); `helpers.test.sql` now checks the old trigger is gone; notify-report Deno tests rewritten (14 in the file).
+- Docs: PLAN 6.1ad; SPEC R6, §6 `notify-report`, the function table, §10.4 rows; DECISIONS D16 "Changed 2026-12-17"; SETUP (moderator emails); STORE_COMPLIANCE 1.2.
+Proof:
+- `npm run verify` → exit 0: typecheck and lint clean; Jest 98 suites, 1,747 passed; pgTAP 45 files, 1,860 passed; "Every object is named in a pgTAP test (29 tables, 175 functions, 3 buckets)"; Deno 279 passed.
+- First pgTAP run failed as expected before the fixes: `helpers.test.sql` test 11 still expected the old trigger (behaviour changed on purpose, now asserts it's gone), and my own test called `tests.rls_enabled` wrongly (fixed).
+- Live local run: a test report, then `private.send_report_digests(<seeded moderator's slot> + 5 min)` → "included: 1"; pg_net's answer from the local `notify-report`: `200 {"sent":0,"failed":0,"skipped":"EMAIL_NOT_CONFIGURED"}` (secret and body accepted; Brevo is set up only on cloud). Local data reset afterwards.
+- No app change, so no Maestro flow.
+Device check (human, after the cloud dev deploy):
+1. Make a report in a group (any account) → no email arrives straight away   [ ] 
+2. At 08:00 or 18:00 your time (the timezone on your Profile), within the hour: one email "Grow365: 1 report to review" with the count, the oldest report's time in your timezone, and "Profile, Safety, Moderation"; no reported words, names or reason   [ ]
+3. Decide every open report; at the next 08:00 or 18:00 no email comes   [ ]
+Not verified / risks:
+- Real delivery through Brevo needs cloud dev (Brevo isn't set up locally).
+- A report made just after a slot waits until the next one for an email (up to about 10 hours, 14 overnight); the Moderation count on Profile shows it at once. Accepted by the human's choice of twice a day.
+- Older app builds are unaffected (server-only change).
+- Cloud dev (2026-12-17, human: "Ok"): `npx supabase db push --remote --dry-run` listed only `20261216195257_report_digest.sql`; `npx supabase db push --remote --yes` applied it (afterwards "Remote database is up to date"); `npx supabase functions deploy notify-report --remote --yes` → deployed. Read-only check on xhmakrtnbroeiygeyghq: old trigger gone (0), job `report-digests` `*/15 * * * *` active, both Vault entries present, the moderators' timezone Australia/Sydney, 0 open reports at 07:07 Sydney time.
+Next: the device check (first possible summary at 08:00 Sydney time, if a report is open).
+
+### 2026-12-16 · 6.1ac Content filter: bad words, their disguises and harmful links · AWAITING DEVICE CHECK (after the cloud dev deploy, which needs the human's OK)
+The human: keep bad words and their variants (FUCK, F.U.C.K), harmful content and links to harmful sites out of posts, replies and group names; warn before Post and keep Post off; improve on it; don't slow the app. Answers: open list + variants; blocklist + shorteners checked on the server; also group descriptions, display names and "I did it" notes; a phrase list for slurs, threats and hate (no outside service).
+Changed:
+- Database, `supabase/migrations/20261216105004_content_filter.sql` (local only so far):
+  - reading helpers in `private` (`filter_fold`, `filter_words`, `filter_haystack`, `filter_hosts`): case, accents and full-width letters folded; look-alikes (0 1 3 4 5 7 @ $ !) read as letters inside words; dots, stars and spaces between letters dropped; runs of single letters joined; stretched letters squeezed; `s`/`es` endings
+  - `blocked_terms.match` (`word` / `prefix` / `anywhere`) + generated `pattern`; new `blocked_domains` (site, sites under it, or a whole ending; reason; RLS on, no client access)
+  - `private.content_problem` → `BLOCKED_LINK` or `BLOCKED_CONTENT`, used by the post and note triggers (replaced) and new triggers on `groups` (name, description) and `profiles.display_name` (email sign-up insert with Terms accepted; any change)
+  - `content_rules()` and `check_links(p_hosts)` (signed-in only, allowlisted, thin wrappers; at most 20 hosts of 1–253 characters)
+  - seeds: 374 terms (LDNOOBW English, CC BY 4.0, curated: scripture, prayer and medical words left out; spellings, slurs, threats, hate phrases added) and 129 sites (shorteners, adult, gambling, IP loggers; `.xxx`, `.casino` and other endings). YouTube is not blocked.
+- App:
+  - `src/lib/contentFilter.ts`: the same reading as the SQL, on the phone; `src/features/safety/api/contentCheck.ts`: `useContentRules` (read once a day), `useContentCheck` (deferred text; sites asked about 400 ms after typing pauses, only when they change, cached an hour); `ContentWarning` (warning icon, masked word or why the link isn't allowed, announced as an alert, short fade that respects Reduce Motion)
+  - wired into the composer (posts, replies, edits), Create group and Edit group (name and description; Edit checks only what changed, like the server), Edit profile name, Terms name, "I did it" note: the button is off while a warning shows
+  - `errors.ts`: `BLOCKED_LINK` and `BLOCKED_CONTENT` messages for posts, notes, groups and names
+  - Email sign-up can't warn while typing (anon can call only `health()`); the server refuses the name and the app's existing message says "Check your name and try again."
+- Tests: `content_filter.test.sql` (97), `security.test.sql` allowlist, `report_outcomes.test.sql` +5 (6.1ab coverage gap); `contentFilter.test.ts` (45, reads the migration's own list); filter tests in GroupDiscussion (7), GroupsScreens (2), EditProfile (3), socialSignIn (2), DidItSheet (2); fake Supabase answers `content_rules`/`check_links` empty by default; `.maestro/content-filter.yaml` (tags `filter`, `groups`, `backend`)
+- Docs: PLAN 6.1ac; SPEC R6 (filter rules, LDNOOBW credit), §4, §5, §6 (`content_rules`, `check_links`, `BLOCKED_LINK`), §10.4 rows
+Proof:
+- `npx supabase db reset` → migration applied; `npm run gen:types` → matches the two entries added by hand earlier, plus the tables
+- `npm run verify` → exit 0: typecheck and lint clean; Jest 98 suites, 1,747 passed; pgTAP 45 files, 1,830 passed; coverage "Every object is named in a pgTAP test"; Deno 278 passed
+- Examples from the tests: caught: What the FUCK, f.u.c.k, f u c k, F*ck, fuuuuck, sh1t, a$$hole, ｆｕｃｋ, fùck, motherfucker, Bitches, kill yourself, 🖕, pornhub.com / www.PornHub.com / "pornhub dot com" / pornhub[.]com, bit.ly, http://192.168.1.1, anything.xxx, sub.domain.stake.com. Allowed: 1 John 3:16, Scunthorpe, assassin, "the cock crow", "the ass spoke to Balaam", Niger, shittim, "I was raped as a child, please pray", "this cold will kill you", youtu.be and youtube.com links, emails, verse numbers, "bet on it".
+- Local Security Advisor: nothing for our schemas (only the `tests.*` helpers, as before).
+- Maestro `filter`: NOT RUN on 2026-12-16. Claude Code stopped Metro 8082 (and a Profile re-run) for low memory; I didn't restart Metro on my own.
+- 2026-12-17 (human: "Yes" to restarting Metro 8082 and running the flows): `npm run e2e -- --include-tags filter` → first run failed at `tapOn: Profile` (the group screen hides the tabs; a flow mistake, not the app; the composer half had passed). Added `back` before the Profile tab. Second run (`2026-12-17_*`) → **1/1 passed** in 2m 34s. `npm run e2e:smoke` → **3/3 passed** (Auth session, Health, Launch).
+- Screenshots checked (`artifacts/screens/`): `filter-word-light/dark` ("What the F.U.C.K", note: Please change “f***”. Words like this aren’t allowed in Grow365., Post greyed), `filter-link-light/dark` ("See https://bit.ly/abc", note: Shortened links like bit.ly hide where they go. Paste the full link instead., Post greyed), `filter-name-light` (Edit profile, "Sh1t Head", note with “s***”, Save name greyed). Red border and text readable on both themes; no orange text.
+Device check (human, after the cloud dev steps):
+1. In a group, type "What the F.U.C.K" → a note under the box says Please change “f***”, Post is greyed   [ ] iPhone  [ ] Android
+2. Replace it with "see bit.ly/abc" → after a moment: shortened links hide where they go; Post greyed   [ ] iPhone  [ ] Android
+3. Type "Scunthorpe" and a YouTube link → no note, Post works   [ ] iPhone  [ ] Android
+4. Paste a long message: typing stays smooth, no lag   [ ] iPhone  [ ] Android
+5. Edit profile → name "Sh1t" → note, Save name greyed; New group with a bad name → note, Create greyed   [ ] iPhone  [ ] Android
+6. Turn on Reduce Motion: the note appears without the fade   [ ] iPhone  [ ] Android
+Not verified / risks:
+- A missing space after a full stop before a blocked ending ("the casino.Poker") reads as a link and is warned about; rare, and the note says which site.
+- Word lists never catch everything (new spellings, other languages, images); Report and moderators stay the backstop. Moderators add terms and sites in the dashboard (`blocked_terms.match`, `blocked_domains.reason`).
+- An older display name or group name that contains a newly listed word is kept until it changes.
+- Cloud dev (2026-12-17, human: "yes push to cloud dev and deploy the function"): `npx supabase db push --remote` applied `20261216082947_report_outcomes.sql` and `20261216105004_content_filter.sql` to xhmakrtnbroeiygeyghq (dry run first listed exactly these two; afterwards "Remote database is up to date"). `npx supabase functions deploy notify-group-post --remote` → deployed, ACTIVE, version 15.
+Next: a test build (new APK / TestFlight) and the device checks above.
+
+### 2026-12-16 · 6.1ab Your reports and Blocked people in Profile; moderators give reasons · AWAITING DEVICE CHECK
+The human: a Reported and Blocked section in Profile for every account; removed posts and kept-up reports shown to the reporter with the moderator's reason (required to keep something up); unblock from the list; a blocker never sees the blocked person's posts or replies. Answers: the author sees their removed post greyed with a fixed notice; a push to reporters with its own switch; "Go ahead and build it".
+Changed:
+- Database, `supabase/migrations/20261216082947_report_outcomes.sql` (local only so far):
+  - `reports.outcome` (`removed`, `picture_removed`, `action_taken`, `kept`), `outcome_note` (1–500), `reporter_seen_at`; old decisions backfilled and counted as seen; check `reports_decision_check`
+  - `resolve_report(p_report_id, p_action, p_note) → integer` settles every open report on the thing with one outcome and note; `REASON_REQUIRED` to keep something up; the old 2-argument wrapper stays for older builds (their Dismiss now gets `REASON_REQUIRED`)
+  - `list_open_reports` is one row per reported thing, with count, every reason, group and author
+  - new `my_reports`, `mark_reports_seen`, `my_blocked_people` (allowlisted private bodies, thin wrappers)
+  - `group_posts` read policy: the author reads their own hidden post; replies under a blocked person's post are hidden too (`private.parent_author_blocked`)
+  - `notification_prefs.report_updates` (default on); trigger `reports_notify_reporters` calls `notify-group-post` with `{report_ids}` once per decision
+- `notify-group-post`: report-updates push ("A moderator reviewed your report" / "Tap to see what was decided.", channel `report-updates`), skipping the deciding moderator, people with the switch off and open reports.
+- App:
+  - Profile → **Safety** (below Account): Your reports (value "1 update" / "N under review", red badge; also on the Profile tab), Blocked people (count), Moderation (moved here)
+  - `src/features/safety/` (new): `YourReportsScreen` (Under review / Decided, outcome in plain words, moderator's message, New tag, marks seen), `BlockedPeopleScreen` (Unblock with confirm, optimistic), API hooks; routes `profile/reports`, `profile/blocked`
+  - Moderation queue: a card per reported thing with author, group, count and every reason; Remove post / Remove picture / Keep post (No action) / Dealt with open a decision panel in the card (message for reporters; reason required to keep it up, with quick reasons); no confirm dialogs
+  - Group feed: the author sees their removed post greyed with "Removed by a moderator because it broke the community guidelines. Only you can see it."; no reply, edit or "I prayed"; More offers only Delete
+  - Block wording points to Profile → Blocked people; Notifications → Reports → Report updates switch; Android channel; tapping the push opens Your reports
+- Docs: SPEC R6 (decisions people can see), R9 (report updates), §4 `reports` / `notification_prefs`, §5 `group_posts`, §6 (`list_open_reports`, `resolve_report`, `my_reports`, `mark_reports_seen`, `my_blocked_people`, `notify-group-post`'s third trigger), §10.4 rows. SETUP step 3: moderators set by email.
+Proof:
+- `npm run test:db` (after `npx supabase db reset`) → 44 files, 1,728 passed, 0 failed; coverage check passed. New `report_outcomes.test.sql` 34/34; updated `moderation`, `group_posts` (block count 8 → 7: the reply under a blocked author's post), `post_replies`, `group_images`, `report_notifications`, `security` (allowlist, six policy helpers).
+- Correction (later on 2026-12-16): the coverage check had **not** passed. Four 6.1ab helpers were named in no test (`private.settle_reports`, `hide_post_with_note`, `notify_reports_decided`, `parent_author_blocked`); my run filtered its output and I missed the MISSING lines. Added 5 tests to `report_outcomes.test.sql` (trigger, server-only privileges, the block check both ways; 39 now); `npm run test:db` → exit 0, "Every object is named in a pgTAP test".
+- `npm run test:functions` → 278 passed, 0 failed (4 new report-updates tests).
+- `npm run verify:fast` → typecheck and lint clean; Jest 97 suites, 1,686 passed (new `Safety.test.tsx` 20; `Moderation.test.tsx` rewritten for the decision panel, 14; hidden-post feed test; prefs and channel tests). One Stop-hook run timed out `root-layout.test.tsx` while the emulator and Maestro were running; alone it passed 13/13, and the next full run passed.
+- Maestro `--include-tags safety` (new `safety.yaml`) → 1/1 passed in 4m 30s (Alice reports Carol → Under review → moderator: No action with a quick reason, empty reason refused first → Alice's Profile shows "1 update" and Your reports the reason → block Carol from her sheet → Blocked people → Unblock → empty).
+- Full Maestro run (Profile tab badge and new routes) was **stopped by Claude Code for low memory** (1.8 GB free) during flow 12. Flows 1–11 had finished with no failed step: Auth session, Change password, Close and restore account, Delete account, Group push offer, Groups admins, Groups create, Groups discussion, Groups invites, Groups join, Groups limit. Not run: Lou's updates (stopped), Moderation (**changed in this task**: Remove post through the decision panel, then Your reports), and the rest of the suite.
+- Second run of the rest (human: "yes rerun the flows you didn't do before"; `--exclude-tags close,delete,admins,create,discussion,invites,limit,safety`, run `2026-12-16_205617`, after `npx supabase db reset`) was **again stopped for low memory**, during Large text. Done with no failed step: Auth session, Change password, Group push offer, Groups join (these four again, they share tags), Lou's updates, Groups unread counts, Health, Home, Journal. **Groups picture failed** at "Testing group picture reports from Maestro." in the queue: Groups join also reports Morning Psalms, so the queue now shows one card with both reasons, each in quotes, and the flow still used the old confirm dialog. Fixed the flow, not the app: reasons matched with or without quotes, Remove picture through the decision panel; `moderation.yaml` matches its reason the same way. Not run yet: Groups picture (fixed), Large text, Saved studies, Moderation, Notifications, Password reset, I did it, Profile links, Profile, Reader, Sign up, Social sign-in, Specials, Streak, Themes, Launch.
+- Batches (human: "yes run them in batches"; small `--include-tags` runs, one after another):
+  - Batch 1 (`2026-12-16_212830`): **Groups picture passed** (fixed flow, 235 steps). Large text failed at 'Welcome Alice.*': it needs the Groups discussion flow's post (order dependency, not this task). Saved studies was cut off by my own `timeout`, which left study dates shifted 10 days back.
+  - Batch 2 (`2026-12-16_213835`): **Moderation passed** (3m 35s; Remove post through the decision panel with a note, then Alice's Your reports shows the note and "A moderator removed this post. Thank you for reporting it."). Saved studies failed on the shifted dates ("Today's study isn't ready yet"); `npx supabase db reset` fixed the environment.
+  - Then, after the reset, one script ran the rest in order with no time limit, all passed except one: Saved studies and My Studies; Notifications; Streak; Change password; Password reset; Sign up; Profile links; I did it; Reader; Social sign-in and Terms; Specials; Themes; Auth session; Health; Launch; Groups discussion; Large text (after Groups discussion, 2m 55s). **Profile failed** at the system photo picker: it opened showing "No photos yet" (the emulator hadn't indexed the test photo Maestro had just added; screenshot `artifacts/maestro/2026-12-16_220418/Profile/screenshots/step-076-assertCondition-Photo_taken_on.png`). The same picker step passed in Groups picture. Re-run alone (`2026-12-16_224143`): Profile links passed, Profile failed the same way; the media store does hold the photo (`content query` shows `avatar-test-photo.png`), so the picker's own index is stale. A third run after restarting the picker services was **stopped by Claude Code for low memory**, along with Metro 8082; I stopped my leftover processes. Profile is still unproven on the emulator (photo picker), not an app change: 6.1ab touched only Profile's Safety rows, which Profile links and Safety cover.
+- 2026-12-17 re-runs (Metro restarted with the human's OK): `--include-tags profile --exclude-tags close,delete` twice (the second after `pm clear com.google.android.photopicker` on the emulator) → Profile links passed both times, **Profile failed both times** at the same picker step ("No photos yet", although the media store lists `avatar-test-photo.png`, not pending). `--include-tags pictures` straight after → **Groups picture passed** (same picker step). Then by hand, as Bob (Maestro CLI): Profile → Edit profile → Choose photo → the picker **shows the test photo**; closed it without picking, so Bob's seeded profile is unchanged. Profile → Safety (Your reports, Blocked people) shows. So the app's photo button works; the Profile flow meets the picker before its index catches up. Proposed fix (not made): in `subflows/set-avatar.yaml`, if "No photos yet" shows, close the picker and open it again once. That changes a shared subflow, so by the e2e rule it needs a full run; left for the human to decide.
+- 2026-12-17 full Maestro run (human: "we didn't complete the previous emulator flows, can you do them now?", then "if you are running out of memory, manage that so the emulator doesn't get stuck. try to finish all the emulator flows in one go"):
+  - Flow fix: `subflows/set-avatar.yaml` wraps the picker step in a `retry` (at most 2): if Edit profile's button is gone (the picker is open, e.g. "No photos yet"), go back and open the picker again. A shared subflow, so the full run.
+  - First attempt (`2026-12-17_034857`) stopped by me: free RAM fell to 0.5 GB during the first flow, the emulator showed "System UI isn't responding" and every flow failed at launch (environment). Memory measures for the second attempt: emulator restarted; `settings put global hide_error_dialogs 1` on the emulator (test device only) so a slow moment can't leave a blocking dialog; Supabase Studio stopped for the run (restarted after; the local Supabase MCP was down meanwhile); the bundle loaded once before the run; a watchdog that taps Wait on any "isn't responding" dialog and reports low memory. No low-memory alert or dialog afterwards.
+  - Full run (`2026-12-17_040635`, after `npx supabase db reset`) → **31/34 passed in one go**, Profile included (the picker step passed). Failed: Lou's updates, Groups picture, Moderation.
+    - Moderation: the decision panel's Remove button was below the screen (the queue now holds Groups join's group report and another post report above it). Flow fix: `scrollUntilVisible` before tapping it, as Groups picture and Safety already do.
+    - Groups picture: the app was gone (home screen) when the picker should have shown; logcat had rolled over, cause unknown. Passed on rerun.
+    - Lou's updates: the Facebook reel didn't start on its own. The flow centred the card's small "Facebook · Reel" line, which pushed the tall post's top off the screen: 1,431 of about 2,400 px visible, under the feed's 70% "in view" threshold, so the YouTube post below was the topmost in view. Flow fix: centre the whole video card (`feed-post-0-video`), as a person looking at the reel would.
+  - Reruns after `npx supabase db reset`: `--include-tags lou,pictures,moderation` (`2026-12-17_054938`) → Groups picture, Moderation (fixed), Safety passed; Lou's updates failed again (reel, before the flow fix). `--include-tags lou` after the fix and another reset → **Lou's updates passed** (6m 31s). Every flow now has a passing result.
+  - Screenshots checked: `avatar-crop` (the crop screen after the picker), `groups-lou-facebook-playing-light` (the reel playing inline), `moderation-decision-remove-light`.
+  - Noted, not changed (app behaviour, the human's call): when a tall reel is only partly on screen (under 70% of the post), the video in the next post can start instead of it.
+- Screenshots checked (`artifacts/screens/`): `moderation-decision-keep-light/dark` (panel, quick reason chosen, reason box), `profile-safety-light/dark` (Safety section, "1 update" with badge, Profile tab badge), `your-reports-open-light` (Under review), `your-reports-decided-light/dark` (New, No action, the reason under "Why"), `blocked-people-light/dark`, `blocked-people-empty-light`.
+Device check (human, after the re-run and the cloud dev steps below):
+1. As a member, report a post in a group → Profile → Safety → Your reports shows it Under review   [ ] Android  [ ] iPhone
+2. As a moderator (Nadun or Lou), Profile → Safety → Moderation → Keep post without a reason → "Write a reason, or tap one above."; tap a quick reason → Keep post   [ ] Android  [ ] iPhone
+3. The reporter's phone gets "A moderator reviewed your report"; tapping it opens Your reports with "Kept up" and the reason; the badge on Profile clears after opening it   [ ] Android  [ ] iPhone
+4. Report another post; the moderator taps Remove post with a message → the reporter sees "Removed" and the message; the author sees their post greyed with the notice and only Delete under More; other members don't see it   [ ] Android  [ ] iPhone
+5. Notifications → Reports → Report updates off, then repeat 4 → no push, but Your reports still updates   [ ] Android
+6. Block someone from a post → Profile → Safety → Blocked people lists them; their posts and the replies under their posts are gone from your group; Unblock → they come back   [ ] Android  [ ] iPhone
+7. The decision panel and the new screens feel smooth (fade-in, unblock fade-out), OK with Reduce Motion on   [ ] Android  [ ] iPhone
+Not verified / risks:
+- Cloud dev now has the migration and the new function (2026-12-17), so the older-build limits below apply there from now on, until a new test build is installed.
+- Older builds (2.8.0 APK, TestFlight 13): after the migration, their Dismiss gets `REASON_REQUIRED` (Hide post and Mark handled still work), and an author's removed post shows to them as normal (no notice). A new test build fixes both.
+- Push delivery itself needs a real phone (no push service locally); covered by Deno tests and the SQL trigger tests.
+- Cloud dev (2026-12-17, human: "yes push to cloud dev and deploy the function"): `npx supabase db push --remote` applied `20261216082947_report_outcomes.sql` and `20261216105004_content_filter.sql` to xhmakrtnbroeiygeyghq (dry run first listed exactly these two; afterwards "Remote database is up to date"). `npx supabase functions deploy notify-group-post --remote` → deployed, ACTIVE, version 15.
+Next: a new test build for the device check.
+
 ### 2026-12-16 · 6.1aa Close an account, deleted after 30 days, restorable until then · AWAITING DEVICE CHECK
 The human: a closed account should be restorable for a while, with memberships, posts and replies back; after the store feasibility check: 30 days, keep both choices, OK to email, the ministry has confirmed; "Go ahead with replies hidden." (others' replies under a closed person's post are hidden too). Plan approved 2026-12-16.
 Changed:
@@ -70,6 +333,8 @@ Cloud dev (the human's OK, 2026-12-16: "yes do those four steps"):
 4. Vault `purge_closed_accounts_url` (the project's function URL) and `purge_closed_accounts_secret` (the same value) created.
 - End to end: `private.call_purge_closed_accounts()` fired once by hand → 200 `{deleted: 0, failed: 0, confirmed: 0, reminded: 0, remindFailed: 0}`, so the Vault secret matches the function's.
 Next: the device check on the Pixel (above). The first real emails come from step 1 of it.
+
+Moderators on cloud dev (2026-12-16, the human's request): there were none (0 of 6 profiles). Set by sign-in email with SETUP step 3 (now email-based): Nadun and Lou Fortier → `is_moderator = true`; both matched, and a recount shows 2 moderators of 6 profiles. Report emails now go to both, and both see Profile → Moderation after reopening the app.
 
 ### 2026-12-16 · 6.1z Five groups a person can own · AWAITING DEVICE CHECK
 The human: "Change the max number of groups a user can create to 5. Create the appropriate UI features so the user knows his limit especially when he's about to create one".

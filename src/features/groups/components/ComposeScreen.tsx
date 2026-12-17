@@ -21,6 +21,8 @@ import { postKindParam, type PostKind } from '@/features/groups/lib/postKind';
 import { charCount, postBodyProblem } from '@/features/groups/schemas';
 import { StudyLinkPicker } from '@/features/journal/components/StudyLinkPicker';
 import { ComposeLinkPreview } from '@/features/links/components/ComposeLinkPreview';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { isOfflineError, postErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -117,6 +119,8 @@ function Composer({
   const [body, setBody] = useState(editing?.body ?? '');
   const [studyId, setStudyId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // 6.1ac: words or links that aren't allowed are named under the box, and Post stays off.
+  const content = useContentCheck(body);
   const busy = create.isPending || edit.isPending;
   const failure = create.error ?? edit.error;
   const parentName = parent
@@ -132,7 +136,7 @@ function Composer({
   const submit = () => {
     const check = postBodyProblem(body);
     setProblem(check);
-    if (check || busy) return;
+    if (check || busy || content) return;
     const done = { onSuccess: leave };
     if (editing) {
       edit.mutate({ postId: editing.id, body }, done);
@@ -181,6 +185,7 @@ function Composer({
         }
         minHeight={COMPOSE_MIN_HEIGHT}
       />
+      <ContentWarning testID="compose-warning" problem={content} />
       {updates ? <ComposeLinkPreview body={body} /> : null}
       {editing ? (
         <Text style={[typography.caption, { color: colors.textMuted }]}>
@@ -201,6 +206,7 @@ function Composer({
           testID="compose-submit"
           label={editing ? 'Save changes' : parent ? 'Send reply' : NEW_POST[kind].submit}
           busy={busy}
+          disabled={content !== null}
           onPress={submit}
         />
         <Button testID="compose-cancel" variant="secondary" label="Cancel" onPress={leave} />

@@ -172,6 +172,13 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // 6.1i: no unread posts anywhere, and marking a tab read works.
     group_unread_counts: { data: [], error: null },
     mark_group_read: { data: null, error: null },
+    // 6.1ab: nothing reported or blocked yet (the tab bar and Profile ask on every screen).
+    my_reports: { data: [], error: null },
+    mark_reports_seen: { data: 0, error: null },
+    my_blocked_people: { data: [], error: null },
+    // 6.1ac: no blocked terms or sites unless a test adds them (forms ask as people type).
+    content_rules: { data: [], error: null },
+    check_links: { data: [], error: null },
   };
   const rpc = jest.fn(async (name: string, args?: Record<string, unknown>) => {
     // 6.1aa: restore_account opens a closed account (NOT_CLOSED otherwise), like the server.

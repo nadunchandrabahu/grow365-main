@@ -83,6 +83,7 @@ type PostRow = {
   created_at: string;
   edited_at: string | null;
   removed_at?: string | null;
+  hidden_at?: string | null;
 };
 const row = (overrides: Partial<PostRow> & Pick<PostRow, 'id' | 'author_id'>): PostRow => ({
   group_id: GROUP.id,
@@ -815,6 +816,92 @@ describe('writing to the group', () => {
   });
 });
 
+describe('the content filter while writing (6.1ac)', () => {
+  const WAIT = { timeout: 3000 };
+
+  it('names a disguised word, masked, and keeps Post off until it’s changed', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'darn', match: 'word' }], error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Your message'), 'Well, D.A.R.N it');
+    expect(
+      await screen.findByText('Please change “d***”. Words like this aren’t allowed in Grow365.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    expect(rpcCalls('create_group_post')).toEqual([]);
+
+    await fireEvent.changeText(screen.getByLabelText('Your message'), 'Darning socks tonight.');
+    await waitFor(() => expect(screen.queryByTestId('compose-warning')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('asks about a pasted link once typing pauses, and says why it isn’t allowed', async () => {
+    fake.rpcResults.check_links = { data: [{ host: 'bit.ly', reason: 'shortener' }], error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Your message'), 'See https://bit.ly/abc');
+    expect(
+      await screen.findByText(
+        'Shortened links like bit.ly hide where they go. Paste the full link instead.',
+        {},
+        WAIT,
+      ),
+    ).toBeOnTheScreen();
+    expect(rpcCalls('check_links')).toEqual([{ p_hosts: ['bit.ly'] }]);
+    expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled();
+
+    // Taking the link out clears the warning at once.
+    await fireEvent.changeText(screen.getByLabelText('Your message'), 'See you Sunday.');
+    await waitFor(() => expect(screen.queryByTestId('compose-warning')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+
+  it('names a blocked site, and asks about each set of sites only once', async () => {
+    fake.rpcResults.check_links = { data: [{ host: 'pornhub.com', reason: 'adult' }], error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    const box = await screen.findByLabelText('Your message');
+    await fireEvent.changeText(box, 'go to pornhub dot com');
+    expect(
+      await screen.findByText(
+        'Links to pornhub.com aren’t allowed in Grow365. Please remove it.',
+        {},
+        WAIT,
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.changeText(box, 'go to pornhub dot com now');
+    // renderRouter runs on Jest's fake clock.
+    await act(async () => {
+      jest.advanceTimersByTime(900);
+    });
+    expect(rpcCalls('check_links')).toEqual([{ p_hosts: ['pornhub.com'] }]);
+  });
+
+  it('shows no warning without the list (offline), and the server’s answer instead', async () => {
+    fake.rpcResults.content_rules = { data: null, error: OFFLINE };
+    fake.rpcResults.create_group_post = {
+      data: null,
+      error: { message: 'BLOCKED_LINK', code: 'P0001', details: '', hint: '' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Your message'), 'darn it');
+    await fireEvent.press(screen.getByRole('button', { name: 'Post' }));
+    expect(
+      await screen.findByText(
+        'Your post links to a site that isn’t allowed in Grow365. Remove the link and try again.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId('compose-warning')).toBeNull();
+  });
+
+  it('checks a reply too', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'fuck', match: 'anywhere' }], error: null };
+    await openHome();
+    await fireEvent.press(within(screen.getByTestId('feed-post-0')).getByRole('button', { name: /^Reply/ }));
+    await fireEvent.changeText(await screen.findByLabelText('Your reply'), 'f u c k');
+    expect(await screen.findByTestId('compose-warning')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled();
+  });
+});
+
 describe('a post’s More sheet (Report, Block, Delete)', () => {
   it('offers Report and Block on someone else’s post, not Delete', async () => {
     await openHome();
@@ -1099,6 +1186,32 @@ const removeCarolsPost = () => {
     p.id === ID(32) ? { ...p, body: '', removed_at: '2026-11-30T12:00:00+00:00' } : p,
   );
 };
+
+describe('the author’s own post a moderator removed (6.1ab)', () => {
+  it('shows it greyed with the notice, with no Reply or Edit, and still a More button', async () => {
+    posts = [
+      row({
+        id: ID(39),
+        author_id: ME,
+        body: 'Something I shouldn’t have said.',
+        created_at: '2026-11-30T11:58:00+00:00',
+        hidden_at: '2026-11-30T11:59:00+00:00',
+      }),
+      ...posts,
+    ];
+    await openHome();
+    expect(screen.getByText('Something I shouldn’t have said.')).toBeOnTheScreen();
+    expect(screen.getByTestId('feed-post-0-hidden')).toHaveProp(
+      'accessibilityLabel',
+      'Removed by a moderator because it broke the community guidelines. Only you can see it.',
+    );
+    expect(screen.queryByTestId('feed-post-0-reply')).toBeNull();
+    expect(screen.queryByTestId('feed-post-0-edit')).toBeNull();
+    expect(screen.getByTestId('feed-post-0-more')).toBeOnTheScreen();
+    // Other posts are untouched.
+    expect(screen.queryByTestId('feed-post-1-hidden')).toBeNull();
+  });
+});
 
 describe('group admins and deleted-by-an-admin posts (6.1b)', () => {
   it('shows a post an admin deleted as a placeholder, with its replies and no actions', async () => {
@@ -2736,6 +2849,31 @@ describe('owner tools', () => {
         },
       ]),
     );
+  });
+
+  it('names a word that isn’t allowed in a changed name, and keeps Save off (6.1ac)', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'shit', match: 'word' }], error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/edit/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Group name'), 'Sh!t Psalms');
+    expect(await screen.findByTestId('edit-group-name-warning')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(rpcCalls('update_group')).toEqual([]);
+  });
+
+  it('explains a change the server refuses for a link (6.1ac)', async () => {
+    fake.rpcResults.update_group = {
+      data: null,
+      error: { message: 'BLOCKED_LINK', code: 'P0001', details: '', hint: '' },
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/edit/${GROUP.id}` });
+    await fireEvent.changeText(await screen.findByLabelText('Group name'), 'Morning Psalms Club');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        'The name or description links to a site that isn’t allowed in Grow365. Remove the link and try again.',
+      ),
+    ).toBeOnTheScreen();
   });
 
   it('checks the name before saving', async () => {

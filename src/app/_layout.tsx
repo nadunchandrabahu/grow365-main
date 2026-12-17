@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 
 import { EnvErrorScreen } from '@/components/EnvErrorScreen';
 import { ThemedStack } from '@/components/ThemedStack';
+import { useHeaderOptions } from '@/components/useHeaderOptions';
 import { AuthProvider, useAuth } from '@/features/auth/components/AuthProvider';
 import { NotificationsRoot } from '@/features/notifications/components/NotificationsRoot';
 import { ThemeSync } from '@/features/settings/api/theme';
@@ -68,11 +69,12 @@ function SignedInOrOut() {
 
 /**
  * Route guards (tasks 1.2, 1.3): signed-out users only reach the (auth) group and signed-in users
- * only the (app) group. A screen whose guard turns false is left at once and its history is
- * dropped, so Back can't return to it.
+ * only the (app) group; the legal pages are open to both. A screen whose guard turns false is
+ * left at once and its history is dropped, so Back can't return to it.
  */
 function GuardedStack() {
   const { status, recovering } = useAuth();
+  const headerOptions = useHeaderOptions();
   if (status === 'loading') return null;
   // A password-recovery session stays in the auth screens until the new password is saved.
   const signedIn = status === 'signedIn' && !recovering;
@@ -92,6 +94,8 @@ function GuardedStack() {
         <Stack.Protected guard={!signedIn} redirectTo="/">
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
+        {/* The legal pages built into the app open signed in (Profile) or out (sign-up). */}
+        <Stack.Screen name="legal/[page]" options={headerOptions} />
       </ThemedStack>
     </>
   );

@@ -62,7 +62,8 @@ import { bookmarkErrorMessage, isOfflineError, studyErrorMessage } from '@/lib/e
 import { specialName } from '@/lib/specials';
 import { useTheme, withAlpha } from '@/theme';
 
-const APP_LOGO = require('../../../../assets/images/placeholder/icon.png') as number;
+// The app icon's artwork (scripts/make-icons.cjs), shown as a rounded tile.
+const APP_LOGO = require('../../../../assets/images/app-icon/logo.png') as number;
 const LOGO_SIZE = 88;
 /** The opening line: a short orange segment travelling along a faint track. */
 const LINE_WIDTH = 132;
@@ -1104,8 +1105,8 @@ function OpeningScreen({
             style={[
               styles.logo,
               { borderRadius: radii.xl },
-              // Over a photo a faint edge sets the logo apart; on the brand blue it would only
-              // outline an empty square, since the logo's own ground is that blue.
+              // Over a photo a faint edge sets the logo apart; on the plain brand blue the tile's
+              // brighter blue already stands out.
               coverUrl
                 ? {
                     borderWidth: StyleSheet.hairlineWidth,

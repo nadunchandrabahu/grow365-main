@@ -3,7 +3,7 @@
 -- them through RLS (PostgREST or Realtime), and hiding settles open reports about those replies.
 -- Bodies run as the server at T = 2026-11-18 13:30 UTC.
 begin;
-select plan(11);
+select plan(12);
 
 select tests.create_grow365_user('olive', 'Olive', 'UTC');
 select tests.create_grow365_user('mia', 'Mia', 'UTC');
@@ -77,10 +77,19 @@ select results_eq(
   $$ values ('actioned'::text, pg_temp.u('mod')) $$,
   'the open report about the reply is settled too');
 
-select tests.authenticate_as('mia');
+select tests.authenticate_as('olive');
 select is(
   (select count(*)::int from public.group_posts where id in (select id from x where name in ('q', 'q-r'))),
   0, 'members no longer read the hidden post or its reply');
+select tests.clear_authentication();
+reset role;
+
+-- 6.1ab: its author still reads her own hidden post (the app shows the notice), not the reply.
+select tests.authenticate_as('mia');
+select results_eq(
+  $$ select x.name from x join public.group_posts gp using (id) where x.name in ('q', 'q-r') $$,
+  $$ values ('q'::text) $$,
+  'the author reads only her own hidden post, not the hidden reply under it');
 select tests.clear_authentication();
 reset role;
 

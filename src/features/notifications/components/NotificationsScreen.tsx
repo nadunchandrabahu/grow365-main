@@ -186,6 +186,16 @@ function Settings({
         />
       </Section>
 
+      <Section title="Reports">
+        <SwitchRow
+          testID="notifications-report-updates"
+          label="Report updates"
+          description="When a moderator decides on something you reported. It doesn’t say what."
+          value={prefs.reportUpdates}
+          onValueChange={(reportUpdates) => change({ reportUpdates })}
+        />
+      </Section>
+
       {save.isError ? (
         <Text
           testID="notifications-save-error"

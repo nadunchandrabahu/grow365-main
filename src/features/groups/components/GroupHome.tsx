@@ -227,7 +227,7 @@ export function GroupHome({
       prayed={!reply && post.kind === 'prayer' && 'prayed' in post ? post.prayed : null}
       practice={!reply && 'practice' in post ? post.practice : null}
       onPray={
-        !reply && post.kind === 'prayer' && post.removedAt === null
+        !reply && post.kind === 'prayer' && post.removedAt === null && post.hiddenAt === null
           ? (prayed: boolean) => setPrayed.mutate({ postId: post.id, prayed })
           : undefined
       }
@@ -240,13 +240,14 @@ export function GroupHome({
       canEdit={
         post.authorId === me &&
         post.removedAt === null &&
+        post.hiddenAt === null &&
         withinMinutes(new Date(post.createdAt), current, GROUP_LIMITS.editWindowMinutes)
       }
       richLinks={updates}
       onAuthor={() => openPerson(post.authorId)}
       onStudy={() => post.studyId && openStudy(post.studyId)}
       onReply={
-        reply || updates || post.removedAt !== null
+        reply || updates || post.removedAt !== null || post.hiddenAt !== null
           ? undefined
           : () => compose({ parentId: post.id })
       }

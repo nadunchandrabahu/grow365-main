@@ -256,6 +256,18 @@ describe('Edit profile: name (task 5.1)', () => {
     ]);
   });
 
+  it('names a word that isn’t allowed and keeps Save off (6.1ac)', async () => {
+    fake.rpcResults.content_rules = { data: [{ term: 'bitch', match: 'prefix' }], error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'B!tchy Bob');
+    expect(
+      await screen.findByText('Please change “b****”. Words like this aren’t allowed in Grow365.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(profileUpdates()).toEqual([]);
+  });
+
   it('checks the name before sending it', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
 
@@ -270,6 +282,14 @@ describe('Edit profile: name (task 5.1)', () => {
     [
       { message: 'INVALID_DISPLAY_NAME', code: 'P0001' },
       'Use 1 to 40 letters, numbers or punctuation.',
+    ],
+    [
+      { message: 'BLOCKED_CONTENT', code: 'P0001' },
+      'Your name includes words this community doesn’t allow. Choose another name.',
+    ],
+    [
+      { message: 'BLOCKED_LINK', code: 'P0001' },
+      'Names can’t include links to sites that aren’t allowed. Choose another name.',
     ],
     [OFFLINE, 'You’re offline. Connect, then save your name again.'],
     [{ message: 'boom', code: 'XX000' }, 'Your name wasn’t saved. Try again.'],

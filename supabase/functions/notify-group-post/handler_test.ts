@@ -2,6 +2,7 @@ import { assertEquals } from 'jsr:@std/assert@1.0.13';
 
 import {
   createNotifyGroupPostHandler,
+  type DecidedReport,
   type GroupPost,
   type NotifyGroupPostDeps,
   type PendingTicket,
@@ -54,6 +55,53 @@ const PRACTICE_POSTS: GroupPost[] = [
   },
 ];
 
+// 6.1ab: reports a moderator decided. amy made two (one push), cal turned report updates off, dee
+// reported something the moderator decided on as themselves (dee is that moderator), and bob's is
+// still open.
+const R = (n: number) => `00000000-0000-4000-8000-0000000000e${n}`;
+// They were about a person and kept up, so nobody's post or picture was taken down.
+const ABOUT = { targetType: 'user' as const, targetId: 'eve', outcome: 'kept' };
+const REPORTS: DecidedReport[] = [
+  { id: R(1), reporterId: 'amy', open: false, decidedBy: 'dee', ...ABOUT },
+  { id: R(2), reporterId: 'amy', open: false, decidedBy: 'dee', ...ABOUT },
+  { id: R(3), reporterId: 'cal', open: false, decidedBy: 'dee', ...ABOUT },
+  { id: R(4), reporterId: 'dee', open: false, decidedBy: 'dee', ...ABOUT },
+  { id: R(5), reporterId: 'bob', open: true, decidedBy: null, ...ABOUT, outcome: null },
+];
+
+// 6.1ae: things a moderator (dee) took down. amy and cal reported bob's question (POST); amy
+// reported a reply by bob; amy reported the group's picture (owner bob, admins dee and fay).
+const REPLY_ID = '00000000-0000-4000-8000-0000000000b9';
+const REPLY: GroupPost = { ...POST, id: REPLY_ID, body: 'A reply', isReply: true };
+const takenDown = (n: number, over: Partial<DecidedReport>): DecidedReport => ({
+  id: `00000000-0000-4000-8000-0000000000f${n}`,
+  reporterId: 'amy',
+  open: false,
+  decidedBy: 'dee',
+  targetType: 'post',
+  targetId: POST_ID,
+  outcome: 'removed',
+  ...over,
+});
+const POST_REMOVED_1 = takenDown(1, {});
+const POST_REMOVED_2 = takenDown(2, { reporterId: 'cal' });
+const REPLY_REMOVED = takenDown(3, { targetId: REPLY_ID });
+const PICTURE_REMOVED = takenDown(4, {
+  targetType: 'group',
+  targetId: GROUP_ID,
+  outcome: 'picture_removed',
+});
+const POST_KEPT = takenDown(5, { outcome: 'kept' });
+const POST_DEALT_WITH = takenDown(6, { outcome: 'action_taken' });
+const TAKEN_DOWN = [
+  POST_REMOVED_1,
+  POST_REMOVED_2,
+  REPLY_REMOVED,
+  PICTURE_REMOVED,
+  POST_KEPT,
+  POST_DEALT_WITH,
+];
+
 type World = {
   removed: string[];
   saved: PendingTicket[];
@@ -86,7 +134,7 @@ function setup(
       if (url.endsWith('/send')) return Promise.resolve(Response.json({ data: expoTickets(body) }));
       return Promise.resolve(Response.json({ data: {} }));
     },
-    getPost: (id) => Promise.resolve(id === POST_ID ? POST : null),
+    getPost: (id) => Promise.resolve(id === POST_ID ? POST : id === REPLY_ID ? REPLY : null),
     getPracticePosts: (id) => Promise.resolve(id === PRACTICE_ID ? PRACTICE_POSTS : []),
     getGroupName: () => Promise.resolve('Morning Psalms'),
     getAuthorName: () => Promise.resolve('Bob'),
@@ -102,6 +150,10 @@ function setup(
         { userId: 'dee', groupMessages: true, groupQuestions: false, groupPrayer: false },
       ]),
     getBlockersOf: () => Promise.resolve([]),
+    getReports: (ids) =>
+      Promise.resolve([...REPORTS, ...TAKEN_DOWN].filter((r) => ids.includes(r.id))),
+    getGroupManagers: (id) => Promise.resolve(id === GROUP_ID ? ['bob', 'dee', 'fay'] : []),
+    getReportUpdatesOff: (ids) => Promise.resolve(['cal'].filter((id) => ids.includes(id))),
     getTokens: (ids) =>
       Promise.resolve(
         [
@@ -109,6 +161,7 @@ function setup(
           { userId: 'amy', token: 'T-amy', platform: 'ios' as const },
           { userId: 'cal', token: 'T-cal', platform: 'android' as const },
           { userId: 'dee', token: 'T-dee', platform: 'android' as const },
+          { userId: 'fay', token: 'T-fay', platform: 'ios' as const },
         ].filter((t) => ids.includes(t.userId)),
       ),
     removeTokens: (tokens) => {
@@ -548,4 +601,159 @@ Deno.test('an "I did it" nobody wants to hear about sends nothing', async () => 
   });
   const res = await json(await handler(call({ practice_id: PRACTICE_ID })));
   assertEquals(res.body, { sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' });
+});
+
+// Report decisions (6.1ab) ---------------------------------------------------------------------
+Deno.test(
+  'tells each reporter once that a moderator reviewed their report, and nothing more',
+  async () => {
+    const { handler, world } = setup();
+    const res = await json(await handler(call({ report_ids: [R(1), R(2), R(3), R(4), R(5)] })));
+    assertEquals(res, { status: 200, body: { sent: 1, failed: 0, removed: 0 } });
+    const messages = world.sentBodies[0] as Record<string, unknown>[];
+    // Not cal (report updates off), not dee (decided it), not bob (still open).
+    assertEquals(
+      messages.map((m) => m.to),
+      ['T-amy'],
+    );
+    assertEquals(messages[0].title, 'A moderator reviewed your report');
+    assertEquals(messages[0].body, 'Tap to see what was decided.');
+    assertEquals(messages[0].data, { kind: 'report-decided' });
+    assertEquals(messages[0].channelId, 'report-updates');
+  },
+);
+
+Deno.test('a report decision with nobody to tell sends nothing', async () => {
+  const { handler, world } = setup();
+  const res = await json(await handler(call({ report_ids: [R(3), R(4), R(5)] })));
+  assertEquals(res, { status: 200, body: { sent: 0, failed: 0, skipped: 'NO_RECIPIENTS' } });
+  assertEquals(world.sentBodies, []);
+});
+
+Deno.test('report ids must be a non-empty list of at most 500 uuids', async () => {
+  const { handler } = setup();
+  const many = Array.from({ length: 501 }, () => R(1));
+  for (const body of [
+    { report_ids: [] },
+    { report_ids: ['nope'] },
+    { report_ids: R(1) },
+    { report_ids: many },
+  ]) {
+    const res = await json(await handler(call(body)));
+    assertEquals(res.status, 422);
+    assertEquals(res.body.error.code, 'INVALID_INPUT');
+  }
+});
+
+Deno.test('a failed report lookup answers 500 and logs no names', async () => {
+  const { handler, world } = setup({ getReports: () => Promise.reject(new Error('down')) });
+  const res = await json(await handler(call({ report_ids: [R(1)] })));
+  assertEquals(res.status, 500);
+  assertEquals(res.body.error.code, 'LOOKUP_FAILED');
+  assertEquals(world.logs, [{ event: 'lookup_failed', step: 'reports' }]);
+});
+
+// Taken down (6.1ae) -------------------------------------------------------------------------------
+type Msg = Record<string, unknown>;
+const allMessages = (world: World) => (world.sentBodies as Msg[][]).flat();
+
+Deno.test('a removed post tells its author once, and still tells the reporters', async () => {
+  const { handler, world } = setup();
+  const res = await json(
+    await handler(call({ report_ids: [POST_REMOVED_1.id, POST_REMOVED_2.id] })),
+  );
+  assertEquals(res.status, 200);
+  const messages = allMessages(world);
+  const toBob = messages.filter((m) => m.to === 'T-bob');
+  assertEquals(toBob.length, 1, 'two reports on one post: one push to its author');
+  assertEquals(toBob[0].title, 'A moderator removed your post');
+  assertEquals(toBob[0].body, 'It broke the community guidelines. Tap to see it.');
+  assertEquals(toBob[0].data, {
+    kind: 'group-post',
+    groupId: GROUP_ID,
+    postId: POST_ID,
+    tab: 'question',
+  });
+  assertEquals(toBob[0].channelId, 'moderator-notices');
+  // amy hears the usual report update; cal turned report updates off.
+  assertEquals(
+    messages.filter((m) => m.title === 'A moderator reviewed your report').map((m) => m.to),
+    ['T-amy'],
+  );
+  assertEquals(res.body, { sent: 2, failed: 0, removed: 0 });
+});
+
+Deno.test('the author hears even with report updates off (always sent)', async () => {
+  const { handler, world } = setup({
+    getReportUpdatesOff: (ids) =>
+      Promise.resolve(ids.filter((id) => ['amy', 'bob', 'cal'].includes(id))),
+  });
+  await handler(call({ report_ids: [POST_REMOVED_1.id] }));
+  const messages = allMessages(world);
+  assertEquals(
+    messages.map((m) => m.to),
+    ['T-bob'],
+  );
+  assertEquals(messages[0].title, 'A moderator removed your post');
+});
+
+Deno.test('a removed reply says "your reply" and points at the reply', async () => {
+  const { handler, world } = setup();
+  await handler(call({ report_ids: [REPLY_REMOVED.id] }));
+  const toBob = allMessages(world).filter((m) => m.to === 'T-bob');
+  assertEquals(toBob.length, 1);
+  assertEquals(toBob[0].title, 'A moderator removed your reply');
+  assertEquals((toBob[0].data as Msg).postId, REPLY_ID);
+});
+
+Deno.test(
+  "no notice when kept, only dealt with, deleted, gone, or the moderator's own",
+  async () => {
+    const cases: [string, DecidedReport, Partial<NotifyGroupPostDeps>][] = [
+      ['kept', POST_KEPT, {}],
+      ['dealt with', POST_DEALT_WITH, {}],
+      ['deleted', POST_REMOVED_1, { getPost: () => Promise.resolve({ ...POST, deleted: true }) }],
+      ['gone', POST_REMOVED_1, { getPost: () => Promise.resolve(null) }],
+      [
+        'own post',
+        POST_REMOVED_1,
+        { getReports: () => Promise.resolve([{ ...POST_REMOVED_1, decidedBy: 'bob' }]) },
+      ],
+    ];
+    for (const [label, report, over] of cases) {
+      const { handler, world } = setup(over);
+      await handler(call({ report_ids: [report.id] }));
+      assertEquals(
+        allMessages(world).filter((m) => m.channelId === 'moderator-notices'),
+        [],
+        label,
+      );
+    }
+  },
+);
+
+Deno.test(
+  'a removed group picture tells the owner and admins, not the deciding moderator',
+  async () => {
+    const { handler, world } = setup();
+    await handler(call({ report_ids: [PICTURE_REMOVED.id] }));
+    const notices = allMessages(world).filter((m) => m.channelId === 'moderator-notices');
+    // bob owns it, fay is an admin; dee is an admin too but made the decision.
+    assertEquals(notices.map((m) => m.to).sort(), ['T-bob', 'T-fay']);
+    assertEquals(notices[0].title, 'A moderator removed your group’s picture');
+    assertEquals(
+      notices[0].body,
+      'The picture of Morning Psalms broke the community guidelines. Tap to open the group.',
+    );
+    assertEquals(notices[0].data, { kind: 'group-post', groupId: GROUP_ID });
+  },
+);
+
+Deno.test('a failed group lookup answers 500 and logs no names', async () => {
+  const { handler, world } = setup({
+    getGroupManagers: () => Promise.reject(new Error('down')),
+  });
+  const res = await json(await handler(call({ report_ids: [PICTURE_REMOVED.id] })));
+  assertEquals(res.status, 500);
+  assertEquals(world.logs, [{ event: 'lookup_failed', step: 'reports' }]);
 });

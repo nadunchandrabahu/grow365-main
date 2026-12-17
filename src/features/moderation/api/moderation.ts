@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { removeReportedGroupImageFile } from '@/features/groups/api/groupImage';
 import { groupsKeys } from '@/features/groups/api/groups';
+import { invalidateSafety } from '@/features/safety/api/safety';
 import { isOfflineError } from '@/lib/errors';
 
 /**
@@ -25,6 +26,12 @@ const reportRow = z.object({
   target_text: z.string().nullable(),
   reason: z.string(),
   created_at: z.string(),
+  // 6.1ab: one row per reported thing.
+  report_count: z.number().int().min(1),
+  reasons: z.array(z.string()),
+  group_id: z.string().uuid().nullable(),
+  group_name: z.string().nullable(),
+  author_name: z.string().nullable(),
 });
 
 export type ReportKind = 'post' | 'user' | 'group';
@@ -36,6 +43,14 @@ export type OpenReport = {
   targetText: string | null;
   reason: string;
   createdAt: string;
+  /** How many people reported it (6.1ab: one decision settles them all). */
+  reportCount: number;
+  /** Every open report's reason, oldest first. */
+  reasons: string[];
+  /** A post's group, or the reported group. */
+  groupName: string | null;
+  /** Who wrote a reported post. */
+  authorName: string | null;
 };
 
 export function toOpenReports(rows: unknown): OpenReport[] {
@@ -49,10 +64,14 @@ export function toOpenReports(rows: unknown): OpenReport[] {
       targetText: row.target_text,
       reason: row.reason,
       createdAt: row.created_at,
+      reportCount: row.report_count,
+      reasons: row.reasons.length > 0 ? row.reasons : [row.reason],
+      groupName: row.group_name,
+      authorName: row.author_name,
     }));
 }
 
-/** "1 open report", "3 open reports". */
+/** "1 open report", "3 open reports" (one per reported thing since 6.1ab). */
 export function openReportsLabel(count: number): string {
   return count === 1 ? '1 open report' : `${count} open reports`;
 }
@@ -100,9 +119,11 @@ export function useOpenReports(enabled = true) {
 export type ResolveAction = 'dismiss' | 'hide_post' | 'actioned' | 'remove_group_image';
 
 /**
- * resolve_report: dismiss, hide the reported post (post reports), remove a reported group's
- * picture (group reports, 6.1c), or mark it handled. For a picture, `imagePath` is the file to
- * remove once the server has cleared it (best effort, as for every old picture).
+ * resolve_report: keep it up (dismiss: `note`, the reason, is required), remove the reported post
+ * (post reports), remove a reported group's picture (group reports, 6.1c), or mark it dealt with.
+ * `note` is the message every person who reported it sees (6.1ab); one decision settles them all.
+ * For a picture, `imagePath` is the file to remove once the server has cleared it (best effort, as
+ * for every old picture).
  */
 export function useResolveReport() {
   const { client } = useAuth();
@@ -111,22 +132,27 @@ export function useResolveReport() {
     mutationFn: async ({
       reportId,
       action,
+      note,
       imagePath = null,
     }: {
       reportId: string;
       action: ResolveAction;
+      note: string | null;
       imagePath?: string | null;
     }) => {
       const { error } = await client.rpc('resolve_report', {
         p_report_id: reportId,
         p_action: action,
+        p_note: note ?? '',
       });
       if (error) throw error;
       if (action === 'remove_group_image') await removeReportedGroupImageFile(client, imagePath);
     },
     onSuccess: () => {
-      // A hidden post leaves every feed; a removed picture leaves every list.
+      // A hidden post leaves every feed; a removed picture leaves every list; a moderator's own
+      // reports may have been settled too.
       void queryClient.invalidateQueries({ queryKey: groupsKeys.all });
+      void invalidateSafety(queryClient);
       return queryClient.invalidateQueries({ queryKey: moderationKeys.all });
     },
   });

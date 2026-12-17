@@ -1,6 +1,12 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.13';
 
-import { composePush, snippet } from './message.ts';
+import {
+  composePush,
+  composeRemovedPicturePush,
+  composeRemovedPostPush,
+  MODERATOR_NOTICES_CHANNEL,
+  snippet,
+} from './message.ts';
 
 // R9 text (task 5.4): the group's name as the title, "{author}: {first 80 characters}" as the body.
 
@@ -81,3 +87,41 @@ Deno.test(
     assertEquals(push.channelId, 'group-practice');
   },
 );
+
+// 6.1ae: a moderator took down the person's post, reply or group picture.
+Deno.test('a removed post or reply: plain words, no text or names, opens the thread', () => {
+  const post = composeRemovedPostPush({
+    id: POST.id,
+    groupId: POST.groupId,
+    tab: 'prayer',
+    isReply: false,
+  });
+  assertEquals(post, {
+    title: 'A moderator removed your post',
+    body: 'It broke the community guidelines. Tap to see it.',
+    data: { kind: 'group-post', groupId: POST.groupId, postId: POST.id, tab: 'prayer' },
+    channelId: 'moderator-notices',
+  });
+  const reply = composeRemovedPostPush({ ...POST, tab: 'message', isReply: true });
+  assertEquals(reply.title, 'A moderator removed your reply');
+  assertEquals(MODERATOR_NOTICES_CHANNEL, 'moderator-notices');
+});
+
+Deno.test('a removed group picture names the group, shortened, and opens it', () => {
+  const picture = composeRemovedPicturePush({
+    groupId: POST.groupId,
+    groupName: ' Morning Psalms ',
+  });
+  assertEquals(
+    picture.body,
+    'The picture of Morning Psalms broke the community guidelines. Tap to open the group.',
+  );
+  assertEquals(picture.data, { kind: 'group-post', groupId: POST.groupId });
+  const long = composeRemovedPicturePush({ groupId: POST.groupId, groupName: 'x'.repeat(100) });
+  assertEquals(
+    long.body,
+    `The picture of ${'x'.repeat(60)}… broke the community guidelines. Tap to open the group.`,
+  );
+  const blank = composeRemovedPicturePush({ groupId: POST.groupId, groupName: '  ' });
+  assertEquals(blank.body, 'It broke the community guidelines. Tap to open the group.');
+});

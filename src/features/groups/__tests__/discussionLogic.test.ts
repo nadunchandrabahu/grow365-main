@@ -40,6 +40,7 @@ function post(n: number, overrides: Partial<GroupPost> = {}): GroupPost {
     createdAt: `2026-11-30T0${n % 10}:00:00+00:00`,
     editedAt: null,
     removedAt: null,
+    hiddenAt: null,
     ...overrides,
   };
 }
@@ -69,9 +70,33 @@ describe('posts from the server', () => {
         createdAt: '2026-11-30T08:00:00+00:00',
         editedAt: null,
         removedAt: null,
+        hiddenAt: null,
       },
     ]);
     expect(() => toPosts([{ ...row, kind: 'poll' }])).toThrow();
+  });
+
+  it('keeps the time a moderator removed the author’s own post (6.1ab)', () => {
+    const row = {
+      id: ID(3),
+      group_id: GROUP,
+      author_id: ID(900),
+      kind: 'message',
+      study_id: null,
+      parent_id: null,
+      body: 'Something unkind.',
+      created_at: '2026-11-30T08:00:00+00:00',
+      edited_at: null,
+      removed_at: null,
+      hidden_at: '2026-11-30T10:00:00+00:00',
+    };
+    expect(toPosts([row])[0]).toEqual(
+      expect.objectContaining({
+        body: 'Something unkind.',
+        removedAt: null,
+        hiddenAt: '2026-11-30T10:00:00+00:00',
+      }),
+    );
   });
 
   it('keeps a post an admin deleted as a placeholder with no text (6.1b)', () => {

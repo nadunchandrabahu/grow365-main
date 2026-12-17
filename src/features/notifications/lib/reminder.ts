@@ -21,6 +21,11 @@ export const CHANNELS = {
   groupPrayer: 'group-prayer',
   // 6.1f: "I did it" shares (notify-group-post's channel for kind 'practice').
   groupPractice: 'group-practice',
+  // 6.1ab: a moderator decided on something the person reported (notify-group-post's report_ids).
+  reportUpdates: 'report-updates',
+  // 6.1ae: a moderator removed the person's post or reply, or their group's picture. Always sent
+  // (no switch in the app); people can silence it here in the phone's settings.
+  moderatorNotices: 'moderator-notices',
 } as const;
 
 const CHANNEL_SETTINGS = [
@@ -52,6 +57,18 @@ const CHANNEL_SETTINGS = [
     id: CHANNELS.groupPractice,
     name: 'Group “Did it”',
     description: 'When someone in your groups shares how they put a study into practice.',
+    importance: AndroidImportance.DEFAULT,
+  },
+  {
+    id: CHANNELS.reportUpdates,
+    name: 'Report updates',
+    description: 'When a moderator decides on something you reported.',
+    importance: AndroidImportance.DEFAULT,
+  },
+  {
+    id: CHANNELS.moderatorNotices,
+    name: 'Moderator notices',
+    description: 'When a moderator removes your post or your group’s picture.',
     importance: AndroidImportance.DEFAULT,
   },
 ] as const;

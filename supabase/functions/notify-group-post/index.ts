@@ -1,6 +1,6 @@
 // notify-group-post entry point: wires the database (service role) and fetch into the pure
 // handler. Called by the database through pg_net (trigger group_posts_notify_members,
-// record_practice for an "I did it", and the check-push-receipts cron job), not by users: verify_jwt = false (supabase/config.toml) and the
+// record_practice for an "I did it", trigger reports_notify_reporters (6.1ab), and the check-push-receipts cron job), not by users: verify_jwt = false (supabase/config.toml) and the
 // shared secret is checked in the handler.
 // Function secrets (locally supabase/functions/.env; on cloud `supabase secrets set`):
 // NOTIFY_GROUP_POST_SECRET, and EXPO_ACCESS_TOKEN only if the Expo account requires push security.
@@ -8,7 +8,7 @@
 import { createSupabaseContext } from 'npm:@supabase/server@1.9.2';
 
 import { chunks } from './expo.ts';
-import { createNotifyGroupPostHandler, type GroupPost } from './handler.ts';
+import { createNotifyGroupPostHandler, type DecidedReport, type GroupPost } from './handler.ts';
 import { asPostKind, threadTab } from './recipients.ts';
 
 // A group has up to 200 members; user-id lists go in the query string, so they're read 50 at a
@@ -68,6 +68,7 @@ Deno.serve(async (request) => {
         body: data.body,
         hidden: data.hidden_at !== null,
         deleted: data.deleted_at !== null,
+        isReply: data.parent_id !== null,
       };
       return post;
     },
@@ -134,6 +135,42 @@ Deno.serve(async (request) => {
           groupPrayer: p.group_prayer,
           groupPractice: p.group_practice,
         }));
+      }),
+    getReports: (ids) =>
+      inChunks(ids, async (part) => {
+        const { data, error: e } = await admin
+          .from('reports')
+          .select('id, reporter_id, status, resolved_by, target_type, target_id, outcome')
+          .in('id', part);
+        if (e) fail('reports');
+        return (data ?? []).map((r): DecidedReport => ({
+          id: r.id,
+          reporterId: r.reporter_id,
+          open: r.status === 'open',
+          decidedBy: r.resolved_by,
+          targetType: r.target_type as DecidedReport['targetType'],
+          targetId: r.target_id,
+          outcome: r.outcome,
+        }));
+      }),
+    getGroupManagers: async (groupId) => {
+      const { data, error: e } = await admin
+        .from('group_members')
+        .select('user_id')
+        .eq('group_id', groupId)
+        .in('role', ['owner', 'admin']);
+      if (e) fail('group managers');
+      return (data ?? []).map((m) => m.user_id);
+    },
+    getReportUpdatesOff: (userIds) =>
+      inChunks(userIds, async (part) => {
+        const { data, error: e } = await admin
+          .from('notification_prefs')
+          .select('user_id')
+          .eq('report_updates', false)
+          .in('user_id', part);
+        if (e) fail('report prefs');
+        return (data ?? []).map((p) => p.user_id);
       }),
     getBlockersOf: (authorId, userIds) =>
       inChunks(userIds, async (part) => {

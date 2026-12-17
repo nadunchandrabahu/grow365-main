@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
@@ -12,7 +11,7 @@ import { useSignUp } from '@/features/auth/api/authMutations';
 import { AuthScreenLayout } from '@/features/auth/components/AuthScreenLayout';
 import { signUpSchema, type SignUpValues } from '@/features/auth/schemas';
 import { authErrorMessage } from '@/lib/errors';
-import { LEGAL_URLS } from '@/lib/links';
+import { legalPath } from '@/features/legal/lib/pages';
 import { useTheme } from '@/theme';
 
 /** Create an account (task 1.3): name, email, password and the Terms; then the email code. */
@@ -99,13 +98,13 @@ export function SignUpScreen() {
             testID="sign-up-terms-link"
             variant="link"
             label="Terms of Use"
-            onPress={() => void WebBrowser.openBrowserAsync(LEGAL_URLS.terms)}
+            onPress={() => router.push(legalPath('terms'))}
           />
           <Button
             testID="sign-up-privacy-link"
             variant="link"
             label="Privacy Policy"
-            onPress={() => void WebBrowser.openBrowserAsync(LEGAL_URLS.privacy)}
+            onPress={() => router.push(legalPath('privacy'))}
           />
         </View>
       </View>

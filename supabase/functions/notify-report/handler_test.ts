@@ -2,26 +2,37 @@ import { assert, assertEquals, assertFalse, assertStringIncludes } from 'jsr:@st
 
 import { sameSecret } from '../_shared/secret.ts';
 import { BREVO_URL, parseSender, sendWithBrevo } from '../_shared/brevo.ts';
-import { composeReportEmail, formatReportTime } from './email.ts';
+import { composeDigestEmail, formatReportTime } from './email.ts';
 import {
+  cleanAddress,
   createNotifyReportHandler,
   type NotifyDeps,
-  recipients,
-  type ReportRow,
   SECRET_HEADER,
 } from './handler.ts';
 import type { ReportEmail } from './email.ts';
 
-// notify-report is pure: the database, the moderators' addresses and the email provider are
-// injected, so these tests need no network, keys or running stack. index.ts wires the real ones.
+// notify-report is pure: the moderators' addresses and the email provider are injected, so these
+// tests need no network, keys or running stack. index.ts wires the real ones. Since 6.1ad
+// (2026-12-17) the database calls it twice a day per moderator with counts only.
 
 const SECRET = 'test-webhook-secret';
-const REPORT_ID = '00000000-0000-4000-8000-0000000000a1';
-const OPEN: ReportRow = {
-  id: REPORT_ID,
-  targetType: 'post',
-  status: 'open',
-  createdAt: '2026-11-30T09:41:00+00:00',
+const MO = '00000000-0000-4000-8000-0000000000a1';
+const KIRI = '00000000-0000-4000-8000-0000000000a2';
+const ADDRESSES: Record<string, string> = { [MO]: 'Mo@Example.org ', [KIRI]: 'kiri@example.org' };
+
+const MO_DIGEST = {
+  moderator_id: MO,
+  timezone: 'UTC',
+  open_things: 3,
+  new_things: 2,
+  oldest_open_at: '2026-12-16T09:41:00.123456+00:00',
+};
+const KIRI_DIGEST = {
+  moderator_id: KIRI,
+  timezone: 'Pacific/Kiritimati',
+  open_things: 1,
+  new_things: 1,
+  oldest_open_at: '2026-12-17T02:00:00+00:00',
 };
 
 type Sent = { to: string; email: ReportEmail };
@@ -29,8 +40,7 @@ type Sent = { to: string; email: ReportEmail };
 function deps(overrides: Partial<NotifyDeps> = {}, sent: Sent[] = [], logs: unknown[] = []) {
   const base: NotifyDeps = {
     secret: SECRET,
-    getReport: (id) => Promise.resolve(id === REPORT_ID ? OPEN : null),
-    moderatorEmails: () => Promise.resolve(['mod1@example.org', 'mod2@example.org']),
+    moderatorEmail: (id) => Promise.resolve(ADDRESSES[id] ?? null),
     send: (to, email) => {
       sent.push({ to, email });
       return Promise.resolve({ ok: true, status: 201 });
@@ -46,7 +56,7 @@ function call(body: unknown, secret: string | null = SECRET, method = 'POST'): R
   return new Request('http://localhost/functions/v1/notify-report', {
     method,
     headers,
-    body: method === 'GET' ? undefined : JSON.stringify(body),
+    body: method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
 
@@ -63,137 +73,180 @@ Deno.test('refuses anything but POST', async () => {
 
 Deno.test('refuses a missing or wrong secret, and every call when none is configured', async () => {
   const sent: Sent[] = [];
-  const handler = createNotifyReportHandler(deps({}, sent));
-  for (const secret of [null, '', 'wrong', `${SECRET}x`, SECRET.slice(0, -1)]) {
-    const response = await handler(call({ report_id: REPORT_ID }, secret));
+  const body = { digests: [MO_DIGEST] };
+  for (const request of [call(body, null), call(body, 'wrong')]) {
+    const response = await createNotifyReportHandler(deps({}, sent))(request);
     assertEquals(response.status, 401);
     assertEquals(await errorCode(response), 'BAD_SECRET');
   }
-  const unconfigured = createNotifyReportHandler(deps({ secret: '' }, sent));
-  assertEquals((await unconfigured(call({ report_id: REPORT_ID }, ''))).status, 401);
-  assertEquals(sent, []);
+  const unset = await createNotifyReportHandler(deps({ secret: '' }, sent))(call(body, ''));
+  assertEquals(unset.status, 401);
+  assertEquals(sent.length, 0);
 });
 
-Deno.test('needs a report id', async () => {
-  const handler = createNotifyReportHandler(deps());
-  for (const body of [null, [], {}, { report_id: 'nope' }, { report_id: 42 }]) {
-    const response = await handler(call(body));
-    assertEquals(response.status, 422);
+Deno.test('refuses anything but a list of summaries with sane counts', async () => {
+  const bad: unknown[] = [
+    'not json',
+    {},
+    { report_id: MO },
+    { digests: [] },
+    { digests: [{ ...MO_DIGEST, moderator_id: 'nope' }] },
+    { digests: [{ ...MO_DIGEST, open_things: 0, new_things: 0 }] },
+    { digests: [{ ...MO_DIGEST, new_things: 4 }] },
+    { digests: [{ ...MO_DIGEST, new_things: -1 }] },
+    { digests: [{ ...MO_DIGEST, open_things: 1.5 }] },
+    { digests: [{ ...MO_DIGEST, oldest_open_at: 'yesterday' }] },
+    { digests: [{ ...MO_DIGEST, timezone: '' }] },
+    { digests: Array.from({ length: 501 }, () => MO_DIGEST) },
+  ];
+  const sent: Sent[] = [];
+  for (const body of bad) {
+    const response = await createNotifyReportHandler(deps({}, sent))(call(body));
+    assertEquals(response.status, 422, JSON.stringify(body).slice(0, 80));
     assertEquals(await errorCode(response), 'INVALID_INPUT');
   }
-  const broken = new Request('http://localhost/functions/v1/notify-report', {
-    method: 'POST',
-    headers: { [SECRET_HEADER]: SECRET },
-    body: '{not json',
-  });
-  assertEquals((await handler(broken)).status, 422);
+  assertEquals(sent.length, 0);
 });
 
-Deno.test('emails each moderator separately about a new open report', async () => {
+Deno.test('emails each moderator their own summary, separately', async () => {
   const sent: Sent[] = [];
-  const logs: unknown[] = [];
-  const response = await createNotifyReportHandler(deps({}, sent, logs))(
-    call({ report_id: REPORT_ID }),
+  const response = await createNotifyReportHandler(deps({}, sent))(
+    call({ digests: [MO_DIGEST, KIRI_DIGEST] }),
   );
   assertEquals(response.status, 200);
   assertEquals(await response.json(), { sent: 2, failed: 0 });
-  assertEquals(
-    sent.map((s) => s.to),
-    ['mod1@example.org', 'mod2@example.org'],
-  );
-  assertEquals(sent[0]?.email.subject, 'Grow365: a post was reported');
-  // The log never carries an address.
-  assertFalse(JSON.stringify(logs).includes('@'));
+  assertEquals(sent.map((s) => s.to).sort(), ['kiri@example.org', 'mo@example.org']);
+  const mo = sent.find((s) => s.to === 'mo@example.org');
+  assertEquals(mo?.email.subject, 'Grow365: 3 reports to review');
+  assertStringIncludes(mo?.email.text ?? '', '2 are new since your last summary');
+  const kiri = sent.find((s) => s.to === 'kiri@example.org');
+  assertEquals(kiri?.email.subject, 'Grow365: 1 report to review');
+  // Kiri's oldest report is shown in her own timezone (UTC+14): 02:00Z is 16:00 there.
+  assertStringIncludes(kiri?.email.text ?? '', '17 Dec 2026, 16:00 GMT+14');
 });
 
-Deno.test('says 404 for an unknown report and sends nothing for a settled one', async () => {
+Deno.test('one email per moderator even if listed twice', async () => {
   const sent: Sent[] = [];
-  const handler = createNotifyReportHandler(
+  const response = await createNotifyReportHandler(deps({}, sent))(
+    call({ digests: [MO_DIGEST, MO_DIGEST] }),
+  );
+  assertEquals(await response.json(), { sent: 1, failed: 0 });
+  assertEquals(sent.length, 1);
+});
+
+Deno.test('sends nothing, successfully, when email is not set up', async () => {
+  const logs: unknown[] = [];
+  const response = await createNotifyReportHandler(deps({ send: null }, [], logs))(
+    call({ digests: [MO_DIGEST] }),
+  );
+  assertEquals(response.status, 200);
+  assertEquals(await response.json(), { sent: 0, failed: 0, skipped: 'EMAIL_NOT_CONFIGURED' });
+  assertEquals(logs, [{ event: 'email_not_configured', moderators: 1 }]);
+});
+
+Deno.test('counts unreadable addresses and failed sends; 502 when nothing went', async () => {
+  const sent: Sent[] = [];
+  const logs: unknown[] = [];
+  const partly = await createNotifyReportHandler(
     deps(
       {
-        getReport: (id) =>
-          Promise.resolve(id === REPORT_ID ? { ...OPEN, status: 'dismissed' } : null),
+        moderatorEmail: (id) =>
+          id === MO
+            ? Promise.reject(new Error('auth down'))
+            : Promise.resolve(ADDRESSES[id] ?? null),
       },
       sent,
+      logs,
     ),
-  );
-  const missing = await handler(call({ report_id: '00000000-0000-4000-8000-000000000000' }));
-  assertEquals(missing.status, 404);
-  assertEquals(await errorCode(missing), 'REPORT_NOT_FOUND');
-  const settled = await handler(call({ report_id: REPORT_ID }));
-  assertEquals(await settled.json(), { sent: 0, failed: 0, skipped: 'NOT_OPEN' });
-  assertEquals(sent, []);
+  )(call({ digests: [MO_DIGEST, KIRI_DIGEST] }));
+  assertEquals(partly.status, 200);
+  assertEquals(await partly.json(), { sent: 1, failed: 1 });
+  assertEquals(logs, [{ event: 'sent', sent: 1, failed: 1, unreadable: 1, statuses: [] }]);
+
+  const failing = await createNotifyReportHandler(
+    deps({ send: () => Promise.resolve({ ok: false, status: 401 }) }),
+  )(call({ digests: [MO_DIGEST, KIRI_DIGEST] }));
+  assertEquals(failing.status, 502);
+  assertEquals(await errorCode(failing), 'SEND_FAILED');
+
+  const throwing = await createNotifyReportHandler(
+    deps({ send: () => Promise.reject(new Error('offline')) }),
+  )(call({ digests: [KIRI_DIGEST] }));
+  assertEquals(throwing.status, 502);
 });
 
-Deno.test('sends nothing, successfully, with no moderators or no email set up', async () => {
-  const none = await createNotifyReportHandler(
-    deps({ moderatorEmails: () => Promise.resolve([]) }),
-  )(call({ report_id: REPORT_ID }));
-  assertEquals(await none.json(), { sent: 0, failed: 0, skipped: 'NO_MODERATORS' });
-  const unset = await createNotifyReportHandler(deps({ send: null }))(
-    call({ report_id: REPORT_ID }),
-  );
-  assertEquals(unset.status, 200);
-  assertEquals(await unset.json(), { sent: 0, failed: 0, skipped: 'EMAIL_NOT_CONFIGURED' });
+Deno.test('logs carry counts and codes only, never addresses', async () => {
+  const logs: unknown[] = [];
+  await createNotifyReportHandler(deps({}, [], logs))(call({ digests: [MO_DIGEST, KIRI_DIGEST] }));
+  const text = JSON.stringify(logs);
+  assertFalse(text.includes('@'));
+  assertFalse(text.includes(MO));
 });
 
-Deno.test('counts partial failures, and says 502 when nothing could be sent', async () => {
-  let n = 0;
-  const flaky = createNotifyReportHandler(
-    deps({
-      send: () => {
-        n += 1;
-        return n === 1
-          ? Promise.resolve({ ok: false, status: 400 })
-          : Promise.reject(new Error('x'));
-      },
-    }),
-  );
-  const allFailed = await flaky(call({ report_id: REPORT_ID }));
-  assertEquals(allFailed.status, 502);
-  assertEquals(await errorCode(allFailed), 'SEND_FAILED');
-
-  let m = 0;
-  const half = createNotifyReportHandler(
-    deps({
-      send: () => {
-        m += 1;
-        return Promise.resolve({ ok: m === 2, status: m === 2 ? 201 : 500 });
-      },
-    }),
-  );
-  assertEquals(await (await half(call({ report_id: REPORT_ID }))).json(), { sent: 1, failed: 1 });
+Deno.test('cleanAddress: trimmed, lower-cased, real addresses only', () => {
+  assertEquals(cleanAddress(' Mo@Example.org '), 'mo@example.org');
+  assertEquals(cleanAddress('not an address'), null);
+  assertEquals(cleanAddress(null), null);
+  assertEquals(cleanAddress(undefined), null);
 });
 
-Deno.test('reports lookup failures without details', async () => {
-  const response = await createNotifyReportHandler(
-    deps({ getReport: () => Promise.reject(new Error('db down: secret stuff')) }),
-  )(call({ report_id: REPORT_ID }));
-  assertEquals(response.status, 500);
-  const text = await response.text();
-  assertStringIncludes(text, 'LOOKUP_FAILED');
-  assertFalse(text.includes('secret stuff'));
-});
-
-Deno.test('recipients: one each, cleaned, real addresses only', () => {
-  assertEquals(
-    recipients([' Mod@Example.org ', 'mod@example.org', null, undefined, '', 'not-an-email']),
-    ['mod@example.org'],
-  );
-});
-
-Deno.test('the email names the kind of report and where to look, and nothing else', () => {
-  const email = composeReportEmail('user', '2026-11-30T09:41:00Z');
-  assertEquals(email.subject, 'Grow365: a person was reported');
-  assertStringIncludes(
-    email.text,
-    'Someone reported a person in Grow365 (30 Nov 2026, 09:41 UTC).',
-  );
-  assertStringIncludes(email.text, 'within 24 hours');
-  assertStringIncludes(email.text, 'Profile, then Moderation');
+Deno.test('the summary gives counts, the oldest time and where to look, and nothing else', () => {
+  const email = composeDigestEmail({
+    timezone: 'Pacific/Honolulu',
+    openThings: 3,
+    newThings: 2,
+    oldestOpenAt: '2026-12-16T09:41:00+00:00',
+  });
+  assertEquals(email.subject, 'Grow365: 3 reports to review');
+  assertStringIncludes(email.text, '3 reported things are waiting for review in Grow365.');
+  assertStringIncludes(email.text, '2 are new since your last summary.');
+  // 09:41Z is 23:41 the day before in Honolulu (UTC-10).
+  assertStringIncludes(email.text, 'The oldest was reported on 15 Dec 2026, 23:41 GMT-10.');
+  assertStringIncludes(email.text, 'Profile, Safety, Moderation');
+  assertStringIncludes(email.text, '8:00 and 18:00');
   assertStringIncludes(email.html, '<b>Moderation</b>');
-  assertEquals(composeReportEmail('group', 'x').subject, 'Grow365: a group was reported');
-  assertEquals(formatReportTime('not a date'), 'just now');
+
+  const one = composeDigestEmail({
+    timezone: 'UTC',
+    openThings: 1,
+    newThings: 1,
+    oldestOpenAt: '2026-12-17T08:00:00Z',
+  });
+  assertEquals(one.subject, 'Grow365: 1 report to review');
+  assertStringIncludes(one.text, '1 reported thing is waiting for review in Grow365. It is new');
+
+  const allNew = composeDigestEmail({
+    ...{ timezone: 'UTC', oldestOpenAt: '2026-12-17T08:00:00Z' },
+    openThings: 2,
+    newThings: 2,
+  });
+  assertStringIncludes(allNew.text, 'All are new since your last summary.');
+  const noneNew = composeDigestEmail({
+    ...{ timezone: 'UTC', oldestOpenAt: '2026-12-17T08:00:00Z' },
+    openThings: 2,
+    newThings: 0,
+  });
+  assertStringIncludes(noneNew.text, 'None are new since your last summary.');
+  const oneNew = composeDigestEmail({
+    ...{ timezone: 'UTC', oldestOpenAt: '2026-12-17T08:00:00Z' },
+    openThings: 4,
+    newThings: 1,
+  });
+  assertStringIncludes(oneNew.text, '1 is new since your last summary.');
+});
+
+Deno.test('times: in the moderator timezone, UTC for an unknown one, across a DST change', () => {
+  assertEquals(formatReportTime('2026-12-17T02:00:00Z', 'UTC'), '17 Dec 2026, 02:00 UTC');
+  assertEquals(formatReportTime('2026-12-17T02:00:00Z', 'Not/AZone'), '17 Dec 2026, 02:00 UTC');
+  assertEquals(
+    formatReportTime('2026-03-07T13:00:00Z', 'America/New_York'),
+    '7 Mar 2026, 08:00 GMT-5',
+  );
+  assertEquals(
+    formatReportTime('2026-03-08T12:00:00Z', 'America/New_York'),
+    '8 Mar 2026, 08:00 GMT-4',
+  );
+  assertEquals(formatReportTime('not a date', 'UTC'), 'recently');
 });
 
 Deno.test('sendWithBrevo posts one message to Brevo with the key in its header', async () => {

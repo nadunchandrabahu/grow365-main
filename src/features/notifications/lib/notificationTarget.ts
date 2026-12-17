@@ -15,6 +15,8 @@ const targetSchema = z.discriminatedUnion('kind', [
     groupId: z.string().uuid(),
     tab: z.enum(POST_KINDS).optional().catch(undefined),
   }),
+  // 6.1ab: a moderator decided on something the person reported → Profile → Your reports.
+  z.object({ kind: z.literal('report-decided') }),
 ]);
 
 export type NotificationTarget = z.infer<typeof targetSchema>;

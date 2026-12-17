@@ -4,6 +4,11 @@ import { unreadBadgeText } from '@/features/groups/api/unread';
 import { GroupsUnreadWatcher } from '@/features/groups/components/GroupsUnreadWatcher';
 import { InviteOpener } from '@/features/groups/components/InviteOpener';
 import { useTabBarUnreadStore } from '@/features/groups/lib/tabBarUnread';
+import {
+  newDecisionCount,
+  useMyReports,
+  useReportDecisionRefresh,
+} from '@/features/safety/api/safety';
 import { fontFamilies, useTheme } from '@/theme';
 
 /**
@@ -12,12 +17,15 @@ import { fontFamilies, useTheme } from '@/theme';
  * draws its own background). Brand colours and Lexend where the platform allows them.
  * InviteOpener (task 6.1d) opens a group invite link once the tabs are up.
  * Groups carries a red count of new posts in groups that aren't muted (6.1i), "99+" past 99,
- * and nothing at all at zero.
+ * and nothing at all at zero. Profile carries how many report decisions the person hasn't seen
+ * yet (6.1ab), until they open Your reports.
  */
 export default function TabsLayout() {
   const { colors } = useTheme();
   const contentStyle = { backgroundColor: colors.background };
   const unreadTotal = useTabBarUnreadStore((state) => state.total);
+  const decisions = newDecisionCount(useMyReports().data);
+  useReportDecisionRefresh();
   return (
     <>
       <InviteOpener />
@@ -58,6 +66,9 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="profile" contentStyle={contentStyle}>
           <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
+          {decisions > 0 ? (
+            <NativeTabs.Trigger.Badge>{unreadBadgeText(decisions)}</NativeTabs.Trigger.Badge>
+          ) : null}
           <NativeTabs.Trigger.Icon
             sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }}
             md="account_circle"

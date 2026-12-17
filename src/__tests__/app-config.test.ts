@@ -154,10 +154,27 @@ describe('app identity (SPEC §8) and permissions', () => {
     expect(pngInfo(config.icon as string)).toEqual({ width: 1024, height: 1024, colorType: 2 });
   });
 
-  it('uses a transparent 1024 foreground and monochrome on brand blue for the Android adaptive icon', () => {
+  it('uses the app icon artwork (Lou’s 365 and drop, 2026-12-17), not the placeholders', () => {
+    const files = [
+      config.icon,
+      config.android?.adaptiveIcon?.foregroundImage,
+      config.android?.adaptiveIcon?.backgroundImage,
+      config.android?.adaptiveIcon?.monochromeImage,
+      splashOptions(config).image,
+      config.web?.favicon,
+    ];
+    for (const file of files) expect(file).toMatch(/^\.\/assets\/images\/app-icon\/[a-z-]+\.png$/);
+  });
+
+  it('uses a transparent 1024 foreground and monochrome on the icon’s own blue ground for the Android adaptive icon', () => {
     const adaptive = config.android?.adaptiveIcon;
-    expect(adaptive?.backgroundColor).toBe('#004080');
-    expect(adaptive?.backgroundImage).toBeUndefined();
+    // The ground is a gradient image; the colour is its middle blue, for launchers that want one.
+    expect(adaptive?.backgroundColor).toBe('#1684E0');
+    expect(pngInfo(adaptive?.backgroundImage as string)).toEqual({
+      width: 1024,
+      height: 1024,
+      colorType: 2,
+    });
     for (const file of [adaptive?.foregroundImage, adaptive?.monochromeImage]) {
       expect(pngInfo(file as string)).toEqual({ width: 1024, height: 1024, colorType: 6 });
     }

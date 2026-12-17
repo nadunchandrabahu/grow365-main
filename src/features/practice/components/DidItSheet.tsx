@@ -23,6 +23,8 @@ import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { useStudy } from '@/features/reader/api/study';
 import { formatStudyDate } from '@/lib/dates';
 import { specialName } from '@/lib/specials';
+import { useContentCheck } from '@/features/safety/api/contentCheck';
+import { ContentWarning } from '@/features/safety/components/ContentWarning';
 import { practiceErrorMessage } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -66,6 +68,8 @@ export function DidItSheet() {
     defaultValues: { note: '' },
   });
   const note = useWatch({ control, name: 'note' });
+  // 6.1ac: a note with words or links that aren't allowed is named here; Save stays off.
+  const noteProblem = useContentCheck(note ?? '');
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   // Lou's updates is read only (6.1l): no "I did it" is shared there.
@@ -80,7 +84,7 @@ export function DidItSheet() {
     });
 
   const submit = handleSubmit(({ note: text }) => {
-    if (!study.data || groups.isPending) return;
+    if (!study.data || groups.isPending || noteProblem) return;
     const groupIds = chosen.map((group) => group.id);
     record.mutate(
       { studyId: study.data.id, note: text, groupIds },
@@ -151,6 +155,7 @@ export function DidItSheet() {
         maxLength={PRACTICE_NOTE_MAX}
         editable={!busy}
       />
+      <ContentWarning testID="did-it-note-warning" problem={noteProblem} />
       <GroupPicker
         groups={myGroups}
         loading={groups.isPending}
@@ -170,7 +175,7 @@ export function DidItSheet() {
           label={sharing ? `Save and share with ${groupsLabel(chosen.length)}` : 'Save to journal'}
           block
           busy={busy}
-          disabled={groups.isPending}
+          disabled={groups.isPending || noteProblem !== null}
           onPress={() => void submit()}
         />
         <Button testID="did-it-cancel" variant="secondary" label="Cancel" block onPress={close} />

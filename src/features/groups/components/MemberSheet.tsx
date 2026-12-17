@@ -88,7 +88,7 @@ export function MemberSheet() {
       : confirm({
           title: `Block ${person.name}?`,
           message:
-            'You won’t see anything they write, in any group. They aren’t told. You can unblock them here.',
+            'You won’t see anything they write, or the replies under their posts, in any group. They aren’t told. You can unblock them here or in Profile → Blocked people.',
           confirmLabel: 'Block',
           destructive: true,
           icon: MEMBER_ICONS.block,

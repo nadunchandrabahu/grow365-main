@@ -1,7 +1,8 @@
 # Task 4.4: a report reaches the moderators (R6). Alice reports Carol's question in "Thursday Night
 # Study" → the local moderator (mod@test.local, seed) sees it in Profile → Moderation with the
-# post's words and Alice's reason → hides the post → the report leaves the queue → Alice no longer
-# sees the post. (The database also calls notify-report for the email; locally there's no Brevo
+# post's words and Alice's reason → removes the post with a message for the reporters (6.1ab: the
+# decision panel) → the report leaves the queue → Alice no longer sees the post, and Profile → Your
+# reports says it was removed, with the message. (The database also calls notify-report for the email; locally there's no Brevo
 # key, so that part is checked with SQL and Deno tests, not here.)
 # Needs the local stack with the seed (`npx supabase db reset`) and Metro with the local .env.
 appId: ${APP_ID}
@@ -75,31 +76,42 @@ env:
 - tapOn:
     id: profile-moderation
 - scrollUntilVisible:
-    element: Testing the moderation queue from Maestro.
+    element: '“?Testing the moderation queue from Maestro\.”?'
     timeout: 15000
     label: Alice's report is in the queue
 - assertVisible:
     text: 'How do you keep reading on busy days.*'
     above:
-      text: Testing the moderation queue from Maestro.
+      text: '“?Testing the moderation queue from Maestro\.”?'
 - takeScreenshot: screens/moderation-queue-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
 - takeScreenshot: screens/moderation-queue-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
-# The Hide post button nearest below this report's reason is this report's own.
+# The Remove post button nearest below this report's reason is this report's own. It opens the
+# card's decision panel (6.1ab); only one panel is open at a time.
 - tapOn:
-    text: Hide post
+    id: 'moderation-report-[0-9]+-hide'
     below:
-      text: Testing the moderation queue from Maestro.
+      text: '“?Testing the moderation queue from Maestro\.”?'
 - extendedWaitUntil:
-    visible: Hide this post?
+    visible:
+      id: 'moderation-report-[0-9]+-decision'
     timeout: 5000
 - tapOn:
-    id: confirm-dialog-confirm
+    id: 'moderation-report-[0-9]+-decision-note'
+- inputText: Thanks for telling us. We removed it.
+- hideKeyboard
+- takeScreenshot: screens/moderation-decision-remove-light
+# Other flows' reports can push this card's buttons below the screen.
+- scrollUntilVisible:
+    element:
+      id: 'moderation-report-[0-9]+-decision-confirm'
+- tapOn:
+    id: 'moderation-report-[0-9]+-decision-confirm'
 - extendedWaitUntil:
-    notVisible: Testing the moderation queue from Maestro.
+    notVisible: '“?Testing the moderation queue from Maestro\.”?'
     timeout: 15000
     label: The report left the queue
 # The queue may be longer than the screen: look all the way down before saying it's gone.
@@ -108,7 +120,7 @@ env:
     commands:
       - swipe:
           direction: UP
-- assertNotVisible: Testing the moderation queue from Maestro.
+- assertNotVisible: '“?Testing the moderation queue from Maestro\.”?'
 - takeScreenshot: screens/moderation-after-hide-light
 - back
 
@@ -145,3 +157,26 @@ env:
     element: 'Today’s study was a good one.*'
     direction: UP
     timeout: 15000
+
+# Profile → Your reports: the decision and the moderator's message (6.1ab).
+- back
+- tapOn: Home
+- runFlow: subflows/open-profile.yaml
+- scrollUntilVisible:
+    element:
+      id: profile-reports
+- tapOn:
+    id: profile-reports
+- extendedWaitUntil:
+    visible:
+      id: your-reports-list
+    timeout: 15000
+- scrollUntilVisible:
+    element: Thanks for telling us. We removed it.
+    timeout: 15000
+    label: Alice sees the moderator's message under her report
+- assertVisible:
+    text: 'A moderator removed this post\. Thank you for reporting it\.'
+    above:
+      text: Thanks for telling us. We removed it.
+- takeScreenshot: screens/your-reports-removed-light

@@ -41,8 +41,9 @@ select trigger_is('public', 'group_posts', 'group_posts_notify_members', 'privat
   'group_posts_notify_members calls private.notify_new_group_post');
 select trigger_is('public', 'profiles', 'profiles_guard', 'private', 'profiles_guard',
   'profiles_guard calls private.profiles_guard');
-select trigger_is('public', 'reports', 'reports_notify_moderators', 'private', 'notify_new_report',
-  'reports_notify_moderators calls private.notify_new_report');
+-- 6.1ad (2026-12-17): new reports no longer email moderators one by one (report_notifications).
+select hasnt_trigger('public', 'reports', 'reports_notify_moderators',
+  'reports no longer has the per-report moderator email trigger');
 
 -- assert_caller ------------------------------------------------------------------------------------
 select lives_ok($$ select private.assert_caller(pg_temp.u('hal')) $$,

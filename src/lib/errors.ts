@@ -282,6 +282,8 @@ export function createGroupErrorMessage(error: unknown): string {
   const message = rpcMessage(error);
   if (message === 'GROUP_LIMIT')
     return 'You already own 5 groups, the most one person can own. To start another, delete one or make another member its owner.';
+  if (message === 'BLOCKED_CONTENT') return GROUP_BLOCKED_CONTENT;
+  if (message === 'BLOCKED_LINK') return GROUP_BLOCKED_LINK;
   if (message === 'INVALID_INPUT')
     return 'Check the name, description and password, then try again.';
   return 'We couldn’t create the group. Try again.';
@@ -309,6 +311,14 @@ export function reportErrorMessage(error: unknown): string {
 const NOT_IN_GROUP = 'You’re no longer in this group.';
 const BLOCKED_CONTENT =
   'Your post includes words this community doesn’t allow. Change them and try again.';
+/** 6.1ac: a link to a site on the server's blocked list (or a shortened link). */
+const BLOCKED_LINK = 'Your post links to a site that isn’t allowed in Grow365. Remove the link and try again.';
+const GROUP_BLOCKED_CONTENT =
+  'The name or description includes words this community doesn’t allow. Change them and try again.';
+const GROUP_BLOCKED_LINK =
+  'The name or description links to a site that isn’t allowed in Grow365. Remove the link and try again.';
+const NAME_BLOCKED_CONTENT = 'Your name includes words this community doesn’t allow. Choose another name.';
+const NAME_BLOCKED_LINK = 'Names can’t include links to sites that aren’t allowed. Choose another name.';
 
 /** Lou's updates (6.1l): only the people who post its updates can write there. */
 const READ_ONLY_GROUP = 'Only updates are posted in this group.';
@@ -318,6 +328,7 @@ export function postErrorMessage(error: unknown): string {
   if (isOfflineError(error)) return GROUPS_OFFLINE;
   const message = rpcMessage(error);
   if (message === 'BLOCKED_CONTENT') return BLOCKED_CONTENT;
+  if (message === 'BLOCKED_LINK') return BLOCKED_LINK;
   if (message === 'EDIT_WINDOW_CLOSED')
     return 'Posts can be edited for 15 minutes after they’re written. You can still delete it.';
   if (message === 'STUDY_NOT_ACCESSIBLE')
@@ -340,6 +351,8 @@ export function practiceErrorMessage(error: unknown): string {
     return 'You’ve shared 10 times in the last hour. Wait a little, then share this one.';
   if (message === 'BLOCKED_CONTENT')
     return 'Your note includes words this community doesn’t allow. Change them and try again.';
+  if (message === 'BLOCKED_LINK')
+    return 'Your note links to a site that isn’t allowed in Grow365. Remove the link and try again.';
   if (message === 'NOT_MEMBER')
     return 'You’re no longer in one of these groups. Close this and open it again to see your groups.';
   if (message === 'STUDY_NOT_ACCESSIBLE') return 'This study can’t be shared now.';
@@ -367,6 +380,9 @@ export function groupActionErrorMessage(error: unknown): string {
   if (message === 'NOT_GROUP_ADMIN') return 'Only the group’s owner and admins can do that.';
   if (message === 'NOT_MEMBER') return 'They’re no longer in this group.';
   if (message === 'NOT_ALLOWED') return 'You can’t do that to this post.';
+  // 6.1ac: Edit group (update_group) checks the name and description.
+  if (message === 'BLOCKED_CONTENT') return GROUP_BLOCKED_CONTENT;
+  if (message === 'BLOCKED_LINK') return GROUP_BLOCKED_LINK;
   if (message === 'INVALID_INPUT') return 'Check what you typed, then try again.';
   return 'That didn’t work. Try again.';
 }
@@ -377,7 +393,25 @@ export function moderationErrorMessage(error: unknown): string {
   const message = rpcMessage(error);
   if (message === 'NOT_FOUND') return 'Someone already handled this report. Pull down to refresh.';
   if (message === 'NOT_ALLOWED') return 'Only moderators can do this.';
+  // 6.1ab: keeping something up needs a reason the people who reported it will see.
+  if (message === 'REASON_REQUIRED') return 'Write a reason for the people who reported it.';
+  if (message === 'INVALID_INPUT') return 'Keep the message to 500 characters or fewer.';
   return 'That didn’t work. Try again.';
+}
+
+/** 6.1ab: Your reports and Blocked people (Profile → Safety). */
+export function safetyErrorMessage(error: unknown, what: 'reports' | 'blocks' | 'unblock'): string {
+  if (isOfflineError(error) || isNetworkError(error)) {
+    return what === 'unblock'
+      ? 'You’re offline. Connect to the internet, then unblock them.'
+      : `You’re offline. Connect to the internet to see ${
+          what === 'reports' ? 'your reports' : 'who you’ve blocked'
+        }.`;
+  }
+  if (what === 'unblock') return 'They’re still blocked. Try again.';
+  return what === 'reports'
+    ? 'We couldn’t load your reports.'
+    : 'We couldn’t load the people you’ve blocked.';
 }
 
 /** Task 5.1: saving the display name on Edit profile (profiles update; SPEC §6 profile rules). */
@@ -386,6 +420,8 @@ export function displayNameErrorMessage(error: unknown): string {
     return 'You’re offline. Connect, then save your name again.';
   if (rpcMessage(error) === 'INVALID_DISPLAY_NAME')
     return 'Use 1 to 40 letters, numbers or punctuation.';
+  if (rpcMessage(error) === 'BLOCKED_CONTENT') return NAME_BLOCKED_CONTENT;
+  if (rpcMessage(error) === 'BLOCKED_LINK') return NAME_BLOCKED_LINK;
   return 'Your name wasn’t saved. Try again.';
 }
 
@@ -397,6 +433,8 @@ export function acceptTermsErrorMessage(error: unknown): string {
   if (rpcMessage(error) === 'INVALID_DISPLAY_NAME') {
     return 'Use 1 to 40 letters, numbers or punctuation for your name.';
   }
+  if (rpcMessage(error) === 'BLOCKED_CONTENT') return NAME_BLOCKED_CONTENT;
+  if (rpcMessage(error) === 'BLOCKED_LINK') return NAME_BLOCKED_LINK;
   return 'That didn’t save. Try again.';
 }
 

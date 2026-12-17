@@ -9,6 +9,7 @@ import {
 import { z } from 'zod';
 
 import { useAuth } from '@/features/auth/components/AuthProvider';
+import { invalidateSafety } from '@/features/safety/api/safety';
 import { isGroupLimitError, isOfflineError } from '@/lib/errors';
 import type { AppSupabaseClient } from '@/lib/supabase';
 
@@ -364,6 +365,7 @@ export type ReportTarget = 'group' | 'post' | 'user';
 /** report_content (SPEC §6). Reporting the same thing again while it's open is fine. */
 export function useReport() {
   const { client } = useAuth();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       targetType,
@@ -381,5 +383,7 @@ export function useReport() {
       });
       if (error) throw error;
     },
+    // 6.1ab: it shows in Profile → Your reports.
+    onSuccess: () => invalidateSafety(queryClient),
   });
 }

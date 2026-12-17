@@ -9,6 +9,7 @@ import { fetchHomePages, homeKeys } from '@/features/home/api/homeStudies';
 import { useNotificationPrefs } from '@/features/notifications/api/prefs';
 import { notificationTarget } from '@/features/notifications/lib/notificationTarget';
 import { registerThisPhone } from '@/features/notifications/lib/pushToken';
+import { safetyKeys } from '@/features/safety/api/safety';
 import {
   cancelDailyReminder,
   ensureNotificationChannels,
@@ -135,6 +136,11 @@ function NotificationTaps() {
 
       const target = notificationTarget(response.notification.request.content.data);
       if (target === null) return;
+      if (target.kind === 'report-decided') {
+        void queryClient.invalidateQueries({ queryKey: safetyKeys.all });
+        router.push('/profile/reports');
+        return;
+      }
       if (target.kind === 'group-post') {
         router.push({
           pathname: '/groups/[id]',

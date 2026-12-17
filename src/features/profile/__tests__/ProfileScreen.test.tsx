@@ -2,7 +2,6 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import * as WebBrowser from 'expo-web-browser';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
-import { LEGAL_URLS } from '@/lib/links';
 import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { createFakeSupabase, fakeNetworkError, fakeSession } from '@/test/fakeSupabase';
@@ -75,15 +74,19 @@ describe('profile', () => {
   });
 
   it.each([
-    ['Privacy Policy', LEGAL_URLS.privacy],
-    ['Terms of Use', LEGAL_URLS.terms],
-    ['Help and contact', LEGAL_URLS.support],
-  ])('opens %s in the browser (task 1.6)', async (name, url) => {
+    ['Privacy Policy', 'privacy'],
+    ['Terms of Use', 'terms'],
+    ['Frequently asked questions', 'faq'],
+    ['Help and contact', 'support'],
+  ])('opens %s built into the app, not the browser (task 1.6; 2026-12-17)', async (name, slug) => {
     jest.mocked(WebBrowser.openBrowserAsync).mockClear();
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     await fireEvent.press(await screen.findByRole('link', { name }));
 
-    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(url);
+    expect(await screen.findByTestId(`legal-page-${slug}`)).toBeOnTheScreen();
+    expect(screen).toHavePathname(`/legal/${slug}`);
+    expect(screen.getByRole('header', { name })).toBeOnTheScreen();
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
   it('signs out on this device only and lands on the welcome screen', async () => {
@@ -117,17 +120,20 @@ describe('profile', () => {
   });
 
   // Redesign (2026-12-03): titled cards of rows, as in Group info.
-  it('groups the rows under Account, Settings and About, and says which ones open the browser', async () => {
+  it('groups the rows under Account, Settings and About; the policies open in the app', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
     await screen.findByRole('link', { name: 'Edit profile' });
     ['Account', 'Settings', 'About'].forEach((title) =>
       expect(screen.getByRole('header', { name: title })).toBeOnTheScreen(),
     );
-    for (const name of ['Privacy Policy', 'Terms of Use', 'Help and contact']) {
-      expect(screen.getByRole('link', { name })).toHaveProp(
-        'accessibilityHint',
-        'Opens in your browser',
-      );
+    // Built into the app since 2026-12-17: no "Opens in your browser" any more.
+    for (const name of [
+      'Privacy Policy',
+      'Terms of Use',
+      'Frequently asked questions',
+      'Help and contact',
+    ]) {
+      expect(screen.getByRole('link', { name })).not.toHaveProp('accessibilityHint');
     }
     expect(screen.getByRole('link', { name: 'Edit profile' })).not.toHaveProp('accessibilityHint');
   });

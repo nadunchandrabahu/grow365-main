@@ -3,7 +3,7 @@
 -- hidden posts). Posts are read under RLS (Realtime uses the same policy) and written only
 -- through RPC bodies, which run as the server at T = 2026-11-18 13:30 UTC.
 begin;
-select plan(77);
+select plan(78);
 
 delete from public.studies;
 insert into public.studies (study_date, title, express_url) values
@@ -149,10 +149,13 @@ reset role;
 select tests.authenticate_as('mia');
 select lives_ok($$ insert into public.user_blocks (blocker_id, blocked_id) values ((select auth.uid()), tests.get_supabase_uid('vic')) $$,
   'mia blocks vic');
-select is((select count(*)::int from public.group_posts where group_id = (select id from g where name = 'g1')), 8,
-  '10.4 U blocks V, then reads the feed → V''s posts hidden for U');
+-- 6.1ab: 7, not 8 as before: olive-reply (Olive's reply under vic-q) goes with vic-q.
+select is((select count(*)::int from public.group_posts where group_id = (select id from g where name = 'g1')), 7,
+  '10.4 U blocks V, then reads the feed → V''s posts, and the replies under them, hidden for U');
 select is((select count(*)::int from public.group_posts where author_id = tests.get_supabase_uid('vic')), 0,
   'none of vic''s posts reach her');
+select is((select count(*)::int from public.group_posts where body = 'It means to think it over.'), 0,
+  '10.4 6.1ab: a reply someone else wrote under V''s post → hidden for U');
 select is((select count(*)::int from public.user_blocks), 1, 'she reads her block');
 select throws_ok($$ insert into public.user_blocks (blocker_id, blocked_id) values (tests.get_supabase_uid('olive'), tests.get_supabase_uid('vic')) $$,
   '42501', null, 'she can''t add a block for someone else');

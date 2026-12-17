@@ -130,8 +130,9 @@ Secrets (never in the repo or the app):
 Moderator emails on a cloud project (task 4.4), once per project:
 1. Set the three function secrets above. Pick `NOTIFY_REPORT_SECRET` as a long random value (for example `openssl rand -hex 32`).
 2. In the SQL editor, store where the function is and the same secret in Vault: `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/notify-report', 'notify_report_url');` and `select vault.create_secret('<the same NOTIFY_REPORT_SECRET>', 'notify_report_secret');`.
-3. Make each moderator: `update public.profiles set is_moderator = true where id = '<their user id>';` (Authentication → Users shows the id).
+3. Make each moderator by their sign-in email (they must have signed up first): `update public.profiles p set is_moderator = true from auth.users u where u.id = p.id and lower(u.email) = lower('<their email>') returning p.display_name;`. It must return one row; no row means no account uses that email. To remove a moderator, run the same with `false`. To see who is a moderator: `select p.display_name, u.email from public.profiles p join auth.users u on u.id = p.id where p.is_moderator;`.
 Without step 2 nothing is sent; reports still work.
+Since 6.1ad (2026-12-17) moderators get a summary at 08:00 and 18:00 in the timezone on their Grow365 account (Profile shows it), and only when reports are open, not an email per report. A moderator who travels gets it in their account's timezone, which the app updates from the phone on launch (at most once a day, R1). The `report-digests` job comes with the migration; nothing to set up beyond the steps above.
 
 Closed accounts on a cloud project (6.1aa), once per project:
 1. Set `PURGE_CLOSED_ACCOUNTS_SECRET` (a long random value, as above). The emails use `BREVO_API_KEY` and `NOTIFY_REPORT_SENDER` from the moderator emails.

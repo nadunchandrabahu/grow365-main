@@ -7,6 +7,7 @@
 const PUBLIC_URLS = [
   'https://www.grow365.net/privacy',
   'https://www.grow365.net/terms',
+  'https://www.grow365.net/faq',
   'https://www.grow365.net/support',
   'https://www.grow365.net/delete-account',
   'https://www.grow365.net/child-safety',

@@ -1,6 +1,5 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,20 +15,27 @@ import {
   useOpenReports,
 } from '@/features/moderation/api/moderation';
 import { useNotificationPrefs } from '@/features/notifications/api/prefs';
+import {
+  newDecisionCount,
+  reportsRowValue,
+  useBlockedPeople,
+  useMyReports,
+} from '@/features/safety/api/safety';
 import { useMyProfile } from '@/features/profile/api/profile';
+import { UnreadBadge } from '@/features/groups/components/UnreadBadge';
 import { ProfileHeader } from '@/features/profile/components/ProfileHeader';
 import { THEME_LABELS } from '@/features/settings/components/AppearanceScreen';
 import { useStreak } from '@/features/streak/api/streak';
 import { formatClockTime } from '@/lib/dates';
 import { requireEnv } from '@/lib/env';
-import { LEGAL_URLS } from '@/lib/links';
+import { legalPath } from '@/features/legal/lib/pages';
 import { useTheme } from '@/theme';
 
 /**
  * Profile (SPEC §2). The header (task 5.1) shows the photo, name, email, both streaks, when the
  * account started and its timezone, with its own loading, error and offline states; pull down to
  * refresh it. Below it, titled cards of rows with icons (redesign, 2026-12-03): the account (Edit profile, Change
- * password, Moderation for moderators), Appearance (task 5.2), information pages (opened in the
+ * password), Safety (6.1ab: Your reports, Blocked people, and Moderation for moderators), Appearance (task 5.2), information pages (opened in the
  * browser), Sign out, developer tools outside production, and Delete account kept apart as the
  * one destructive action. The app version closes the page. Appearance (5.2) and Notifications
  * (5.3) sit together.
@@ -40,7 +46,6 @@ export function ProfileScreen() {
   const signOut = useSignOut();
   const router = useRouter();
   const { appEnv } = requireEnv();
-  const openPage = (url: string) => void WebBrowser.openBrowserAsync(url);
   const profile = useMyProfile();
   const streak = useStreak();
   const refreshing = (profile.isRefetching || streak.isRefetching) && !profile.isLoading;
@@ -92,6 +97,14 @@ export function ProfileScreen() {
                   onPress={() => router.push('/profile/change-password')}
                 />
               ) : null}
+            </InfoCard>
+          </Section>
+
+          {/* 6.1ab: for everyone, what they reported and who they blocked; moderators' queue too. */}
+          <Section title="Safety">
+            <InfoCard>
+              <ReportsRow onPress={() => router.push('/profile/reports')} />
+              <BlockedRow onPress={() => router.push('/profile/blocked')} />
               <ModerationRow onPress={() => router.push('/moderation')} />
             </InfoCard>
           </Section>
@@ -116,22 +129,29 @@ export function ProfileScreen() {
                 testID="profile-privacy"
                 icon={PROFILE_ICONS.privacy}
                 label="Privacy Policy"
-                kind="web"
-                onPress={() => openPage(LEGAL_URLS.privacy)}
+                kind="screen"
+                onPress={() => router.push(legalPath('privacy'))}
               />
               <ProfileRow
                 testID="profile-terms"
                 icon={PROFILE_ICONS.terms}
                 label="Terms of Use"
-                kind="web"
-                onPress={() => openPage(LEGAL_URLS.terms)}
+                kind="screen"
+                onPress={() => router.push(legalPath('terms'))}
+              />
+              <ProfileRow
+                testID="profile-faq"
+                icon={PROFILE_ICONS.faq}
+                label="Frequently asked questions"
+                kind="screen"
+                onPress={() => router.push(legalPath('faq'))}
               />
               <ProfileRow
                 testID="profile-help"
                 icon={PROFILE_ICONS.help}
                 label="Help and contact"
-                kind="web"
-                onPress={() => openPage(LEGAL_URLS.support)}
+                kind="screen"
+                onPress={() => router.push(legalPath('support'))}
               />
             </InfoCard>
           </Section>
@@ -212,6 +232,42 @@ function NotificationsRow({ onPress }: { onPress: () => void }) {
 }
 
 /**
+ * Your reports (6.1ab): "1 update" with a red count while a decision hasn't been seen, otherwise
+ * how many are under review.
+ */
+function ReportsRow({ onPress }: { onPress: () => void }) {
+  const reports = useMyReports();
+  const fresh = newDecisionCount(reports.data);
+  return (
+    <ProfileRow
+      testID="profile-reports"
+      icon={PROFILE_ICONS.reports}
+      label="Your reports"
+      value={reportsRowValue(reports.data)}
+      badge={fresh}
+      kind="screen"
+      onPress={onPress}
+    />
+  );
+}
+
+/** Blocked people (6.1ab), with how many. */
+function BlockedRow({ onPress }: { onPress: () => void }) {
+  const people = useBlockedPeople();
+  const count = people.data?.length;
+  return (
+    <ProfileRow
+      testID="profile-blocked"
+      icon={PROFILE_ICONS.blocked}
+      label="Blocked people"
+      value={count === undefined || count === 0 ? undefined : String(count)}
+      kind="screen"
+      onPress={onPress}
+    />
+  );
+}
+
+/**
  * Moderators only (task 4.4): the way into the moderation queue, with how many reports are open.
  * Hidden for everyone else (the server refuses them anyway).
  */
@@ -237,16 +293,19 @@ const PROFILE_ICONS = {
   edit: { ios: 'person.crop.circle', android: 'account_circle' },
   password: { ios: 'key', android: 'key' },
   moderation: { ios: 'shield', android: 'shield' },
+  reports: { ios: 'flag', android: 'flag' },
+  blocked: { ios: 'nosign', android: 'block' },
   appearance: { ios: 'paintpalette', android: 'palette' },
   notifications: { ios: 'bell', android: 'notifications' },
   privacy: { ios: 'hand.raised', android: 'privacy_tip' },
   terms: { ios: 'doc.text', android: 'description' },
+  faq: { ios: 'text.bubble', android: 'quiz' },
   help: { ios: 'questionmark.circle', android: 'help' },
   signOut: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   deleteAccount: { ios: 'person.crop.circle.badge.xmark', android: 'person_remove' },
 } as const satisfies Record<string, RowIcon>;
 
-/** A titled group of rows (redesign, 2026-12-03): Account, Settings, About. */
+/** A titled group of rows (redesign, 2026-12-03): Account, Safety, Settings, About. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const { spacing } = useTheme();
   return (
@@ -263,11 +322,13 @@ type RowProps = {
   label: string;
   /** The current setting, shown on the right and read as "Label: value". */
   value?: string;
-  /** `screen` opens an app screen (chevron), `web` opens a page in the browser (outward arrow), `action` acts here. */
-  kind: 'screen' | 'web' | 'action';
+  /** `screen` opens an app screen (chevron; the legal pages too, built in since 2026-12-17), `action` acts here. */
+  kind: 'screen' | 'action';
   onPress: () => void;
   danger?: boolean;
   busy?: boolean;
+  /** A red count before the chevron (6.1ab: report decisions not yet seen). */
+  badge?: number;
 };
 
 /**
@@ -283,6 +344,7 @@ function ProfileRow({
   onPress,
   danger = false,
   busy = false,
+  badge = 0,
 }: RowProps) {
   return (
     <InfoRow
@@ -293,11 +355,10 @@ function ProfileRow({
       onPress={onPress}
       tone={danger ? 'danger' : 'default'}
       chevron={kind === 'screen'}
-      external={kind === 'web'}
       busy={busy}
+      trailing={badge > 0 ? <UnreadBadge total={badge} testID={`${testID}-badge`} /> : undefined}
       accessibilityRole={kind === 'action' ? 'button' : 'link'}
       accessibilityLabel={value ? `${label}: ${value}` : label}
-      accessibilityHint={kind === 'web' ? 'Opens in your browser' : undefined}
     />
   );
 }

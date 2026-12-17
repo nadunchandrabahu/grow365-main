@@ -1,10 +1,12 @@
-# Task 1.6: Profile lists Privacy Policy, Terms of Use and Help and contact, and each opens the
-# ministry's page in the browser (the pages themselves are checked by `npm run check:links`).
+# Task 1.6 and the built-in legal pages (the human's request, 2026-12-17): Profile lists Privacy
+# Policy, Terms of Use and Help and contact, and each opens the page built into the app (no
+# browser, no website). Checks "On this page", a link to another page, and light and dark.
 # Signs in as a local seed user; needs `npx supabase start` and Metro with the local .env.
 appId: ${APP_ID}
 name: Profile links
 tags:
   - profile
+  - legal
 env:
   APP_ID: net.grow365.app.dev
 ---
@@ -34,27 +36,94 @@ env:
 - setDarkMode: disabled
 - waitForAnimationToEnd
 
-# Privacy Policy opens in the browser (an in-app browser tab), then Back returns to Profile.
+# Privacy Policy opens in the app: title, the marked gaps, the summary and "On this page".
 - tapOn:
     id: profile-privacy
 - extendedWaitUntil:
-    notVisible:
+    visible:
+      id: legal-page-privacy
+    timeout: 15000
+- assertVisible: Privacy Policy
+- assertVisible:
+    id: legal-summary
+- assertVisible:
+    text: '.*date to be confirmed.*'
+- waitForAnimationToEnd
+- takeScreenshot: screens/legal-privacy-light
+# No dark shot here: two switches seconds apart (Profile's above) left the emulator light in two
+# runs on 2026-12-17. Help and contact below, and Terms in legal.yaml, show these pages dark.
+- scrollUntilVisible:
+    element:
+      id: legal-contents-security
+- takeScreenshot: screens/legal-privacy-contents
+# "On this page" jumps to the section.
+- tapOn:
+    id: legal-contents-security
+- waitForAnimationToEnd
+- assertVisible:
+    id: legal-section-security
+- takeScreenshot: screens/legal-privacy-security
+
+# The other pages are listed at the end; Help and contact opens from there.
+- scrollUntilVisible:
+    element:
+      id: legal-open-support
+    timeout: 30000
+- takeScreenshot: screens/legal-privacy-more
+- tapOn:
+    id: legal-open-support
+- extendedWaitUntil:
+    visible:
+      id: legal-page-support
+    timeout: 15000
+- assertVisible: Help and contact
+- assertVisible:
+    text: '.*We reply within a week\..*'
+- waitForAnimationToEnd
+- takeScreenshot: screens/legal-support-light
+- setDarkMode: enabled
+# The theme follows the system a moment after the switch (a first run caught it still light).
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: screens/legal-support-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+
+# Back twice returns to Profile.
+- back
+- extendedWaitUntil:
+    visible:
+      id: legal-page-privacy
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
       id: profile-screen
     timeout: 15000
-    label: The browser opened over the app
+
+# Frequently asked questions (2026-12-17): its own row in About, with "On this page".
+- scrollUntilVisible:
+    element:
+      id: profile-faq
+    timeout: 30000
+- tapOn:
+    id: profile-faq
+- extendedWaitUntil:
+    visible:
+      id: legal-page-faq
+    timeout: 15000
+- assertVisible: Frequently asked questions
+- assertVisible:
+    id: legal-contents
 - waitForAnimationToEnd
-- takeScreenshot: screens/profile-privacy-browser
-# Back closes the browser tab. Until the legal pages are published (task 1.6) the site answers with
-# its "Page not found" page, which adds a step to the tab's own history (seen 2026-12-16): Back
-# then stays in the browser. So press Back until Profile shows, at most three times.
-- repeat:
-    times: 3
-    while:
-      notVisible:
-        id: profile-screen
-    commands:
-      - back
-      - waitForAnimationToEnd
+- takeScreenshot: screens/legal-faq-light
+- tapOn:
+    id: legal-contents-groups
+- waitForAnimationToEnd
+- assertVisible:
+    id: legal-section-groups
+- takeScreenshot: screens/legal-faq-groups
+- back
 - extendedWaitUntil:
     visible:
       id: profile-screen
