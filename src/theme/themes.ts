@@ -3,11 +3,30 @@ import type { ColorSchemeName } from 'react-native';
 import { palette } from './tokens';
 
 /** What the person picks in Settings (R12); stored later as `profiles.theme`. */
-export const THEME_PREFERENCES = ['system', 'light', 'cream', 'dark', 'olive', 'retro'] as const;
+export const THEME_PREFERENCES = [
+  'system',
+  'light',
+  'cream',
+  'dark',
+  'olive',
+  'retro',
+  'sage',
+  'starlight',
+  'vineyard',
+] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 /** The themes that actually exist; `system` resolves to light or dark. */
-export const THEME_NAMES = ['light', 'cream', 'dark', 'olive', 'retro'] as const;
+export const THEME_NAMES = [
+  'light',
+  'cream',
+  'dark',
+  'olive',
+  'retro',
+  'sage',
+  'starlight',
+  'vineyard',
+] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 /**
@@ -231,6 +250,107 @@ export const themes: Record<ThemeName, Theme> = {
       onScrim: palette.parchment,
       brandPanel: palette.rust,
       ...darkFixed,
+    },
+  },
+  /**
+   * Sage (6.1am, the human's picture of dark monstera leaves): a dark theme of forest greens,
+   * misty text, leaf-green headings and buttons, the brand orange for highlights.
+   */
+  sage: {
+    name: 'sage',
+    scheme: 'dark',
+    statusBarStyle: 'light',
+    colors: {
+      background: palette.sage900,
+      surface: palette.sage800,
+      text: palette.sageMist,
+      textMuted: palette.sageMuted,
+      heading: palette.sageLeaf,
+      link: palette.sageButton,
+      textAccent: palette.brandOrange,
+      textDanger: palette.dangerDark,
+      primary: palette.sageButton,
+      onPrimary: palette.sage900,
+      accent: palette.brandOrange,
+      onAccent: palette.sage900,
+      danger: palette.dangerDark,
+      onDanger: palette.sage900,
+      icon: palette.sageMist,
+      iconAccent: palette.brandOrange,
+      outline: palette.sageOutline,
+      border: palette.sage700,
+      scrim: palette.sageScrim,
+      onScrim: palette.sageMist,
+      brandPanel: palette.sage600,
+      ...darkFixed,
+    },
+  },
+  /**
+   * Starlight (6.1am, the human's picture of a starry night over pines and a full moon; named by
+   * Claude, as the human asked): midnight-blue pages, starlit text, mauve headings, lavender
+   * buttons, violet panels, the brand orange for highlights.
+   */
+  starlight: {
+    name: 'starlight',
+    scheme: 'dark',
+    statusBarStyle: 'light',
+    colors: {
+      background: palette.night900,
+      surface: palette.night800,
+      text: palette.starlit,
+      textMuted: palette.starlitMuted,
+      heading: palette.mauve300,
+      link: palette.lavender300,
+      textAccent: palette.brandOrange,
+      textDanger: palette.dangerDark,
+      primary: palette.lavender300,
+      onPrimary: palette.night900,
+      accent: palette.brandOrange,
+      onAccent: palette.night900,
+      danger: palette.dangerDark,
+      onDanger: palette.night900,
+      icon: palette.starlit,
+      iconAccent: palette.brandOrange,
+      outline: palette.lavender500,
+      border: palette.violet700,
+      scrim: palette.night950,
+      onScrim: palette.starlit,
+      brandPanel: palette.violet700,
+      ...darkFixed,
+    },
+  },
+  /**
+   * Vineyard (6.1am, the human's wine-and-wheat colours; named by Claude, as the human asked,
+   * after the vine of John 15): wheat pages, warm brown ink, wine headings and buttons, gold
+   * dividers, the brand orange for highlights.
+   */
+  vineyard: {
+    name: 'vineyard',
+    scheme: 'light',
+    statusBarStyle: 'dark',
+    colors: {
+      background: palette.wheat100,
+      surface: palette.wheat50,
+      text: palette.vineBrown,
+      textMuted: palette.vineMuted,
+      heading: palette.wine700,
+      link: palette.wine700,
+      textAccent: palette.orangeText,
+      textDanger: palette.dangerLight,
+      primary: palette.wine700,
+      onPrimary: palette.white,
+      accent: palette.brandOrange,
+      onAccent: palette.ink,
+      danger: palette.dangerLight,
+      onDanger: palette.white,
+      icon: palette.wine700,
+      iconAccent: palette.orangeText,
+      outline: palette.vineOutline,
+      border: palette.gold200,
+      scrim: palette.wineScrim,
+      onScrim: palette.wheat100,
+      brandPanel: palette.wine900,
+      ...lightFixed,
     },
   },
   dark: {

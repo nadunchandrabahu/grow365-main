@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 /**
- * Grow365 app icon (Lou's "365 + drop" design, redrawn as vectors on 2026-12-17).
+ * Grow365 app icon: Lou's "365 and a drop" artwork (supplied 2026-12-17 as new-icon.svg, a
+ * Pixelmator export that wraps one high-resolution picture). The human asked for this exact
+ * icon everywhere, so nothing is redrawn: every export is Lou's pixels, resized.
  *
- * One vector definition makes every icon file the app uses:
- *   assets/images/app-icon/source/*.svg   the vector artwork (hand these to a designer)
- *   assets/images/app-icon/*.png          the exports app.config.ts and the app point at
+ *   assets/images/app-icon/source/grow365-icon.svg   Lou's file, unchanged (the only input)
+ *   assets/images/app-icon/*.png                     the exports app.config.ts and the app use
  *
- * The digits are Nunito ExtraBold (SIL Open Font License) converted to outlines, so the SVGs
- * need no font. Rendering needs two packages that are not app dependencies, so install them
- * somewhere else and point NODE_PATH at them:
+ * The one thing made here is the blue ground behind Lou's rounded corners: a smooth fit of the
+ * artwork's own background (it fills the corners of the square icons, which iOS and the app round
+ * again, and makes the Android adaptive icon's background layer). The Android monochrome and
+ * notification icons are silhouettes traced from the artwork's digits and drop.
+ *
+ * Rendering needs two packages that are not app dependencies, so install them somewhere else
+ * and point NODE_PATH at them:
  *
  *   npm install --prefix <folder> @resvg/resvg-js pngjs
  *   NODE_PATH=<folder>/node_modules node scripts/make-icons.cjs
@@ -34,248 +39,387 @@ try {
 
 const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'assets', 'images', 'app-icon');
-const SRC_DIR = path.join(OUT_DIR, 'source');
+const SOURCE = path.join(OUT_DIR, 'source', 'grow365-icon.svg');
 
-/** The artwork is drawn on a 1024 × 1024 canvas, the size of the iOS icon. */
-const S = 1024;
-
-// Colours sampled from Lou's PNG, then evened out: a sky-to-ocean blue ground, near-white digits.
-const C = {
-  skyTop: '#19B0F0',
-  skyMid: '#1684E0',
-  skyBottom: '#0B4DC4',
-  deep: '#06318A',
-  digitTop: '#FFFFFF',
-  digitBottom: '#E2F1FC',
-  white: '#FFFFFF',
-};
-
-/** Nunito ExtraBold outlines at 1000 units per em, baseline at y = 0 (y grows downwards). */
-const GLYPHS = {
-  3: 'M283 11Q230 11 175.5-1.5Q121-14 81-37Q55-51 45.5-70.5Q36-90 38.5-109Q41-128 54-142.5Q67-157 87.5-161Q108-165 133-153Q172-134 207-126Q242-118 277-118Q317-118 344-128.5Q371-139 385-159Q399-179 399-209Q399-251 370-272Q341-293 285-293L226-293Q193-293 175.5-309.5Q158-326 158-355Q158-385 175.5-401.5Q193-418 226-418L270-418Q304-418 327.5-428.5Q351-439 364.5-458Q378-477 378-505Q378-545 350.5-566Q323-587 271-587Q239-587 208-579.5Q177-572 141-553Q119-542 100-546Q81-550 68.5-564Q56-578 52.5-596.5Q49-615 57.5-634Q66-653 89-665Q132-690 182.5-703Q233-716 285-716Q361-716 415-693Q469-670 498-627.5Q527-585 527-525Q527-484 511-450Q495-416 466.5-392.5Q438-369 397-359L397-372Q468-360 508-313Q548-266 548-195Q548-132 516-85.5Q484-39 424.5-14Q365 11 283 11',
-  6: 'M327 11Q237 11 174-31Q111-73 78-152Q45-231 45-343Q45-432 66.5-501Q88-570 128-618Q168-666 226.5-691Q285-716 358-716Q401-716 445-704Q489-692 527-668Q547-658 554.5-639.5Q562-621 559-602Q556-583 544-568.5Q532-554 513.5-549.5Q495-545 471-556Q440-573 411.5-580Q383-587 356-587Q303-587 266-563Q229-539 210.5-491Q192-443 192-372L192-307L178-307Q187-355 211.5-388.5Q236-422 274-440Q312-458 358-458Q418-458 464.5-428.5Q511-399 538-347.5Q565-296 565-230Q565-160 535-105.5Q505-51 451.5-20Q398 11 327 11M319-110Q350-110 373.5-124Q397-138 409.5-164Q422-190 422-224Q422-258 409.5-283.5Q397-309 373.5-323.5Q350-338 319-338Q288-338 264.5-323.5Q241-309 228-283.5Q215-258 215-224Q215-190 228-164Q241-138 264.5-124Q288-110 319-110',
-  5: 'M301 11Q250 11 196-2Q142-15 97-41Q74-54 65.5-73Q57-92 60.5-112Q64-132 76.5-146.5Q89-161 108.5-165Q128-169 152-156Q187-138 223.5-128Q260-118 298-118Q336-118 363-131Q390-144 404-167Q418-190 418-221Q418-269 387.5-298Q357-327 305-327Q279-327 252.5-318.5Q226-310 198-289Q188-281 172-274Q156-267 138-267Q107-267 92-281.5Q77-296 77-324L77-638Q77-671 94.5-688Q112-705 144-705L465-705Q498-705 515-688.5Q532-672 532-641Q532-611 515-594.5Q498-578 465-578L226-578L226-387L188-387Q213-418 254-435Q295-452 344-452Q411-452 461-423.5Q511-399 539-344Q567-293 567-226Q567-156 535-102.5Q503-49 443-19Q383 11 301 11',
-};
-/** Horizontal ink extents of each glyph, for centring the column. */
-const GLYPH_X = { 3: [38, 548], 6: [45, 565], 5: [59, 567] };
-
-// Layout, measured from Lou's PNG (319 px) and scaled to 1024: a column of digits on the left,
-// a drop on the right, both centred vertically.
-const DIGIT_HEIGHT = 228; // cap height of each digit
-const DIGIT_SCALE = DIGIT_HEIGHT / 716;
-const DIGIT_CENTRE_X = 238;
-const BASELINES = { 3: 356, 6: 626, 5: 896 };
-const DROP = { cx: 656, cy: 670, r: 232, tipY: 120 };
-
-const n = (v) => Number(v.toFixed(1));
-
-function digitsPath() {
-  return Object.keys(BASELINES)
-    .map((ch) => {
-      const [l, r] = GLYPH_X[ch];
-      const x = DIGIT_CENTRE_X - ((l + r) / 2) * DIGIT_SCALE;
-      return `<path transform="translate(${n(x)} ${BASELINES[ch]}) scale(${DIGIT_SCALE.toFixed(5)})" d="${GLYPHS[ch]}"/>`;
-    })
-    .join('');
-}
-
-/** A drop: a pointed tip that flares into a round body (a half circle at the bottom). */
-function dropPath({ cx, cy, r, tipY }, inset = 0) {
-  const rr = r - inset;
-  const ty = tipY + inset * 2.4;
-  const h = cy - ty;
-  return [
-    `M${n(cx)} ${n(ty)}`,
-    `C${n(cx + 0.05 * rr)} ${n(ty + 0.36 * h)} ${n(cx + rr)} ${n(cy - 0.72 * rr)} ${n(cx + rr)} ${n(cy)}`,
-    `A${n(rr)} ${n(rr)} 0 0 1 ${n(cx - rr)} ${n(cy)}`,
-    `C${n(cx - rr)} ${n(cy - 0.72 * rr)} ${n(cx - 0.05 * rr)} ${n(ty + 0.36 * h)} ${n(cx)} ${n(ty)}`,
-    'Z',
-  ].join('');
-}
-
-/** The ground: sky blue at the top to ocean blue at the bottom, with a soft light from above. */
-function groundDefs(y1 = 0, y2 = S) {
-  return `
-    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="${y1}" x2="0" y2="${y2}">
-      <stop offset="0" stop-color="${C.skyTop}"/>
-      <stop offset="0.48" stop-color="${C.skyMid}"/>
-      <stop offset="1" stop-color="${C.skyBottom}"/>
-    </linearGradient>
-    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="${S / 2}" cy="${y1 - (y2 - y1) * 0.08}" r="${(y2 - y1) * 0.78}">
-      <stop offset="0" stop-color="${C.white}" stop-opacity="0.1"/>
-      <stop offset="1" stop-color="${C.white}" stop-opacity="0"/>
-    </radialGradient>`;
-}
-
-function ground() {
-  return `<rect width="${S}" height="${S}" fill="url(#sky)"/><rect width="${S}" height="${S}" fill="url(#glow)"/>`;
-}
-
-/** The digits and the glass drop, in colour. */
-function artDefs() {
-  const { cx, cy, r, tipY } = DROP;
-  return `
-    <linearGradient id="digitFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${C.digitTop}"/>
-      <stop offset="1" stop-color="${C.digitBottom}"/>
-    </linearGradient>
-    <filter id="digitShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="9" stdDeviation="11" flood-color="${C.deep}" flood-opacity="0.38"/>
-    </filter>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>
-    <filter id="blur6" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
-    <filter id="blur2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>
-    <clipPath id="dropClip"><path d="${dropPath(DROP)}"/></clipPath>
-    <linearGradient id="dropBody" gradientUnits="userSpaceOnUse" x1="0" y1="${tipY}" x2="0" y2="${cy + r}">
-      <stop offset="0" stop-color="#4FB0EE" stop-opacity="0.45"/>
-      <stop offset="0.5" stop-color="#8AC8F1" stop-opacity="0.6"/>
-      <stop offset="1" stop-color="#DDF1FC" stop-opacity="0.97"/>
-    </linearGradient>
-    <radialGradient id="caustic" gradientUnits="userSpaceOnUse" cx="${cx + 0.12 * r}" cy="${cy + 0.62 * r}" r="${r * 0.95}">
-      <stop offset="0" stop-color="${C.white}" stop-opacity="0.75"/>
-      <stop offset="0.55" stop-color="#D9F1FF" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#D9F1FF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="${cx - r}" y1="${cy + r}" x2="${cx + r}" y2="${tipY}">
-      <stop offset="0" stop-color="#082F7E"/>
-      <stop offset="0.5" stop-color="#1557B8"/>
-      <stop offset="1" stop-color="#8CCDF5"/>
-    </linearGradient>
-    <linearGradient id="innerLight" gradientUnits="userSpaceOnUse" x1="${cx - r}" y1="${tipY + 0.35 * (cy - tipY)}" x2="${cx + 0.6 * r}" y2="${cy + r}">
-      <stop offset="0" stop-color="${C.white}" stop-opacity="0"/>
-      <stop offset="0.55" stop-color="${C.white}" stop-opacity="0.35"/>
-      <stop offset="1" stop-color="${C.white}" stop-opacity="0.95"/>
-    </linearGradient>
-    <linearGradient id="streak" gradientUnits="userSpaceOnUse" x1="0" y1="${tipY + 120}" x2="0" y2="${cy + 0.35 * r}">
-      <stop offset="0" stop-color="${C.white}" stop-opacity="0"/>
-      <stop offset="0.35" stop-color="${C.white}" stop-opacity="0.85"/>
-      <stop offset="1" stop-color="${C.white}" stop-opacity="0"/>
-    </linearGradient>`;
-}
-
-function digits() {
-  return `<g fill="url(#digitFill)" filter="url(#digitShadow)">${digitsPath()}</g>`;
-}
-
-function drop() {
-  const { cx, cy, r, tipY } = DROP;
-  const d = dropPath(DROP);
-  const h = cy - tipY;
-  // The light catching the left side: a thin streak just inside the edge, fading at both ends.
-  const streak = `M${n(cx - 0.12 * r)} ${n(tipY + 0.3 * h)}C${n(cx - 0.42 * r)} ${n(tipY + 0.55 * h)} ${n(cx - 0.8 * r)} ${n(cy - 0.32 * r)} ${n(cx - 0.8 * r)} ${n(cy + 0.08 * r)}`;
-  // A fainter streak on the right, under the tip.
-  const streakRight = `M${n(cx + 0.1 * r)} ${n(tipY + 0.4 * h)}C${n(cx + 0.3 * r)} ${n(tipY + 0.55 * h)} ${n(cx + 0.55 * r)} ${n(cy - 0.62 * r)} ${n(cx + 0.66 * r)} ${n(cy - 0.36 * r)}`;
-  // Light passing through the drop lands on its inner bottom-right edge.
-  const a0 = (12 * Math.PI) / 180;
-  const a1 = (78 * Math.PI) / 180;
-  const ri = r * 0.84;
-  const glow = `M${n(cx + ri * Math.cos(a0))} ${n(cy + ri * Math.sin(a0))}A${n(ri)} ${n(ri)} 0 0 1 ${n(cx + ri * Math.cos(a1))} ${n(cy + ri * Math.sin(a1))}`;
-  return `
-    <path d="${d}" fill="${C.deep}" opacity="0.42" transform="translate(0 24)" filter="url(#soft)"/>
-    <path d="${d}" fill="url(#dropBody)"/>
-    <g clip-path="url(#dropClip)">
-      <path d="${d}" fill="none" stroke="#0A44A8" stroke-opacity="0.42" stroke-width="56" filter="url(#blur6)"/>
-      <path d="${d}" fill="url(#caustic)"/>
-      <path d="${d}" fill="none" stroke="url(#innerLight)" stroke-width="26" filter="url(#blur2)"/>
-      <path d="${glow}" fill="none" stroke="${C.white}" stroke-opacity="0.85" stroke-width="12" stroke-linecap="round" filter="url(#blur2)"/>
-      <path d="${streak}" fill="none" stroke="url(#streak)" stroke-width="20" stroke-linecap="round" filter="url(#blur2)"/>
-      <path d="${streakRight}" fill="none" stroke="${C.white}" stroke-opacity="0.45" stroke-width="9" stroke-linecap="round" filter="url(#blur2)"/>
-    </g>
-    <path d="${d}" fill="none" stroke="url(#rim)" stroke-width="10" stroke-linejoin="round"/>
-    <ellipse cx="${n(cx - 0.56 * r)}" cy="${n(cy + 0.5 * r)}" rx="15" ry="8" fill="${C.white}" transform="rotate(42 ${n(cx - 0.56 * r)} ${n(cy + 0.5 * r)})"/>
-    <circle cx="${n(cx + 0.62 * r)}" cy="${n(cy - 0.28 * r)}" r="7" fill="${C.white}" opacity="0.9"/>`;
-}
-
-/** The art centred on the canvas at a scale (1 = the iOS icon's layout). */
-function scaled(scale, body) {
-  if (scale === 1) return body;
-  const t = S / 2;
-  return `<g transform="translate(${t} ${t}) scale(${scale}) translate(${-t} ${-t})">${body}</g>`;
-}
-
-const svg = (defs, body) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}">\n  <defs>${defs}\n  </defs>\n  ${body}\n</svg>\n`;
-
-/** The rounded tile used where the icon stands alone (favicon, splash), iOS-like corners. */
-const tile = (size, offset) =>
-  `<rect x="${offset}" y="${offset}" width="${size}" height="${size}" rx="${n(size * 0.2237)}"/>`;
-
-// Android adaptive icons show the middle two thirds of each layer, often as a circle. The art is
-// scaled so the digits' corners stay inside that circle, and the ground's gradient is stretched
-// over the visible part so it looks like the iOS icon.
-const ADAPTIVE_ART = 0.62;
-const ADAPTIVE_VISIBLE = [S * (1 / 6), S * (5 / 6)];
-// Android 12+ splash screens mask the image to a circle of two thirds of its width: the tile stays inside.
+/** Android adaptive icon: the artwork's width on the 108 dp canvas, so all of it shows in the 66 dp circle. */
+const ADAPTIVE_ART = 0.61;
+/** The splash shows the rounded tile at half the 1024 canvas, inside Android 12's circle. */
 const SPLASH_TILE = 0.5;
+/** The foreground fades into the background layer over this share of its width (only blue there). */
+const FEATHER = 0.08;
+/** Where the drop begins (in Lou's 1500 px artwork); the digits are to its left. */
+const DROP_LEFT = 560;
 
-const SOURCES = {
-  // The full icon: ground, digits and drop, square and full bleed (iOS adds the corners).
-  'grow365-icon.svg': svg(groundDefs() + artDefs(), `${ground()}\n  ${digits()}\n  ${drop()}`),
-  // Digits and drop on transparent: Android's adaptive foreground.
-  'grow365-mark.svg': svg(artDefs(), scaled(ADAPTIVE_ART, `${digits()}${drop()}`)),
-  // The ground alone: Android's adaptive background.
-  'grow365-background.svg': svg(groundDefs(...ADAPTIVE_VISIBLE), ground()),
-  // One colour: Android 13 themed icons.
-  'grow365-monochrome.svg': svg(
-    '',
-    scaled(ADAPTIVE_ART, `<g fill="${C.white}">${digitsPath()}<path d="${dropPath(DROP)}"/></g>`),
-  ),
-  // The rounded tile on transparent: the splash screen and the favicon.
-  'grow365-tile.svg': svg(
-    groundDefs() + artDefs() + `<clipPath id="tile">${tile(S, 0)}</clipPath>`,
-    `<g clip-path="url(#tile)">${ground()}${digits()}${drop()}</g>`,
-  ),
-  // The drop alone in white: Android's notification icon, which is shown far too small for digits.
-  'grow365-notification.svg': svg(
-    '',
-    `<path fill="${C.white}" transform="translate(${S / 2} ${S / 2}) scale(1.1) translate(${-DROP.cx} ${-(DROP.tipY + DROP.cy + DROP.r) / 2})" d="${dropPath(DROP)}"/>`,
-  ),
-};
+// ---------------------------------------------------------------------------------------------
+// Images are { w, h, d: Float32Array } with straight (not premultiplied) RGBA in 0..1.
 
-function render(svgText, size) {
-  const png = new Resvg(svgText, { fitTo: { mode: 'width', value: size } }).render();
-  return PNG.sync.read(png.asPng());
+function image(w, h) {
+  return { w, h, d: new Float32Array(w * h * 4) };
 }
 
-/** Writes RGB (no alpha) for images that must not be transparent, RGBA otherwise. */
-function writePng(file, image, { opaque }) {
-  const buffer = PNG.sync.write(image, opaque ? { colorType: 2 } : { colorType: 6 });
-  fs.writeFileSync(path.join(OUT_DIR, file), buffer);
-  console.log(`wrote assets/images/app-icon/${file} (${image.width}×${image.height})`);
+function fromPng(buffer) {
+  const png = PNG.sync.read(buffer);
+  const img = image(png.width, png.height);
+  for (let i = 0; i < png.data.length; i += 1) img.d[i] = png.data[i] / 255;
+  return img;
 }
 
-/** The tile, smaller, in the middle of a transparent square (Android 12's splash circle). */
-function splashSvg() {
-  const size = S * SPLASH_TILE;
-  const offset = (S - size) / 2;
-  return svg(
-    groundDefs() +
-      artDefs() +
-      `<clipPath id="tile">${tile(S, 0)}</clipPath>` +
-      `<filter id="tileShadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#000814" flood-opacity="0.35"/></filter>`,
-    `<g filter="url(#tileShadow)"><g transform="translate(${offset} ${offset}) scale(${SPLASH_TILE})"><g clip-path="url(#tile)">${ground()}${digits()}${drop()}</g></g></g>`,
+function crop(img, x0, y0, w, h) {
+  const out = image(w, h);
+  for (let y = 0; y < h; y += 1) {
+    const from = ((y + y0) * img.w + x0) * 4;
+    out.d.set(img.d.subarray(from, from + w * 4), y * w * 4);
+  }
+  return out;
+}
+
+/** Area-weighted resize (a box filter over premultiplied colour), good for large reductions. */
+function resize(img, w, h) {
+  // One direction at a time: `n` source samples become `dn` along that direction.
+  const pass = (src, sw, sh, dn, horizontal) => {
+    const n = horizontal ? sw : sh;
+    const other = horizontal ? sh : sw;
+    const ow = horizontal ? dn : sw;
+    const out = new Float32Array(ow * (horizontal ? sh : dn) * 4);
+    const scale = n / dn;
+    for (let o = 0; o < dn; o += 1) {
+      const a = o * scale;
+      const b = a + scale;
+      for (let k = 0; k < other; k += 1) {
+        const acc = [0, 0, 0, 0];
+        for (let s = Math.floor(a); s < Math.min(n, Math.ceil(b)); s += 1) {
+          const weight = Math.min(b, s + 1) - Math.max(a, s);
+          const i = (horizontal ? k * sw + s : s * sw + k) * 4;
+          for (let c = 0; c < 4; c += 1) acc[c] += src[i + c] * weight;
+        }
+        const j = (horizontal ? k * ow + o : o * ow + k) * 4;
+        for (let c = 0; c < 4; c += 1) out[j + c] = acc[c] / scale;
+      }
+    }
+    return out;
+  };
+  const pre = new Float32Array(img.d.length);
+  for (let i = 0; i < pre.length; i += 4) {
+    const a = img.d[i + 3];
+    pre[i] = img.d[i] * a;
+    pre[i + 1] = img.d[i + 1] * a;
+    pre[i + 2] = img.d[i + 2] * a;
+    pre[i + 3] = a;
+  }
+  const across = pass(pre, img.w, img.h, w, true);
+  const down = pass(across, w, img.h, h, false);
+  const out = image(w, h);
+  for (let i = 0; i < down.length; i += 4) {
+    const a = down[i + 3];
+    out.d[i] = a > 0 ? down[i] / a : 0;
+    out.d[i + 1] = a > 0 ? down[i + 1] / a : 0;
+    out.d[i + 2] = a > 0 ? down[i + 2] / a : 0;
+    out.d[i + 3] = a;
+  }
+  return out;
+}
+
+/** Draws `top` over `bottom` at (x, y) (straight alpha), changing `bottom`. */
+function drawOver(bottom, top, x, y) {
+  for (let ty = 0; ty < top.h; ty += 1) {
+    for (let tx = 0; tx < top.w; tx += 1) {
+      const bx = tx + x;
+      const by = ty + y;
+      if (bx < 0 || by < 0 || bx >= bottom.w || by >= bottom.h) continue;
+      const t = (ty * top.w + tx) * 4;
+      const b = (by * bottom.w + bx) * 4;
+      const ta = top.d[t + 3];
+      const ba = bottom.d[b + 3];
+      const a = ta + ba * (1 - ta);
+      for (let c = 0; c < 3; c += 1) {
+        bottom.d[b + c] = a > 0 ? (top.d[t + c] * ta + bottom.d[b + c] * ba * (1 - ta)) / a : 0;
+      }
+      bottom.d[b + 3] = a;
+    }
+  }
+  return bottom;
+}
+
+function toPng(img, { opaque }) {
+  const png = new PNG({ width: img.w, height: img.h });
+  for (let i = 0; i < img.d.length; i += 1) {
+    png.data[i] = Math.max(0, Math.min(255, Math.round(img.d[i] * 255)));
+  }
+  return PNG.sync.write(png, opaque ? { colorType: 2 } : { colorType: 6 });
+}
+
+function write(file, img, opts) {
+  fs.writeFileSync(path.join(OUT_DIR, file), toPng(img, opts));
+  console.log(`  ${file} ${img.w}×${img.h}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lou's artwork, exactly as the SVG shows it, cropped to a square.
+
+const rendered = fromPng(
+  new Resvg(fs.readFileSync(SOURCE), { fitTo: { mode: 'original' } }).render().asPng(),
+);
+// The SVG is 1500 × 1504: take the middle 1500 rows.
+const SIZE = Math.min(rendered.w, rendered.h);
+const art = crop(
+  rendered,
+  Math.floor((rendered.w - SIZE) / 2),
+  Math.floor((rendered.h - SIZE) / 2),
+  SIZE,
+  SIZE,
+);
+
+// ---------------------------------------------------------------------------------------------
+// The blue ground: a least-squares fit of the artwork's background, per channel, with
+// terms 1, u, v, u², v², uv (u and v from 0 to 1 across the artwork).
+
+const at = (x, y) => (y * SIZE + x) * 4;
+const terms = (u, v) => [1, u, v, u * u, v * v, u * v];
+const s = (v) => v * (SIZE / 1500); // layout measured on Lou's 1500 px artwork
+const isFigure = (x, y) =>
+  (x >= s(190) && x <= s(520) && y >= s(170) && y <= s(1345)) || // the digits
+  (x >= s(580) && x <= s(1335) && y >= s(140) && y <= s(1335)); // the drop
+
+function fitGround() {
+  const n = 6;
+  const ata = Array.from({ length: n }, () => new Array(n).fill(0));
+  const atb = [0, 1, 2].map(() => new Array(n).fill(0));
+  const margin = Math.round(s(60));
+  for (let y = margin; y < SIZE - margin; y += 2) {
+    for (let x = margin; x < SIZE - margin; x += 2) {
+      const i = at(x, y);
+      if (art.d[i + 3] < 1 || isFigure(x, y)) continue;
+      const t = terms(x / SIZE, y / SIZE);
+      for (let r = 0; r < n; r += 1) {
+        for (let c = 0; c < n; c += 1) ata[r][c] += t[r] * t[c];
+        for (let ch = 0; ch < 3; ch += 1) atb[ch][r] += t[r] * art.d[i + ch];
+      }
+    }
+  }
+  const solve = (m, b) => {
+    const a = m.map((row, r) => [...row, b[r]]);
+    for (let col = 0; col < n; col += 1) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r += 1) {
+        if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
+      }
+      [a[col], a[pivot]] = [a[pivot], a[col]];
+      for (let r = 0; r < n; r += 1) {
+        if (r === col) continue;
+        const f = a[r][col] / a[col][col];
+        for (let c = col; c <= n; c += 1) a[r][c] -= f * a[col][c];
+      }
+    }
+    return a.map((row, r) => row[n] / row[r]);
+  };
+  return [0, 1, 2].map((ch) => solve(ata, atb[ch]));
+}
+
+const GROUND = fitGround();
+/** The ground's colour at artwork position (u, v); outside 0..1 it is held near the edge. */
+function groundAt(u, v) {
+  const t = terms(Math.max(-0.2, Math.min(1.2, u)), Math.max(-0.2, Math.min(1.2, v)));
+  return GROUND.map((k) =>
+    Math.max(
+      0,
+      Math.min(
+        1,
+        k.reduce((sum, c, i) => sum + c * t[i], 0),
+      ),
+    ),
   );
 }
 
-fs.mkdirSync(SRC_DIR, { recursive: true });
-for (const [file, text] of Object.entries(SOURCES)) {
-  fs.writeFileSync(path.join(SRC_DIR, file), text);
-  console.log(`wrote assets/images/app-icon/source/${file}`);
+function groundImage(w, h, toU, toV) {
+  const img = image(w, h);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const [r, g, b] = groundAt(toU(x), toV(y));
+      img.d.set([r, g, b, 1], (y * w + x) * 4);
+    }
+  }
+  return img;
 }
 
-const EXPORTS = [
-  // iOS and the stores: 1024, square, full bleed, no transparency (iOS adds the corners).
-  ['icon.png', SOURCES['grow365-icon.svg'], 1024, true],
-  // In the app (Welcome, the study opening screen): shown at about 96 pt, so 4× is plenty.
-  ['logo.png', SOURCES['grow365-icon.svg'], 384, true],
-  ['android-foreground.png', SOURCES['grow365-mark.svg'], 1024, false],
-  ['android-background.png', SOURCES['grow365-background.svg'], 1024, true],
-  ['android-monochrome.png', SOURCES['grow365-monochrome.svg'], 1024, false],
-  ['splash.png', splashSvg(), 1024, false],
-  ['favicon.png', SOURCES['grow365-tile.svg'], 48, false],
-  // Android's status-bar icon: white on transparent; Android tints it.
-  ['notification-icon.png', SOURCES['grow365-notification.svg'], 96, false],
-];
-for (const [file, text, size, opaque] of EXPORTS) {
-  writePng(file, render(text, size), { opaque });
+// Lou's artwork over its own ground: a full-bleed square for the icons that get rounded again.
+const fullBleed = drawOver(
+  groundImage(
+    SIZE,
+    SIZE,
+    (x) => x / SIZE,
+    (y) => y / SIZE,
+  ),
+  art,
+  0,
+  0,
+);
+
+// ---------------------------------------------------------------------------------------------
+// Silhouettes: where the artwork is much lighter than its ground (the white digits, the drop's
+// rim and light body). The drop's inside is filled so it reads as one shape; the digits' holes stay.
+
+let silhouetteCache;
+function silhouette() {
+  if (silhouetteCache) return silhouetteCache;
+  const mask = new Float32Array(SIZE * SIZE);
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      if (!isFigure(x, y)) continue;
+      const ground = groundAt(x / SIZE, y / SIZE);
+      const i = at(x, y);
+      let t;
+      if (x < s(DROP_LEFT)) {
+        // The digits: red is low in the blue ground and high in their white.
+        const lift = fullBleed.d[i] - ground[0];
+        t = (lift - 0.18) / 0.2;
+      } else {
+        // The drop: its glass is only a little lighter than the ground and its rim has dark
+        // lines, so take any change of colour from the ground.
+        const dist = Math.hypot(
+          fullBleed.d[i] - ground[0],
+          fullBleed.d[i + 1] - ground[1],
+          fullBleed.d[i + 2] - ground[2],
+        );
+        t = (dist - 0.05) / 0.05;
+      }
+      t = Math.max(0, Math.min(1, t));
+      mask[y * SIZE + x] = t * t * (3 - 2 * t);
+    }
+  }
+  // Fill the drop: anything inside it that can't reach the edge through background.
+  const outside = new Uint8Array(SIZE * SIZE);
+  const stack = [];
+  for (let k = 0; k < SIZE; k += 1) {
+    stack.push(k, (SIZE - 1) * SIZE + k, k * SIZE, k * SIZE + SIZE - 1);
+  }
+  while (stack.length > 0) {
+    const p = stack.pop();
+    if (outside[p] || mask[p] >= 0.5) continue;
+    outside[p] = 1;
+    const x = p % SIZE;
+    const y = (p - x) / SIZE;
+    if (x > 0) stack.push(p - 1);
+    if (x < SIZE - 1) stack.push(p + 1);
+    if (y > 0) stack.push(p - SIZE);
+    if (y < SIZE - 1) stack.push(p + SIZE);
+  }
+  for (let p = 0; p < mask.length; p += 1) {
+    if (!outside[p] && p % SIZE >= s(DROP_LEFT)) mask[p] = 1;
+  }
+  silhouetteCache = mask;
+  return mask;
 }
+
+function whiteFromMask(mask, keep = () => true) {
+  const img = image(SIZE, SIZE);
+  for (let p = 0; p < mask.length; p += 1) {
+    img.d.set([1, 1, 1, keep(p % SIZE) ? mask[p] : 0], p * 4);
+  }
+  return img;
+}
+
+function bounds(img) {
+  let [x0, y0, x1, y1] = [img.w, img.h, 0, 0];
+  for (let y = 0; y < img.h; y += 1) {
+    for (let x = 0; x < img.w; x += 1) {
+      if (img.d[(y * img.w + x) * 4 + 3] > 0.02) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+    }
+  }
+  return { x0, y0, x1, y1 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The exports.
+
+/** `img` scaled to `fraction` of a `size` canvas, and where it goes to be centred. */
+function centred(img, size, fraction) {
+  const side = Math.round(size * fraction);
+  const offset = Math.round((size - side) / 2);
+  return { scaled: resize(img, side, side), offset, side };
+}
+
+/** Fades the outer band of `img` to transparent (only the blue ground is there). */
+function feathered(img) {
+  const out = image(img.w, img.h);
+  out.d.set(img.d);
+  const band = img.w * FEATHER;
+  for (let y = 0; y < img.h; y += 1) {
+    for (let x = 0; x < img.w; x += 1) {
+      const edge = Math.min(x + 0.5, y + 0.5, img.w - x - 0.5, img.h - y - 0.5);
+      const t = Math.max(0, Math.min(1, edge / band));
+      out.d[(y * img.w + x) * 4 + 3] *= t * t * (3 - 2 * t);
+    }
+  }
+  return out;
+}
+
+console.log('Grow365 icon exports from', path.relative(ROOT, SOURCE));
+
+write('icon.png', resize(fullBleed, 1024, 1024), { opaque: true });
+write('logo.png', resize(fullBleed, 384, 384), { opaque: true });
+
+{
+  const canvas = 1024;
+  const { scaled, offset, side } = centred(fullBleed, canvas, ADAPTIVE_ART);
+  // The background layer continues the artwork's ground beyond its edges, so the two meet unseen.
+  const toArt = (p) => (p - offset) / side;
+  write('android-background.png', groundImage(canvas, canvas, toArt, toArt), { opaque: true });
+  write(
+    'android-foreground.png',
+    drawOver(image(canvas, canvas), feathered(scaled), offset, offset),
+    { opaque: false },
+  );
+  const mono = centred(whiteFromMask(silhouette()), canvas, ADAPTIVE_ART);
+  write(
+    'android-monochrome.png',
+    drawOver(image(canvas, canvas), mono.scaled, mono.offset, mono.offset),
+    { opaque: false },
+  );
+}
+
+{
+  const { scaled, offset } = centred(art, 1024, SPLASH_TILE);
+  write('splash.png', drawOver(image(1024, 1024), scaled, offset, offset), { opaque: false });
+}
+
+write('favicon.png', resize(art, 48, 48), { opaque: false });
+
+{
+  // The drop alone, white, filling the 96 px status-bar icon with a little room (digits would be
+  // unreadable at that size).
+  const drop = whiteFromMask(silhouette(), (x) => x >= s(DROP_LEFT));
+  const b = bounds(drop);
+  const w = b.x1 - b.x0 + 1;
+  const h = b.y1 - b.y0 + 1;
+  const box = Math.max(w, h);
+  const square = drawOver(
+    image(box, box),
+    crop(drop, b.x0, b.y0, w, h),
+    Math.round((box - w) / 2),
+    Math.round((box - h) / 2),
+  );
+  const size = 96;
+  const inner = 84;
+  const pad = (size - inner) / 2;
+  write(
+    'notification-icon.png',
+    drawOver(image(size, size), resize(square, inner, inner), pad, pad),
+    {
+      opaque: false,
+    },
+  );
+}
+
+const middle = groundAt(0.5, 0.5).map((v) => Math.round(v * 255));
+console.log(
+  'Ground middle (adaptiveIcon.backgroundColor): #' +
+    middle
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase(),
+);

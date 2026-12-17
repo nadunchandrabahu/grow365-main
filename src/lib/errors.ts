@@ -312,13 +312,16 @@ const NOT_IN_GROUP = 'You’re no longer in this group.';
 const BLOCKED_CONTENT =
   'Your post includes words this community doesn’t allow. Change them and try again.';
 /** 6.1ac: a link to a site on the server's blocked list (or a shortened link). */
-const BLOCKED_LINK = 'Your post links to a site that isn’t allowed in Grow365. Remove the link and try again.';
+const BLOCKED_LINK =
+  'Your post links to a site that isn’t allowed in Grow365. Remove the link and try again.';
 const GROUP_BLOCKED_CONTENT =
   'The name or description includes words this community doesn’t allow. Change them and try again.';
 const GROUP_BLOCKED_LINK =
   'The name or description links to a site that isn’t allowed in Grow365. Remove the link and try again.';
-const NAME_BLOCKED_CONTENT = 'Your name includes words this community doesn’t allow. Choose another name.';
-const NAME_BLOCKED_LINK = 'Names can’t include links to sites that aren’t allowed. Choose another name.';
+const NAME_BLOCKED_CONTENT =
+  'Your name includes words this community doesn’t allow. Choose another name.';
+const NAME_BLOCKED_LINK =
+  'Names can’t include links to sites that aren’t allowed. Choose another name.';
 
 /** Lou's updates (6.1l): only the people who post its updates can write there. */
 const READ_ONLY_GROUP = 'Only updates are posted in this group.';
@@ -420,6 +423,9 @@ export function displayNameErrorMessage(error: unknown): string {
     return 'You’re offline. Connect, then save your name again.';
   if (rpcMessage(error) === 'INVALID_DISPLAY_NAME')
     return 'Use 1 to 40 letters, numbers or punctuation.';
+  // 6.1ao: twice in the first 28 days, then once every 40 days.
+  if (rpcMessage(error) === 'NAME_CHANGE_LIMIT')
+    return 'You’ve changed your name recently, so it can’t change again yet.';
   if (rpcMessage(error) === 'BLOCKED_CONTENT') return NAME_BLOCKED_CONTENT;
   if (rpcMessage(error) === 'BLOCKED_LINK') return NAME_BLOCKED_LINK;
   return 'Your name wasn’t saved. Try again.';

@@ -135,6 +135,66 @@ function makeSocialAccount(email, provider, run = runLocalQuery) {
   run(sql);
 }
 
+/** How far back a made-up reading history may reach (the local seed's studies start 10 days back). */
+const MAX_HISTORY_DAYS = 60;
+
+/**
+ * "-9,-8,-1,0" → [-9, -8, -1, 0]: days before the account's today (0 is today), each once.
+ * @param {unknown} value
+ * @returns {number[]}
+ */
+function parseHistoryDays(value) {
+  const text = String(value ?? '').trim();
+  if (!/^-?\d+(,-?\d+)*$/.test(text)) throw new Error('Days must be like -9,-8,-1,0');
+  const days = text.split(',').map(Number);
+  if (days.some((day) => day > 0 || day < -MAX_HISTORY_DAYS)) {
+    throw new Error(`Days must be between -${MAX_HISTORY_DAYS} and 0`);
+  }
+  if (new Set(days).size !== days.length) throw new Error('Each day once');
+  return days;
+}
+
+/**
+ * SQL that gives an e2e account a reading history (6.1aj): a finished read of the study on each
+ * of the given days before its today, as if read on that day. The streak pages' flows need
+ * streaks longer than the one day a flow can read.
+ * @param {unknown} email
+ * @param {unknown} days
+ * @returns {string}
+ */
+function historySql(email, days) {
+  const address = String(email ?? '');
+  if (!E2E_EMAIL.test(address)) throw new Error('Only e2e.<number>@test.local accounts');
+  const list = parseHistoryDays(days);
+  return [
+    'do $$',
+    'declare v_id uuid; v_today date;',
+    'begin',
+    `  select id into v_id from auth.users where email = '${address}';`,
+    "  if v_id is null then raise exception 'NO_SUCH_E2E_USER'; end if;",
+    '  v_today := private.local_date(v_id, now());',
+    '  insert into public.study_views',
+    '    (user_id, study_id, read_on, first_viewed_at, last_viewed_at, total_seconds, completed, completed_at)',
+    '  select v_id, s.id, s.study_date, now(), now(), 30, true, now()',
+    '    from public.studies s',
+    `   where s.study_date in (select v_today + d from unnest(array[${list.join(',')}]::int[]) d)`,
+    '     and s.is_published',
+    '  on conflict do nothing;',
+    'end $$;',
+  ].join('\n');
+}
+
+/**
+ * @param {unknown} email
+ * @param {unknown} days
+ * @param {(sql: string) => string} [run] for tests
+ */
+function giveReadingHistory(email, days, run = runLocalQuery) {
+  const sql = historySql(email, days);
+  run('select 1');
+  run(sql);
+}
+
 /**
  * @param {number} days
  * @param {(sql: string) => string} [run] for tests
@@ -149,21 +209,32 @@ function shiftStudyDates(days, run = runLocalQuery) {
  * A tiny local server for Maestro flows: POST /<token>/shift?days=N shifts the dates, and
  * POST /<token>/reset moves them back to where the run started.
  * POST /<token>/social?email=…&provider=… turns an e2e account into a new social one (6.1).
+ * POST /<token>/history?email=…&days=-9,-8,… gives an e2e account a reading history (6.1aj).
  * Remembers the net shift so `revert()` can put the dates back when the run ends.
- * @param {{ token: string, shift?: (days: number) => void, social?: (email: unknown, provider: unknown) => void }} options
+ * @param {{ token: string, shift?: (days: number) => void, social?: (email: unknown, provider: unknown) => void, history?: (email: unknown, days: unknown) => void }} options
  */
-function createShiftServer({ token, shift = shiftStudyDates, social = makeSocialAccount }) {
+function createShiftServer({
+  token,
+  shift = shiftStudyDates,
+  social = makeSocialAccount,
+  history = giveReadingHistory,
+}) {
   let net = 0;
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const action = req.method === 'POST' ? url.pathname.slice(token.length + 2) : '';
-    if (!url.pathname.startsWith(`/${token}/`) || !['shift', 'reset', 'social'].includes(action)) {
+    if (
+      !url.pathname.startsWith(`/${token}/`) ||
+      !['shift', 'reset', 'social', 'history'].includes(action)
+    ) {
       res.writeHead(404).end();
       return;
     }
     try {
       if (action === 'social') {
         social(url.searchParams.get('email'), url.searchParams.get('provider'));
+      } else if (action === 'history') {
+        history(url.searchParams.get('email'), url.searchParams.get('days'));
       } else if (action === 'reset') {
         // Puts the dates back where the run found them (a flow's onFlowComplete).
         if (net !== 0) shift(-net);
@@ -225,5 +296,9 @@ module.exports = {
   shiftStudyDates,
   socialSql,
   makeSocialAccount,
+  MAX_HISTORY_DAYS,
+  parseHistoryDays,
+  historySql,
+  giveReadingHistory,
   createShiftServer,
 };

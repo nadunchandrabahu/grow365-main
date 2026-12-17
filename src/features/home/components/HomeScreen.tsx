@@ -1,8 +1,5 @@
-import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -17,20 +14,18 @@ import { Button } from '@/components/form/Button';
 import { useAuth } from '@/features/auth/components/AuthProvider';
 import { useHomeSpecials } from '@/features/home/api/homeSpecials';
 import { useHomePages } from '@/features/home/api/homeStudies';
+import { HomeActions } from '@/features/home/components/HomeActions';
 import { StudyCarousel } from '@/features/home/components/StudyCarousel';
 import { ReminderOffer } from '@/features/notifications/components/ReminderOffer';
 import { useMyProfile } from '@/features/profile/api/profile';
-import { PROFILE_HREF } from '@/features/profile/routes';
 import { useStreak } from '@/features/streak/api/streak';
-import { PracticeChip } from '@/features/practice/components/PracticeChip';
-import { StreakChip } from '@/features/streak/components/StreakChip';
 import { deviceTimeZone, greetingFor, now } from '@/lib/dates';
 import { isOfflineError } from '@/lib/errors';
 import { useTheme, withAlpha } from '@/theme';
 
 // Skeleton → content: one 200 ms fade, so the swap isn't a jump (instant with Reduce Motion).
 const CONTENT_ENTERING = FadeIn.duration(200).reduceMotion(ReduceMotion.System);
-/** How long a chip's tip stays after a tap (the human's request, 2026-12-15). */
+/** How long a tip stays after a long press on the count or the streak (2026-12-15; 6.1ai). */
 export const CHIP_TIP_MS = 3000;
 
 /**
@@ -45,7 +40,7 @@ export function HomeScreen() {
   const specials = useHomeSpecials();
   const streak = useStreak();
   const [refreshing, setRefreshing] = useState(false);
-  // A tap on the "Did it" count or the streak says what it means, under the pair, for a moment;
+  // A long press on the "Did it" count or the streak says what it means, under the bar, for a moment;
   // one at a time (the human's request, 2026-12-15). `n` restarts it on another tap. It's a layer
   // over the screen, not inside the header: drawn outside its parent, Android reports it to screen
   // readers and tests as an empty box (seen on the emulator).
@@ -128,7 +123,7 @@ export function HomeScreen() {
           )}
         </ScrollView>
         {tip ? (
-          // Just under the chips: into the header's bottom padding (spacing.lg).
+          // Just under the bar: into the header's bottom padding (spacing.lg).
           <ChipTip
             key={tip.n}
             text={tip.text}
@@ -148,9 +143,8 @@ function HomeHeader({
   onTip: (text: string) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
-  const { colors, spacing, typography, minTouchTarget } = useTheme();
+  const { colors, spacing, typography } = useTheme();
   const { session } = useAuth();
-  const router = useRouter();
   // The saved profile name (task 5.1), so a rename shows here. The sign-up name kept in the session
   // can be out of date after a rename, so it's only for when the profile can't load; while it
   // loads, a placeholder holds the name's place (seen on the Pixel, 2026-12-01).
@@ -221,44 +215,13 @@ function HomeHeader({
           </Text>
         )}
       </View>
-      {/* The "I did it" count (6.1f), then the streak: a pair, closer together than the rest. */}
-      <View style={[styles.chips, { gap: spacing.xs }]}>
-        <PracticeChip onTip={onTip} />
-        <StreakChip onTip={onTip} />
-      </View>
-      <Pressable
-        testID="home-profile-link"
-        accessibilityRole="link"
-        accessibilityLabel="Profile"
-        onPress={() => router.push(PROFILE_HREF)}
-        style={({ pressed }) => [
-          styles.avatar,
-          {
-            width: minTouchTarget,
-            height: minTouchTarget,
-            borderRadius: minTouchTarget / 2,
-            borderColor: colors.outline,
-            backgroundColor: colors.surface,
-            opacity: pressed ? 0.7 : 1,
-          },
-        ]}
-      >
-        {/* The person's photo once they've chosen one (task 5.1); their initial until then. */}
-        {profile.data?.avatarUrl ? (
-          <Image
-            testID="home-profile-photo"
-            source={{ uri: profile.data.avatarUrl }}
-            style={styles.photo}
-            contentFit="cover"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          />
-        ) : loadingName ? null : (
-          <Text style={[typography.label, { color: colors.heading }]}>
-            {(name[0] ?? 'G').toUpperCase()}
-          </Text>
-        )}
-      </Pressable>
+      {/* The "I did it" count, the streak and the photo: one bar (6.1ai). */}
+      <HomeActions
+        name={name}
+        loadingName={loadingName}
+        avatarUrl={profile.data?.avatarUrl ?? null}
+        onTip={onTip}
+      />
     </View>
   );
 }
@@ -338,7 +301,7 @@ function Message({ text }: { text: string }) {
   );
 }
 
-/** Under the header's chips, right-aligned: what the tapped chip means. */
+/** Under the header's bar, right-aligned: what the pressed number means. */
 function ChipTip({ text, top, right }: { text: string; top: number; right: number }) {
   const { colors, spacing, radii, typography } = useTheme();
   return (
@@ -369,7 +332,6 @@ function ChipTip({ text, top, right }: { text: string; top: number; right: numbe
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  chips: { flexDirection: 'row', alignItems: 'center' },
   grow: { flexGrow: 1 },
   centered: { alignItems: 'center', justifyContent: 'center' },
   centeredText: { textAlign: 'center' },
@@ -378,9 +340,4 @@ const styles = StyleSheet.create({
   skeletonRow: { flexDirection: 'row', justifyContent: 'center' },
   skeletonCentre: { width: '72%' },
   skeletonSide: { width: '10%' },
-  photo: {
-    width: '100%',
-    height: '100%',
-  },
-  avatar: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, overflow: 'hidden' },
 });

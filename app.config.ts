@@ -35,8 +35,9 @@ const CROP_COLORS = {
 };
 
 /**
- * The app icon: Lou's "365 and a drop" design, redrawn as vectors (2026-12-17, SPEC §8). Every
- * file comes from `scripts/make-icons.cjs` (sources in assets/images/app-icon/source/);
+ * The app icon: Lou's "365 and a drop" artwork, the exact picture (new-icon.svg, 2026-12-17,
+ * SPEC §8). Every file comes from `scripts/make-icons.cjs` (Lou's file in
+ * assets/images/app-icon/source/);
  * src/__tests__/app-config.test.ts checks sizes and transparency.
  */
 const ICONS = {
@@ -48,8 +49,8 @@ const ICONS = {
   favicon: './assets/images/app-icon/favicon.png',
   notification: './assets/images/app-icon/notification-icon.png',
 } as const;
-/** The middle of the icon's blue ground, for launchers that use a colour instead of the image. */
-const ICON_BLUE = '#1684E0';
+/** The middle of the icon's blue ground (make-icons prints it), for launchers that use a colour. */
+const ICON_BLUE = '#1487DF';
 
 /** Firebase's Android config for push (task 5.4), if this machine or EAS build has it. */
 function googleServicesFile(): { googleServicesFile?: string } {
@@ -121,7 +122,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name,
     slug: 'grow365',
     owner: 'nadunchandrabahu',
-    version: '3.4.0',
+    version: '3.8.0',
     orientation: 'portrait',
     icon: ICONS.icon,
     scheme,
@@ -136,7 +137,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: id,
       // Test APKs (docs/TEST_BUILDS.md): +1 with each sideloaded build. EAS builds use the
       // remote versionCode instead (appVersionSource: "remote").
-      versionCode: 13,
+      versionCode: 15,
       // Android push (task 5.4): Firebase's config, from the gitignored file locally or the EAS
       // file variable GOOGLE_SERVICES_JSON in cloud builds. Left out when neither exists (CI, a
       // fresh clone), so builds still work without push.

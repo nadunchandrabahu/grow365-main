@@ -381,14 +381,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_path": string | null,"closed_at": string | null,"created_at": string,"delete_after": string | null,"deletion_reminded_at": string | null,"display_name": string,"id": string,"is_moderator": boolean,"terms_accepted_at": string | null,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
+                    "avatar_path": string | null,"closed_at": string | null,"created_at": string,"delete_after": string | null,"deletion_reminded_at": string | null,"display_name": string,"id": string,"is_moderator": boolean,"name_changed_at": string | null,"name_changes_early": number,"terms_accepted_at": string | null,"theme": string,"timezone": string,"timezone_changed_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name": string,"id": string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name": string,"id": string,"is_moderator"?: boolean,"name_changed_at"?: string | null,"name_changes_early"?: number,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
+                    "avatar_path"?: string | null,"closed_at"?: string | null,"created_at"?: string,"delete_after"?: string | null,"deletion_reminded_at"?: string | null,"display_name"?: string,"id"?: string,"is_moderator"?: boolean,"name_changed_at"?: string | null,"name_changes_early"?: number,"terms_accepted_at"?: string | null,"theme"?: string,"timezone"?: string,"timezone_changed_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -494,6 +494,9 @@ isOneToOne: false
                            },
 "add_bookmark":
 { Args: { "p_study_id": string }; Returns: undefined
+                           },
+"can_edit_group_details":
+{ Args: { "p_group_id": string }; Returns: boolean
                            },
 "check_links":
 { Args: { "p_hosts": (string)[] }; Returns: {
@@ -612,9 +615,24 @@ isOneToOne: false
               "accessible": boolean,"bookmarked": boolean,"cover_path": string,"journal_count": number,"post_count": number,"special_label": string,"study_date": string,"study_id": string,"title": string
             }[]
                            },
+"my_longest_streak_days":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_open": boolean,"cover_path": string,"scripture_ref": string,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
 "my_reports":
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"group_name": string,"id": string,"is_new": boolean,"outcome": string,"outcome_note": string,"reason": string,"resolved_at": string,"status": string,"target_id": string,"target_state": string,"target_text": string,"target_type": string
+            }[]
+                           },
+"my_streak_days":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_open": boolean,"cover_path": string,"scripture_ref": string,"study_date": string,"study_id": string,"title": string
+            }[]
+                           },
+"name_change_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "allowed": boolean,"changes_left": number,"first_month": boolean,"next_change_at": string
             }[]
                            },
 "practice_count":

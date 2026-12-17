@@ -14,7 +14,9 @@ import { displayNameSchema } from '@/features/auth/schemas';
 import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import {
   type MyProfile,
+  type NameChangeStatus,
   useMyProfile,
+  useNameChangeStatus,
   useRemoveAvatar,
   useSetAvatar,
   useUpdateDisplayName,
@@ -22,6 +24,7 @@ import {
 import { prepareAvatar } from '@/features/profile/lib/avatarImage';
 import { useContentCheck } from '@/features/safety/api/contentCheck';
 import { ContentWarning } from '@/features/safety/components/ContentWarning';
+import { formatLongDate } from '@/lib/dates';
 import { avatarErrorMessage, displayNameErrorMessage, isOfflineError } from '@/lib/errors';
 import { useTheme } from '@/theme';
 
@@ -186,9 +189,32 @@ function PhotoSection({ profile }: { profile: MyProfile }) {
   );
 }
 
+/**
+ * How often the name can change, in words (6.1ao): twice in the first 28 days, then once every 40
+ * days. Without the status (still loading, or offline) only the length is mentioned; the server
+ * checks every save anyway.
+ */
+export function nameHint(status: NameChangeStatus | undefined, timeZone: string): string {
+  const length = 'Up to 40 characters.';
+  if (!status) return length;
+  if (!status.allowed) {
+    const day = status.nextChangeAt ? formatLongDate(status.nextChangeAt, undefined, timeZone) : '';
+    return day
+      ? `You can change your name again on ${day}.`
+      : 'You can’t change your name again yet.';
+  }
+  if (status.firstMonth) {
+    const times = status.changesLeft >= 2 ? 'twice' : 'once more';
+    return `${length} You can change your name ${times} in your first 28 days, then once every 40 days.`;
+  }
+  return `${length} You can change your name once every 40 days.`;
+}
+
 function NameSection({ profile }: { profile: MyProfile }) {
   const { spacing } = useTheme();
   const updateName = useUpdateDisplayName();
+  const limit = useNameChangeStatus();
+  const locked = limit.data?.allowed === false;
   const { control, handleSubmit, reset } = useForm<NameValues>({
     resolver: zodResolver(nameForm),
     defaultValues: { displayName: profile.displayName },
@@ -199,7 +225,7 @@ function NameSection({ profile }: { profile: MyProfile }) {
   const nameProblem = useContentCheck(typed, !unchanged);
 
   const submit = handleSubmit(({ displayName }) => {
-    if (nameProblem) return;
+    if (nameProblem || locked) return;
     updateName.mutate(displayName, {
       onSuccess: (saved) => reset({ displayName: saved.displayName }),
     });
@@ -212,14 +238,14 @@ function NameSection({ profile }: { profile: MyProfile }) {
         name="displayName"
         label="Name"
         testID="edit-profile-name"
-        hint="Up to 40 characters."
+        hint={nameHint(limit.data, profile.timezone)}
         autoComplete="name"
         textContentType="name"
         autoCapitalize="words"
         returnKeyType="done"
         maxLength={60}
         onSubmitEditing={() => void submit()}
-        editable={!updateName.isPending}
+        editable={!updateName.isPending && !locked}
       />
       <ContentWarning testID="edit-profile-name-warning" problem={nameProblem} />
       <FormMessage
@@ -237,7 +263,7 @@ function NameSection({ profile }: { profile: MyProfile }) {
         testID="edit-profile-save-name"
         label="Save name"
         busy={updateName.isPending}
-        disabled={unchanged || nameProblem !== null}
+        disabled={unchanged || nameProblem !== null || locked}
         onPress={() => void submit()}
       />
     </View>

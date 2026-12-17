@@ -19,14 +19,14 @@ import { PracticeMark } from '@/features/practice/components/PracticeMark';
 import { readSeenPractice, writeSeenPractice } from '@/features/practice/lib/seenPracticeStore';
 import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
 import { type GrowthState, nextGrowth } from '@/features/streak/lib/streakGrowth';
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 
 /** The sparks that fly out of the bolt when the count goes up: eight, all round. */
 const SPARK_ANGLES = [-90, -45, 0, 45, 90, 135, 180, 225];
-const SPARK_FROM = 10;
+const SPARK_FROM = 14;
 const SPARK_DISTANCE = 30;
 const BURST_MS = 520;
 
@@ -55,36 +55,52 @@ function useStoredSeen(userId: string | null) {
 }
 
 /**
- * Home's "I did it" count (R13), left of the streak: the bolt (6.1h) and how many times the person
- * has put a study into practice. The same pill as the streak, outlined, so the two read as a pair
- * and the streak stays the one that fills with orange. Shown from the first share; hidden while
- * loading, on an error and at 0, since it's a nicety, not the screen.
+ * Home's "I did it" count (R13), the first part of the header's bar (6.1ai): the journal's mark
+ * for "Put into practice" (the bolt on an orange disc) and how many times the person has put a
+ * study into practice. A tap opens the journal's "Did it"s (6.1al; Lou's updates before); a long press
+ * says what the number counts. While the count loads, or if it can't, only the mark shows, so the
+ * bar keeps its shape and still leads to the "Did it"s.
  *
  * When the count has gone up since this account last saw it on this device, it bursts once the
- * screen has settled (6.1h): the bolt strikes, the chip bounces and sparks fly out of the bolt and
- * fade (about 500 ms), with one success haptic and a screen-reader announcement. With Reduce
- * Motion the chip only flashes orange.
+ * screen has settled (6.1h): the bolt strikes, the mark bounces with its number, sparks fly out
+ * of the disc and fade (about 500 ms), with one success haptic and a screen-reader announcement.
+ * With Reduce Motion the disc only flashes.
  */
-export function PracticeChip({ onTip }: { onTip?: (text: string) => void }) {
+export function PracticeChip({
+  onPress,
+  onTip,
+}: {
+  onPress: () => void;
+  onTip?: (text: string) => void;
+}) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   // A different account starts from its own last-seen count.
-  return <PracticeChipView key={userId ?? 'signed-out'} userId={userId} onTip={onTip} />;
+  return (
+    <PracticeChipView
+      key={userId ?? 'signed-out'}
+      userId={userId}
+      onPress={onPress}
+      onTip={onTip}
+    />
+  );
 }
 
 function PracticeChipView({
   userId,
+  onPress,
   onTip,
 }: {
   userId: string | null;
-  /** A tap says what the count means (2026-12-15): the words a screen reader hears. */
+  onPress: () => void;
+  /** A long press says what the count means: the words a screen reader hears. */
   onTip?: (text: string) => void;
 }) {
   const count = usePracticeCount();
   const focused = useIsFocused();
   const reduceMotion = useReducedMotion();
   const stored = useStoredSeen(userId);
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
 
   const growth = useRef<GrowthState | null>(null);
   const chipScale = useSharedValue(1);
@@ -116,7 +132,7 @@ function PracticeChipView({
     if (burst.current) clearTimeout(burst.current);
     burst.current = setTimeout(() => {
       burst.current = null;
-      // A flash of orange behind the bolt: a colour change, so it stays with Reduce Motion.
+      // A flash of light over the disc: a colour change, so it stays with Reduce Motion.
       flash.set(
         withSequence(
           withTiming(1, { duration: 120, easing: EASE_OUT }),
@@ -173,54 +189,50 @@ function PracticeChipView({
   const boltStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${boltTurn.get()}deg` }, { scale: boltScale.get() }],
   }));
-  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.get() * 0.35 }));
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.get() * 0.5 }));
 
-  if (current === null || current < 1) return null;
+  const label = current === null ? 'Put into practice' : practiceCountLabel(current);
   return (
-    // Not its own accessible element: the chip inside already says it all to a screen reader.
     <Pressable
-      testID="practice-chip-tap"
-      accessible={false}
-      onPress={() => onTip?.(`${practiceCountLabel(current)}.`)}
-      hitSlop={6}
-      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      testID="practice-chip"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Opens your “Did it”s in your journal"
+      onPress={onPress}
+      onLongPress={() => onTip?.(`${label}.`)}
+      style={({ pressed }) => [
+        styles.segment,
+        {
+          minWidth: minTouchTarget,
+          paddingLeft: spacing.sm + spacing.xxs,
+          paddingRight: spacing.md,
+          // The bar's round start, so the press highlight follows it.
+          borderTopLeftRadius: radii.pill,
+          borderBottomLeftRadius: radii.pill,
+          backgroundColor: pressed ? withAlpha(colors.primary, 0.08) : 'transparent',
+        },
+      ]}
     >
-      <View pointerEvents="none" style={styles.burst}>
-        {SPARK_ANGLES.map((angle) => (
-          <Spark key={angle} angle={angle} progress={sparks} color={colors.accent} />
-        ))}
-      </View>
-      <Animated.View
-        testID="practice-chip"
-        accessible
-        accessibilityRole="text"
-        accessibilityLabel={practiceCountLabel(current)}
-        style={[
-          styles.chip,
-          {
-            gap: spacing.xs,
-            paddingHorizontal: spacing.md,
-            borderRadius: radii.pill,
-            backgroundColor: colors.surface,
-            borderColor: colors.outline,
-          },
-          chipStyle,
-        ]}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            { borderRadius: radii.pill, backgroundColor: colors.accent },
-            flashStyle,
-          ]}
-        />
-        <Animated.View style={boltStyle}>
-          <PracticeMark testID="practice-chip-bolt" size={14} color={colors.iconAccent} />
-        </Animated.View>
-        <Text maxFontSizeMultiplier={1.6} style={[typography.label, { color: colors.heading }]}>
-          {current}
-        </Text>
+      <Animated.View style={[styles.content, { gap: spacing.sm }, chipStyle]}>
+        <View style={[styles.disc, { backgroundColor: colors.accent }]}>
+          <View pointerEvents="none" style={styles.burst}>
+            {SPARK_ANGLES.map((angle) => (
+              <Spark key={angle} angle={angle} progress={sparks} color={colors.accent} />
+            ))}
+          </View>
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.flash, { backgroundColor: colors.onScrim }, flashStyle]}
+          />
+          <Animated.View style={boltStyle}>
+            <PracticeMark testID="practice-chip-bolt" size={MARK} color={colors.onAccent} />
+          </Animated.View>
+        </View>
+        {current !== null ? (
+          <Text maxFontSizeMultiplier={1.4} style={[typography.label, { color: colors.heading }]}>
+            {current}
+          </Text>
+        ) : null}
       </Animated.View>
     </Pressable>
   );
@@ -254,16 +266,21 @@ function Spark({
   return <Animated.View style={[styles.spark, { backgroundColor: color }, style]} />;
 }
 
+/** The journal's "Put into practice" mark: a 22 pt orange disc with a 12 pt bolt. */
+const DISC = 22;
+const MARK = 12;
 const styles = StyleSheet.create({
-  // As the streak chip.
-  chip: {
-    minHeight: 32,
-    flexDirection: 'row',
+  // One part of Home's bar (HomeActions): full height, content centred.
+  segment: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  content: { flexDirection: 'row', alignItems: 'center' },
+  disc: {
+    width: DISC,
+    height: DISC,
+    borderRadius: DISC / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    overflow: 'hidden',
   },
+  flash: { ...StyleSheet.absoluteFill, borderRadius: DISC / 2 },
   burst: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

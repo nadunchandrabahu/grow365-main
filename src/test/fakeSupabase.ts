@@ -179,6 +179,13 @@ export function createFakeSupabase(initialSession: Session | null | undefined) {
     // 6.1ac: no blocked terms or sites unless a test adds them (forms ask as people type).
     content_rules: { data: [], error: null },
     check_links: { data: [], error: null },
+    // 6.1an: nobody edits the everyone group's details unless a test says so.
+    can_edit_group_details: { data: false, error: null },
+    // 6.1ao: a new account, with both first-month name changes to make.
+    name_change_status: {
+      data: [{ allowed: true, changes_left: 2, next_change_at: null, first_month: true }],
+      error: null,
+    },
   };
   const rpc = jest.fn(async (name: string, args?: Record<string, unknown>) => {
     // 6.1aa: restore_account opens a closed account (NOT_CLOSED otherwise), like the server.

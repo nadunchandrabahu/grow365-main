@@ -65,9 +65,10 @@ env:
       id: home-card-0
     timeout: 30000
     label: Today's study is showing
-# No "I did it" yet, so no count beside the streak.
-- assertNotVisible:
+# No "I did it" yet: the count shows 0, so Home's bar keeps its shape (6.1ai).
+- assertVisible:
     id: practice-chip
+    text: 'You’ve put 0 studies into practice'
 # Today's card: "I did it" asleep, left of Read more; a tap says how to wake it.
 - extendedWaitUntil:
     visible:
@@ -319,14 +320,14 @@ env:
 - takeScreenshot: screens/practice-home-chip-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
-# A tap on either chip says what it means, under the pair, for 3 s (2026-12-15). Don't wait
-# for the screen to settle after the tap: Maestro is slow here and the tip would be gone.
-- tapOn:
+# A long press on the count or the streak says what it means, under the bar, for 3 s (2026-12-15;
+# a tap opens a page since 6.1ai). Don't wait for the screen to settle: the tip would be gone.
+- longPressOn:
     id: practice-chip
     waitToSettleTimeoutMs: 200
 - assertVisible: 'You’ve put 1 study into practice.'
 - takeScreenshot: screens/home-chip-tip-practice-light
-- tapOn:
+- longPressOn:
     id: streak-chip
     waitToSettleTimeoutMs: 200
 - assertVisible:

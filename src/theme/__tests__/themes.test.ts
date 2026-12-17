@@ -115,6 +115,25 @@ describe('brand rules (SPEC §8)', () => {
     expect(themes.retro.colors.heading).toBe(palette.mustard);
   });
 
+  it('builds Sage, Starlight and Vineyard from the human’s pictures (6.1am)', () => {
+    // Sage: forest greens (#172621, #4D734C, #3B593F, #0D0D0D from the picture).
+    expect(themes.sage.colors.background).toBe(palette.sage900);
+    expect(themes.sage.colors.brandPanel).toBe(palette.sage600);
+    expect(themes.sage.colors.border).toBe(palette.sage700);
+    expect(themes.sage.colors.scrim).toBe(palette.sageScrim);
+    // Starlight: a night sky (#0B1C48, #4C3971, #8B79A9, #C5A5BC).
+    expect(themes.starlight.colors.background).toBe(palette.night900);
+    expect(themes.starlight.colors.brandPanel).toBe(palette.violet700);
+    expect(themes.starlight.colors.outline).toBe(palette.lavender500);
+    expect(themes.starlight.colors.heading).toBe(palette.mauve300);
+    // Vineyard: wine and wheat (#541220, #7F2333, #B5922D, #F0E3C8, #3B2C2A).
+    expect(themes.vineyard.colors.background).toBe(palette.wheat100);
+    expect(themes.vineyard.colors.primary).toBe(palette.wine700);
+    expect(themes.vineyard.colors.heading).toBe(palette.wine700);
+    expect(themes.vineyard.colors.brandPanel).toBe(palette.wine900);
+    expect(themes.vineyard.colors.text).toBe(palette.vineBrown);
+  });
+
   it('marks each theme light or dark, matching its status bar', () => {
     expect(THEME_NAMES.map((n) => [n, themes[n].scheme])).toEqual([
       ['light', 'light'],
@@ -122,6 +141,9 @@ describe('brand rules (SPEC §8)', () => {
       ['dark', 'dark'],
       ['olive', 'light'],
       ['retro', 'dark'],
+      ['sage', 'dark'],
+      ['starlight', 'dark'],
+      ['vineyard', 'light'],
     ]);
     for (const name of THEME_NAMES) {
       const { scheme, statusBarStyle } = themes[name];
@@ -152,8 +174,18 @@ describe('brand rules (SPEC §8)', () => {
 });
 
 describe('resolveThemeName (R12)', () => {
-  it('offers System, Light, Cream, Dark, Olive and Retro', () => {
-    expect(THEME_PREFERENCES).toEqual(['system', 'light', 'cream', 'dark', 'olive', 'retro']);
+  it('offers System, Light, Cream, Dark, Olive, Retro, Sage, Starlight and Vineyard', () => {
+    expect(THEME_PREFERENCES).toEqual([
+      'system',
+      'light',
+      'cream',
+      'dark',
+      'olive',
+      'retro',
+      'sage',
+      'starlight',
+      'vineyard',
+    ]);
   });
 
   it.each([
@@ -166,6 +198,9 @@ describe('resolveThemeName (R12)', () => {
     ['dark', 'light', 'dark'],
     ['olive', 'dark', 'olive'],
     ['retro', 'light', 'retro'],
+    ['sage', 'light', 'sage'],
+    ['starlight', 'light', 'starlight'],
+    ['vineyard', 'dark', 'vineyard'],
   ] as const)('preference %s with phone set to %s → %s', (preference, scheme, expected) => {
     expect(resolveThemeName(preference, scheme)).toBe(expected);
   });

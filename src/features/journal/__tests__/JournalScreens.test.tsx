@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-rout
 
 import * as draftLib from '@/features/journal/lib/drafts';
 import { draftStorageKey } from '@/features/journal/lib/drafts';
+import { useJournalView } from '@/features/journal/lib/journalView';
 import * as dates from '@/lib/dates';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -119,6 +120,8 @@ const rpcCalls = (name: string) => fake.rpc.mock.calls.filter(([n]) => n === nam
 
 beforeEach(() => {
   mockDrafts.clear();
+  // The tab's segment and filter live in a store (6.1aj): each test starts at all entries.
+  useJournalView.getState().reset();
   jest.mocked(getEnv).mockReturnValue(VALID_ENV);
   if (VALID_ENV.ok) jest.mocked(requireEnv).mockReturnValue(VALID_ENV.env);
   jest.spyOn(dates, 'deviceTimeZone').mockReturnValue('UTC');
@@ -220,6 +223,57 @@ describe('Journal tab', () => {
     const editor = await screen.findByTestId('journal-editor-screen');
     expect(within(editor).getByTestId('journal-body')).toHaveDisplayValue(ENTRIES[0]?.body ?? '');
     expect(within(editor).getByRole('header', { name: 'Sunday 29 November' })).toBeOnTheScreen();
+  });
+});
+
+describe('Profile’s “Put into practice” (6.1aj)', () => {
+  beforeEach(() => {
+    fake.rpcResults.journal_feed = { data: MIXED_FEED, error: null };
+  });
+
+  it('opens Entries with only the “Did it”s showing, even from My Studies', async () => {
+    const journal = await openJournal();
+    await within(journal).findByTestId('journal-did-it-1');
+    await fireEvent.press(within(journal).getByTestId('journal-segment-library'));
+
+    fake.rpcResults.journal_feed = { data: [PRACTICE_SHARED, PRACTICE_PRIVATE], error: null };
+    await act(() => router.navigate('/profile'));
+    await fireEvent.press(await screen.findByTestId('profile-practice'));
+
+    expect(screen).toHavePathname('/journal');
+    const shown = within(screen.getByTestId('journal-screen'));
+    expect(shown.getByRole('radio', { name: 'Show only “Did it”s' })).toBeChecked();
+    await waitFor(() =>
+      expect(rpcCalls('journal_feed').at(-1)?.[1]).toMatchObject({ p_kind: 'practice' }),
+    );
+    expect(await shown.findByTestId('journal-did-it-0')).toBeOnTheScreen();
+    expect(shown.queryByTestId(/journal-entry-/)).toBeNull();
+  });
+
+  it('Home’s count opens the same view (6.1al)', async () => {
+    const journal = await openJournal();
+    await within(journal).findByTestId('journal-did-it-1');
+    await fireEvent.press(within(journal).getByTestId('journal-segment-library'));
+
+    fake.rpcResults.journal_feed = { data: [PRACTICE_SHARED, PRACTICE_PRIVATE], error: null };
+    await act(() => router.navigate('/'));
+    await fireEvent.press(await screen.findByTestId('practice-chip'));
+
+    expect(screen).toHavePathname('/journal');
+    const shown = within(screen.getByTestId('journal-screen'));
+    expect(shown.getByRole('radio', { name: 'Show only “Did it”s' })).toBeChecked();
+    expect(await shown.findByTestId('journal-did-it-0')).toBeOnTheScreen();
+    expect(shown.queryByTestId(/journal-entry-/)).toBeNull();
+  });
+
+  it('a sign-out puts the journal back at all entries', async () => {
+    useJournalView.getState().showDidIts();
+    await openJournal();
+    expect(await screen.findByRole('radio', { name: 'Show only “Did it”s' })).toBeChecked();
+    await act(async () => {
+      await fake.client.auth.signOut();
+    });
+    expect(useJournalView.getState()).toMatchObject({ segment: 'entries', filter: 'all' });
   });
 });
 

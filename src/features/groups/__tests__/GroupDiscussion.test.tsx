@@ -838,7 +838,10 @@ describe('the content filter while writing (6.1ac)', () => {
   it('asks about a pasted link once typing pauses, and says why it isn’t allowed', async () => {
     fake.rpcResults.check_links = { data: [{ host: 'bit.ly', reason: 'shortener' }], error: null };
     await renderRouter(APP_ROUTES, { initialUrl: `/groups/compose/${GROUP.id}` });
-    await fireEvent.changeText(await screen.findByLabelText('Your message'), 'See https://bit.ly/abc');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Your message'),
+      'See https://bit.ly/abc',
+    );
     expect(
       await screen.findByText(
         'Shortened links like bit.ly hide where they go. Paste the full link instead.',
@@ -895,7 +898,9 @@ describe('the content filter while writing (6.1ac)', () => {
   it('checks a reply too', async () => {
     fake.rpcResults.content_rules = { data: [{ term: 'fuck', match: 'anywhere' }], error: null };
     await openHome();
-    await fireEvent.press(within(screen.getByTestId('feed-post-0')).getByRole('button', { name: /^Reply/ }));
+    await fireEvent.press(
+      within(screen.getByTestId('feed-post-0')).getByRole('button', { name: /^Reply/ }),
+    );
     await fireEvent.changeText(await screen.findByLabelText('Your reply'), 'f u c k');
     expect(await screen.findByTestId('compose-warning')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled();
@@ -2606,6 +2611,54 @@ describe('Lou’s updates (6.1l)', () => {
       expect(screen.queryByTestId(id)).toBeNull();
     }
     expect(rpcCalls('group_members')).toEqual([]);
+    // 6.1an: only the named editors change its details.
+    expect(screen.queryByTestId('group-image-choose')).toBeNull();
+    expect(screen.queryByTestId('group-edit')).toBeNull();
+    expect(screen.queryByText('Group details')).toBeNull();
+  });
+
+  it('gives its named editors Group details: picture, name and description, nothing else (6.1an)', async () => {
+    fake.rpcResults.can_edit_group_details = { data: true, error: null };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    expect(
+      await screen.findByRole('button', { name: 'Add a picture for the group' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Group details' })).toBeOnTheScreen();
+    expect(rpcCalls('can_edit_group_details')).toEqual([{ p_group_id: GROUP.id }]);
+    for (const id of [
+      'group-members',
+      'group-leave',
+      'group-delete',
+      'group-password',
+      'group-invite',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.getByTestId('group-report')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit name and description' }));
+    expect(await screen.findByTestId('edit-group-screen')).toBeOnTheScreen();
+  });
+
+  it('offers a named editor Change and Remove when it has a picture (6.1an)', async () => {
+    fake.rpcResults.can_edit_group_details = { data: true, error: null };
+    groupImage = `${GROUP.id}/00000000-0000-4000-8000-0000000000aa.jpg`;
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    expect(
+      await screen.findByRole('button', { name: 'Change the group’s picture' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Remove the group’s picture' })).toBeOnTheScreen();
+  });
+
+  it('shows no editing when the check fails (6.1an)', async () => {
+    fake.rpcResults.can_edit_group_details = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: `/groups/info/${GROUP.id}` });
+
+    expect(await screen.findByTestId('group-report')).toBeOnTheScreen();
+    expect(screen.queryByTestId('group-image-choose')).toBeNull();
+    expect(screen.queryByTestId('group-edit')).toBeNull();
   });
 });
 

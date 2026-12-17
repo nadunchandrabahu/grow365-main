@@ -584,7 +584,10 @@ describe('New group', () => {
 
   it('names words and links that aren’t allowed, under their box, and keeps Create off (6.1ac)', async () => {
     fake.rpcResults.content_rules = { data: [{ term: 'fuck', match: 'anywhere' }], error: null };
-    fake.rpcResults.check_links = { data: [{ host: 'stake.com', reason: 'gambling' }], error: null };
+    fake.rpcResults.check_links = {
+      data: [{ host: 'stake.com', reason: 'gambling' }],
+      error: null,
+    };
     await openForm();
     await fireEvent.changeText(screen.getByLabelText('Group name'), 'F.U.C.K Club');
     expect(await screen.findByTestId('create-group-name-warning')).toHaveTextContent(

@@ -148,6 +148,10 @@ select vault.create_secret('local-purge-closed-accounts-secret', 'purge_closed_a
 insert into public.group_posters (group_id, user_id)
 values ('00000000-0000-4000-8000-00000000a000', '00000000-0000-4000-8000-000000000b0b');
 
+-- 6.1an: locally, Bob may also change its name, description and picture, so the groups-editor flow
+-- can show it. The cloud projects' editors are the two addresses in the migration.
+insert into private.everyone_editor_emails (email) values ('bob@test.local');
+
 -- 2026-12-15: links in Lou's updates. The previews the link-preview function would save while a
 -- poster writes, so the groups-lou flow can show a page card and a YouTube video (the first video
 -- on YouTube, a stable, embeddable one). Local only, like the rest of this file.

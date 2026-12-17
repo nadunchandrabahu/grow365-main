@@ -2,7 +2,7 @@
 -- select own; insert by trigger only; update own (name, avatar, theme, timezone); delete never
 -- from the app (account deletion, task 1.5).
 begin;
-select plan(52);
+select plan(55);
 
 -- Shape --------------------------------------------------------------------------------------
 select has_table('public', 'profiles', 'profiles exists');
@@ -10,7 +10,9 @@ select columns_are('public', 'profiles', array[
   'id', 'display_name', 'avatar_path', 'timezone', 'timezone_changed_at', 'theme',
   'is_moderator', 'terms_accepted_at', 'created_at', 'updated_at',
   -- 6.1aa: a closed account and when it will be deleted.
-  'closed_at', 'delete_after', 'deletion_reminded_at'
+  'closed_at', 'delete_after', 'deletion_reminded_at',
+  -- 6.1ao: when the name last changed, and the changes made in the first 28 days.
+  'name_changed_at', 'name_changes_early'
 ], 'profiles has the SPEC §4 columns');
 select tests.rls_enabled('public', 'profiles');
 select policies_are('public', 'profiles', array[
@@ -106,6 +108,13 @@ select lives_ok($$ update public.profiles set theme = 'olive' where id = (select
   'alice can choose the Olive theme');
 select lives_ok($$ update public.profiles set theme = 'retro' where id = (select auth.uid()) $$,
   'alice can choose the Retro theme');
+-- Sage, Starlight and Vineyard (6.1am).
+select lives_ok($$ update public.profiles set theme = 'sage' where id = (select auth.uid()) $$,
+  'alice can choose the Sage theme');
+select lives_ok($$ update public.profiles set theme = 'starlight' where id = (select auth.uid()) $$,
+  'alice can choose the Starlight theme');
+select lives_ok($$ update public.profiles set theme = 'vineyard' where id = (select auth.uid()) $$,
+  'alice can choose the Vineyard theme');
 select lives_ok(
   format($$ update public.profiles set avatar_path = '%s/avatar.jpg' where id = (select auth.uid()) $$,
     tests.get_supabase_uid('alice')),

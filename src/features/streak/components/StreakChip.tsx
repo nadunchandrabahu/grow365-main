@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
@@ -22,7 +22,7 @@ import {
   streakGrewAnnouncement,
 } from '@/features/streak/lib/streakGrowth';
 import { readSeenStreak, writeSeenStreak } from '@/features/streak/lib/seenStreakStore';
-import { useTheme } from '@/theme';
+import { useTheme, withAlpha } from '@/theme';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
@@ -36,7 +36,7 @@ export const CELEBRATE_AFTER_MS = 450;
 
 /** The leaves that burst out of the chip when the streak grows. */
 const BURST_ANGLES = [-90, -30, 30, 90, 150, 210];
-const BURST_FROM = 18;
+const BURST_FROM = 14;
 const BURST_DISTANCE = 30;
 
 /** The last streak this account was shown on this device (loaded once; null if never). */
@@ -59,36 +59,48 @@ function useStoredSeen(userId: string | null) {
 }
 
 /**
- * The Home header's streak chip (task 2.6, R4): a leaf and the current streak. Filled orange once
- * today's study is read; outlined while today is still to do. Hidden when the streak can't load and
- * nothing is cached: it's a nicety, not the screen.
+ * The Home header's streak (task 2.6, R4), the middle part of the header's bar (6.1ai): a leaf on
+ * a disc and the current streak. The disc fills orange once today's study is read; it's a pale
+ * tint while today is still to do. A tap opens the streak page; a long press says what the number
+ * means. While it loads a placeholder holds the number's place; if it can't load, a dash.
  *
  * When the streak has grown since this account last saw it on this device (in this session, or
- * before the app was closed), it celebrates once the screen has settled: the chip bounces, the leaf
- * wiggles, the number pops in, two soft rings spread out and a few leaves burst from the chip
+ * before the app was closed), it celebrates once the screen has settled: the mark bounces, the leaf
+ * wiggles, the number pops in, two soft rings spread out and a few leaves burst from the disc
  * (about 1.2 s; only a fade with Reduce Motion), with one success haptic and a screen-reader
  * announcement.
  */
-export function StreakChip({ onTip }: { onTip?: (text: string) => void }) {
+export function StreakChip({
+  onPress,
+  onTip,
+}: {
+  onPress: () => void;
+  onTip?: (text: string) => void;
+}) {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   // A different account starts from its own last-seen streak.
-  return <StreakChipView key={userId ?? 'signed-out'} userId={userId} onTip={onTip} />;
+  return (
+    <StreakChipView key={userId ?? 'signed-out'} userId={userId} onPress={onPress} onTip={onTip} />
+  );
 }
 
 function StreakChipView({
   userId,
+  onPress,
   onTip,
 }: {
   userId: string | null;
-  /** A tap says what the streak means (2026-12-15): the words a screen reader hears. */
+  /** Opens the streak page (6.1ai). */
+  onPress: () => void;
+  /** A long press says what the streak means: the words a screen reader hears. */
   onTip?: (text: string) => void;
 }) {
   const streak = useStreak();
   const focused = useIsFocused();
   const reduceMotion = useReducedMotion();
   const stored = useStoredSeen(userId);
-  const { colors, spacing, radii, typography } = useTheme();
+  const { colors, spacing, radii, typography, minTouchTarget } = useTheme();
 
   const growth = useRef<GrowthState | null>(null);
   const scale = useSharedValue(1);
@@ -210,112 +222,87 @@ function StreakChipView({
     transform: [{ translateY: (1 - numberIn.get()) * 8 }],
   }));
 
-  if (!streak.data) {
-    if (!streak.isPending) return null;
-    return (
-      <View
-        testID="streak-chip-loading"
-        accessible
-        accessibilityLabel="Loading your streak"
-        style={[
-          styles.chip,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.surface,
-            borderRadius: radii.pill,
-            paddingHorizontal: spacing.md,
-          },
-        ]}
-      >
-        <View
-          style={[styles.placeholder, { backgroundColor: colors.border, borderRadius: radii.sm }]}
-        />
-      </View>
-    );
-  }
-
-  const { todayCompleted } = streak.data;
-  const done = todayCompleted && streak.data.current > 0;
-  const foreground = done ? colors.onAccent : colors.heading;
-  const label = streakAccessibilityLabel(streak.data.current, todayCompleted);
+  const data = streak.data;
+  const done = data !== undefined && data.todayCompleted && data.current > 0;
+  const label = data
+    ? streakAccessibilityLabel(data.current, data.todayCompleted)
+    : streak.isPending
+      ? 'Loading your streak'
+      : 'Your streak';
   return (
-    // Not its own accessible element: the chip inside already says it all to a screen reader.
     <Pressable
-      testID="streak-chip-tap"
-      accessible={false}
-      onPress={() => onTip?.(label)}
-      hitSlop={6}
-      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      testID="streak-chip"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Opens your streak"
+      onPress={onPress}
+      onLongPress={() => onTip?.(label)}
+      style={({ pressed }) => [
+        styles.segment,
+        {
+          minWidth: minTouchTarget,
+          paddingHorizontal: spacing.md,
+          backgroundColor: pressed ? withAlpha(colors.primary, 0.08) : 'transparent',
+        },
+      ]}
     >
-      <Ring progress={ringA} color={colors.accent} radius={radii.pill} />
-      <Ring progress={ringB} color={colors.accent} radius={radii.pill} />
-      <View pointerEvents="none" style={styles.burst}>
-        {BURST_ANGLES.map((angle) => (
-          <BurstLeaf key={angle} angle={angle} progress={burst} color={colors.accent} />
-        ))}
-      </View>
-      <Animated.View
-        testID="streak-chip"
-        accessible
-        accessibilityRole="text"
-        accessibilityLabel={label}
-        style={[
-          styles.chip,
-          {
-            gap: spacing.xs + spacing.xxs,
-            paddingHorizontal: spacing.md,
-            borderRadius: radii.pill,
-            backgroundColor: done ? colors.accent : colors.surface,
-            borderColor: done ? colors.accent : colors.outline,
-          },
-          chipStyle,
-        ]}
-      >
-        <Animated.View
-          testID={done ? 'streak-leaf-filled' : 'streak-leaf'}
+      <Animated.View style={[styles.content, { gap: spacing.sm }, chipStyle]}>
+        <View
+          testID={done ? 'streak-disc-filled' : 'streak-disc'}
           style={[
-            styles.leaf,
-            { backgroundColor: done ? colors.onAccent : colors.iconAccent },
-            leafStyle,
+            styles.disc,
+            { backgroundColor: done ? colors.accent : withAlpha(colors.accent, 0.18) },
           ]}
-        />
-        <Animated.Text
-          maxFontSizeMultiplier={1.6}
-          style={[typography.label, { color: foreground }, numberStyle]}
         >
-          {streak.data.current}
-        </Animated.Text>
+          <Ring progress={ringA} color={colors.accent} />
+          <Ring progress={ringB} color={colors.accent} />
+          <View pointerEvents="none" style={styles.burst}>
+            {BURST_ANGLES.map((angle) => (
+              <BurstLeaf key={angle} angle={angle} progress={burst} color={colors.accent} />
+            ))}
+          </View>
+          <Animated.View
+            testID={done ? 'streak-leaf-filled' : 'streak-leaf'}
+            style={[
+              styles.leaf,
+              { backgroundColor: done ? colors.onAccent : colors.iconAccent },
+              leafStyle,
+            ]}
+          />
+        </View>
+        {data ? (
+          <Animated.Text
+            maxFontSizeMultiplier={1.4}
+            style={[typography.label, { color: colors.heading }, numberStyle]}
+          >
+            {data.current}
+          </Animated.Text>
+        ) : streak.isPending ? (
+          <View
+            testID="streak-chip-loading"
+            style={[styles.placeholder, { backgroundColor: colors.border, borderRadius: radii.sm }]}
+          />
+        ) : (
+          <Text maxFontSizeMultiplier={1.4} style={[typography.label, { color: colors.textMuted }]}>
+            –
+          </Text>
+        )}
       </Animated.View>
     </Pressable>
   );
 }
 
-/** A ring spreading out from the chip and fading (0 = resting and invisible, 1 = done, invisible). */
-function Ring({
-  progress,
-  color,
-  radius,
-}: {
-  progress: SharedValue<number>;
-  color: string;
-  radius: number;
-}) {
+/** A ring spreading out from the disc and fading (0 = resting and invisible, 1 = done, invisible). */
+function Ring({ progress, color }: { progress: SharedValue<number>; color: string }) {
   const style = useAnimatedStyle(() => {
     const t = progress.get();
     return {
       opacity: t > 0 && t < 1 ? 0.7 * (1 - t) : 0,
-      transform: [{ scale: 1 + 0.8 * t }],
+      transform: [{ scale: 1 + 1.2 * t }],
     };
   });
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        { borderRadius: radius, borderWidth: 2, borderColor: color },
-        style,
-      ]}
-    />
+    <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: color }, style]} />
   );
 }
 
@@ -347,17 +334,21 @@ function BurstLeaf({
   return <Animated.View style={[styles.burstLeaf, { backgroundColor: color }, style]} />;
 }
 
-const LEAF = 12;
+const DISC = 22;
+const LEAF = 10;
 const BURST_LEAF = 7;
 const styles = StyleSheet.create({
-  chip: {
-    minHeight: 32,
-    minWidth: 56,
-    flexDirection: 'row',
+  // One part of Home's bar (HomeActions): full height, content centred.
+  segment: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  content: { flexDirection: 'row', alignItems: 'center' },
+  disc: {
+    width: DISC,
+    height: DISC,
+    borderRadius: DISC / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
+  ring: { ...StyleSheet.absoluteFill, borderRadius: DISC / 2, borderWidth: 2 },
   // A leaf: a square with two opposite corners rounded, so it points up and to the right.
   leaf: {
     width: LEAF,
@@ -377,5 +368,5 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: BURST_LEAF,
     borderBottomRightRadius: BURST_LEAF,
   },
-  placeholder: { width: 28, height: 12 },
+  placeholder: { width: 18, height: 12 },
 });

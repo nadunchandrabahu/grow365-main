@@ -1,4 +1,4 @@
-# Task 5.2 (R12): Profile, then Appearance. Olive and Retro added 2026-12-04. Screenshots of Home, Journal and Groups in every theme,
+# Task 5.2 (R12): Profile, then Appearance. Olive and Retro added 2026-12-04; Sage, Starlight and Vineyard 2026-12-17 (6.1am). Screenshots of Home, Journal and Groups in every theme,
 # for checking contrast and brand colours by eye (the contrast maths is unit-tested in src/theme).
 # Each pick is saved to the signed-in account (sign-in.yaml keeps whoever is signed in), so the
 # flow ends on System for other flows.
@@ -129,6 +129,150 @@ env:
       id: appearance-screen
     timeout: 15000
 - takeScreenshot: screens/appearance-retro
+- back
+
+# Sage (6.1am).
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: sage
+- assertVisible: 'Appearance: Sage'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-sage-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-sage-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-sage-groups
+- tapOn: Profile
+- scrollUntilVisible:
+    element:
+      id: profile-streak-current
+    direction: UP
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-sage-profile
+- tapOn:
+    id: profile-streak-current
+- extendedWaitUntil:
+    visible:
+      id: streak-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-sage-streak
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: theme-option-sage
+- takeScreenshot: screens/appearance-sage
+- back
+
+# Starlight (6.1am).
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: starlight
+- assertVisible: 'Appearance: Starlight'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-starlight-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-starlight-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-starlight-groups
+- tapOn: Profile
+- scrollUntilVisible:
+    element:
+      id: profile-streak-current
+    direction: UP
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-starlight-profile
+- tapOn:
+    id: profile-streak-current
+- extendedWaitUntil:
+    visible:
+      id: streak-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-starlight-streak
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: theme-option-starlight
+- takeScreenshot: screens/appearance-starlight
+- back
+
+# Vineyard (6.1am).
+- runFlow:
+    file: subflows/choose-theme.yaml
+    env:
+      THEME: vineyard
+- assertVisible: 'Appearance: Vineyard'
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-vineyard-home
+- tapOn: Journal
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-vineyard-journal
+- tapOn: Groups
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-vineyard-groups
+- tapOn: Profile
+- scrollUntilVisible:
+    element:
+      id: profile-streak-current
+    direction: UP
+- waitForAnimationToEnd
+- takeScreenshot: screens/theme-vineyard-profile
+- tapOn:
+    id: profile-streak-current
+- extendedWaitUntil:
+    visible:
+      id: streak-screen
+    timeout: 15000
+- takeScreenshot: screens/theme-vineyard-streak
+- back
+- scrollUntilVisible:
+    element:
+      id: profile-appearance
+- tapOn:
+    id: profile-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: theme-option-vineyard
+- takeScreenshot: screens/appearance-vineyard
 - back
 
 # Dark.

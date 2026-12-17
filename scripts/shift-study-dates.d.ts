@@ -11,10 +11,19 @@ export declare function makeSocialAccount(
   provider: unknown,
   run?: (sql: string) => string,
 ): void;
+export declare const MAX_HISTORY_DAYS: number;
+export declare function parseHistoryDays(value: unknown): number[];
+export declare function historySql(email: unknown, days: unknown): string;
+export declare function giveReadingHistory(
+  email: unknown,
+  days: unknown,
+  run?: (sql: string) => string,
+): void;
 export declare function createShiftServer(options: {
   token: string;
   shift?: (days: number) => void;
   social?: (email: unknown, provider: unknown) => void;
+  history?: (email: unknown, days: unknown) => void;
 }): {
   server: Server;
   listen(): Promise<number>;

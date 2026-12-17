@@ -169,7 +169,7 @@ describe('app identity (SPEC §8) and permissions', () => {
   it('uses a transparent 1024 foreground and monochrome on the icon’s own blue ground for the Android adaptive icon', () => {
     const adaptive = config.android?.adaptiveIcon;
     // The ground is a gradient image; the colour is its middle blue, for launchers that want one.
-    expect(adaptive?.backgroundColor).toBe('#1684E0');
+    expect(adaptive?.backgroundColor).toBe('#1487DF');
     expect(pngInfo(adaptive?.backgroundImage as string)).toEqual({
       width: 1024,
       height: 1024,

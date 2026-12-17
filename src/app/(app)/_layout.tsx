@@ -109,6 +109,8 @@ export default function AppLayout() {
         />
         <Stack.Screen name="report" options={sheetOptions} />
         <Stack.Screen name="moderation" options={headerOptions} />
+        <Stack.Screen name="streak/index" options={headerOptions} />
+        <Stack.Screen name="streak/longest" options={headerOptions} />
       </Stack.Protected>
     </ThemedStack>
   );

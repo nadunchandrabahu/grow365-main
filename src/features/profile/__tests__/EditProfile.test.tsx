@@ -314,6 +314,84 @@ describe('Edit profile: name (task 5.1)', () => {
   });
 });
 
+describe('Edit profile: how often the name changes (6.1ao)', () => {
+  const status = (row: Record<string, unknown>) => {
+    fake.rpcResults.name_change_status = { data: [row], error: null };
+  };
+  const statusCalls = () => fake.rpc.mock.calls.filter(([name]) => name === 'name_change_status');
+
+  it('tells a new account it has two changes in its first 28 days', async () => {
+    status({ allowed: true, changes_left: 2, next_change_at: null, first_month: true });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    expect(
+      await screen.findByText(
+        'Up to 40 characters. You can change your name twice in your first 28 days, then once every 40 days.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('counts down in the first month, and asks again after a save', async () => {
+    status({ allowed: true, changes_left: 1, next_change_at: null, first_month: true });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    expect(
+      await screen.findByText(
+        'Up to 40 characters. You can change your name once more in your first 28 days, then once every 40 days.',
+      ),
+    ).toBeOnTheScreen();
+    const before = statusCalls().length;
+
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'Alice B');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByText('Name saved.')).toBeOnTheScreen();
+    await waitFor(() => expect(statusCalls().length).toBeGreaterThan(before));
+  });
+
+  it('after the first month, says once every 40 days', async () => {
+    status({ allowed: true, changes_left: 1, next_change_at: null, first_month: false });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    expect(
+      await screen.findByText('Up to 40 characters. You can change your name once every 40 days.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('locks the name until the next change opens, and says when', async () => {
+    status({
+      allowed: false,
+      changes_left: 0,
+      next_change_at: '2027-01-26T12:00:00+00:00',
+      first_month: false,
+    });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+
+    expect(
+      await screen.findByText('You can change your name again on 26 January 2027.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('Name')).toHaveProp('editable', false);
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+  });
+
+  it('explains a save the server refuses as too soon', async () => {
+    fake.updateResults.profiles = () => ({
+      data: null,
+      error: { message: 'NAME_CHANGE_LIMIT', code: 'P0001' },
+    });
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    await fireEvent.changeText(await screen.findByLabelText('Name'), 'Alice B');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save name' }));
+
+    expect(
+      await screen.findByText('You’ve changed your name recently, so it can’t change again yet.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('keeps the plain hint when the limit can’t be loaded (the server still checks)', async () => {
+    fake.rpcResults.name_change_status = { data: null, error: OFFLINE };
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile/edit' });
+    expect(await screen.findByText('Up to 40 characters.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Name')).not.toHaveProp('editable', false);
+  });
+});
+
 describe('Edit profile: photo (task 5.1, R8)', () => {
   it('picks a square photo, uploads it under a new path, saves it and removes the old file', async () => {
     fake.profileRow.avatar_path = OLD_PATH;

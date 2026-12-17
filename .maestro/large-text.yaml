@@ -155,8 +155,9 @@ env:
     visible:
       id: group-today-count
     timeout: 15000
+# Bob's seeded post, so this flow doesn't depend on posts other flows leave behind.
 - extendedWaitUntil:
-    visible: 'Welcome Alice.*'
+    visible: 'Today.s study was a good one.*'
     timeout: 15000
 - takeScreenshot: screens/text-${FONT_SCALE}/31-group-home
 - tapOn:
@@ -200,6 +201,29 @@ env:
       id: profile-screen
     timeout: 15000
 - takeScreenshot: screens/text-${FONT_SCALE}/40-profile
+# 6.1aj: the streak numbers open the streak pages.
+- tapOn:
+    id: profile-streak-current
+- extendedWaitUntil:
+    visible:
+      id: streak-milestone
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: screens/text-${FONT_SCALE}/43-streak
+- back
+- tapOn:
+    id: profile-streak-longest
+- extendedWaitUntil:
+    visible:
+      id: longest-challenge
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: screens/text-${FONT_SCALE}/44-longest-streak
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 10000
 - scrollUntilVisible:
     element:
       id: profile-delete-account

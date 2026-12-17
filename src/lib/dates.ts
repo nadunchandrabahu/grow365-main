@@ -291,3 +291,24 @@ export function clockTimeToday({ hour, minute }: ClockTime, today: Date = now())
 export function clockTimeOf(date: Date): ClockTime {
   return { hour: date.getHours(), minute: date.getMinutes() };
 }
+
+/**
+ * A span of calendar dates (the longest streak, 6.1aj): "3–9 November 2026",
+ * "28 October – 3 November 2026", "28 December 2025 – 4 January 2026", or one date. The dates'
+ * own days, whatever the phone's zone.
+ */
+export function formatDateSpan(startIso: string, endIso: string, locale?: string): string {
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
+  const part = (iso: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(at(iso));
+  const day = (iso: string) => part(iso, { day: 'numeric' });
+  const month = (iso: string) => part(iso, { month: 'long' });
+  const year = (iso: string) => part(iso, { year: 'numeric' });
+  const full = (iso: string) => `${day(iso)} ${month(iso)} ${year(iso)}`;
+  if (startIso === endIso) return full(startIso);
+  if (year(startIso) !== year(endIso)) return `${full(startIso)} – ${full(endIso)}`;
+  if (month(startIso) !== month(endIso)) {
+    return `${day(startIso)} ${month(startIso)} – ${full(endIso)}`;
+  }
+  return `${day(startIso)}–${full(endIso)}`;
+}

@@ -127,12 +127,20 @@ describe('streak chip', () => {
     ).toHaveTextContent('0');
   });
 
-  it('a tap says what the streak means, for a moment (2026-12-15)', async () => {
+  it('a tap opens the streak page (6.1ai)', async () => {
+    await openHome();
+    await fireEvent.press(await screen.findByTestId('streak-chip'));
+    expect(screen).toHavePathname('/streak');
+    expect(await screen.findByTestId('streak-screen')).toBeOnTheScreen();
+  });
+
+  it('a long press says what the streak means, for a moment (2026-12-15; 6.1ai)', async () => {
     await openHome();
     const chip = await screen.findByTestId('streak-chip');
+    expect(chip).toHaveAccessibleName('2-day streak. Read today’s study to keep it going.');
     expect(screen.queryByTestId('home-chip-tip')).toBeNull();
     jest.useFakeTimers();
-    await fireEvent.press(chip);
+    await fireEvent(chip, 'longPress');
     expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
       '2-day streak. Read today’s study to keep it going.',
     );
@@ -140,10 +148,10 @@ describe('streak chip', () => {
     expect(screen.queryByTestId('home-chip-tip')).toBeNull();
   });
 
-  it('a tap with no streak says how to start one', async () => {
+  it('a long press with no streak says how to start one', async () => {
     streakIs(0, 0, false);
     await openHome();
-    await fireEvent.press(await screen.findByTestId('streak-chip'));
+    await fireEvent(await screen.findByTestId('streak-chip'), 'longPress');
     expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
       'No streak yet. Read today’s study to start one.',
     );
@@ -159,12 +167,14 @@ describe('streak chip', () => {
     expect(await screen.findByLabelText('Loading your streak')).toBeOnTheScreen();
   });
 
-  it('stays out of the way when the streak can’t load', async () => {
+  it('shows a dash when the streak can’t load, and still leads to the streak page', async () => {
     fake.rpcResults.get_my_streak = { data: null, error: { message: 'boom', code: 'XX000' } };
     await openHome();
     expect(await screen.findByText('Walking in the Light')).toBeOnTheScreen();
     await waitFor(() => expect(screen.queryByLabelText('Loading your streak')).toBeNull());
-    expect(screen.queryByTestId('streak-chip')).toBeNull();
+    const chip = screen.getByTestId('streak-chip');
+    expect(chip).toHaveAccessibleName('Your streak');
+    expect(chip).toHaveTextContent('–');
   });
 
   it('refreshes with a pull, and celebrates growth once (haptic + announcement)', async () => {

@@ -5,6 +5,7 @@ appId: ${APP_ID}
 name: Profile
 tags:
   - profile
+  - name-limit
 env:
   APP_ID: net.grow365.app.dev
 ---
@@ -42,10 +43,12 @@ env:
 - assertVisible:
     id: edit-profile-remove-photo
 
-# Then the name: Save stays off until it changes.
+# Then the name: Save stays off until it changes. A new account has two changes in its first 28
+# days (6.1ao).
 - assertVisible:
     id: edit-profile-save-name
     enabled: false
+- assertVisible: '.*You can change your name twice in your first 28 days, then once every 40 days\.'
 - tapOn:
     id: edit-profile-name
 - eraseText: 20
@@ -56,6 +59,10 @@ env:
 - extendedWaitUntil:
     visible: Name saved.
     timeout: 15000
+- extendedWaitUntil:
+    visible: '.*You can change your name once more in your first 28 days, then once every 40 days\.'
+    timeout: 15000
+    label: One change left
 - takeScreenshot: screens/edit-profile-saved-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
@@ -63,13 +70,30 @@ env:
 - setDarkMode: disabled
 - waitForAnimationToEnd
 
+# The second change uses the last one: the name locks until 40 days after it (6.1ao).
+- tapOn:
+    id: edit-profile-name
+- eraseText: 20
+- inputText: Grace M Hopper
+- hideKeyboard
+- tapOn:
+    id: edit-profile-save-name
+- extendedWaitUntil:
+    visible: 'You can change your name again on .*'
+    timeout: 15000
+    label: The name locks after the second change
+- assertVisible:
+    id: edit-profile-save-name
+    enabled: false
+- takeScreenshot: screens/edit-profile-name-locked-light
+
 # Back on Profile: the new name and the photo.
 - back
 - extendedWaitUntil:
     visible:
       id: profile-screen
     timeout: 15000
-- assertVisible: Grace Hopper
+- assertVisible: Grace M Hopper
 - takeScreenshot: screens/profile-with-photo-light
 - setDarkMode: enabled
 - waitForAnimationToEnd
@@ -80,7 +104,7 @@ env:
 # Home greets with the saved name.
 - tapOn: Home
 - extendedWaitUntil:
-    visible: 'Good (morning|afternoon|evening), Grace Hopper'
+    visible: 'Good (morning|afternoon|evening), Grace M Hopper'
     timeout: 15000
 
 # Remove the photo (asks first); the initial comes back.

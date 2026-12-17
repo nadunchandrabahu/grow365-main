@@ -29,6 +29,7 @@ import {
 } from '@/features/groups/api/discussion';
 import {
   managesGroup,
+  useCanEditGroupDetails,
   useGroup,
   useMyGroups,
   useUserId,
@@ -80,6 +81,8 @@ export function GroupInfoScreen() {
   const updates = group.data?.everyone ?? false;
   // Lou's updates (6.1l) holds every account: no member list there.
   const members = useGroupMembers(groupId ?? '', groupId !== null && role !== null && !updates);
+  // 6.1an: there, only the two named editors change its name, description and picture.
+  const editsDetails = useCanEditGroupDetails(groupId ?? '', groupId !== null && updates);
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -160,8 +163,12 @@ export function GroupInfoScreen() {
           {managesGroup(role) && !updates ? <InviteSection groupId={groupId} /> : null}
           <MuteSection groupId={groupId} updates={updates} />
           {updates ? (
-            // Read only, with no owner (6.1l): nothing to manage, nobody listed, no leaving.
-            <UpdatesSection group={group.data} />
+            // Read only, with no owner (6.1l): nobody listed, no leaving. Its named editors change
+            // its details (6.1an).
+            <>
+              {editsDetails.data === true ? <GroupSettings group={group.data} detailsOnly /> : null}
+              <UpdatesSection group={group.data} />
+            </>
           ) : (
             <>
               {role ? <GroupSettings group={group.data} role={role} /> : null}
@@ -285,9 +292,18 @@ type PictureStatus =
  * the password row turned off, with who can change it (6.1b). Deleting the group is with the
  * other one-way actions at the end of the screen.
  */
-function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
+function GroupSettings({
+  group,
+  role = null,
+  detailsOnly = false,
+}: {
+  group: Group;
+  role?: GroupRole | null;
+  /** 6.1an: the everyone group's editors get the picture, name and description, nothing else. */
+  detailsOnly?: boolean;
+}) {
   const { colors, spacing, typography } = useTheme();
-  const manager = managesGroup(role);
+  const manager = detailsOnly || managesGroup(role);
   const router = useRouter();
   const setImage = useSetGroupImage();
   const removeImage = useRemoveGroupImage();
@@ -346,7 +362,7 @@ function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
   return (
     <View style={{ gap: spacing.sm }}>
       {dialog}
-      <SectionHeading title="Group settings" />
+      <SectionHeading title={detailsOnly ? 'Group details' : 'Group settings'} />
       <InfoCard>
         {manager ? (
           <InfoRow
@@ -382,24 +398,26 @@ function GroupSettings({ group, role }: { group: Group; role: GroupRole }) {
             onPress={() => router.push({ pathname: '/groups/edit/[id]', params: { id: group.id } })}
           />
         ) : null}
-        <InfoRow
-          testID="group-password"
-          icon={ICONS.lock}
-          label="Password"
-          value={passwordValue}
-          disabled={!manager}
-          chevron={manager}
-          accessibilityLabel={
-            !manager
-              ? 'Change password. Only the owner and admins can change the password.'
-              : group.hasPassword
-                ? 'Change or remove password'
-                : 'Ask for a password'
-          }
-          onPress={() =>
-            router.push({ pathname: '/groups/password/[id]', params: { id: group.id } })
-          }
-        />
+        {detailsOnly ? null : (
+          <InfoRow
+            testID="group-password"
+            icon={ICONS.lock}
+            label="Password"
+            value={passwordValue}
+            disabled={!manager}
+            chevron={manager}
+            accessibilityLabel={
+              !manager
+                ? 'Change password. Only the owner and admins can change the password.'
+                : group.hasPassword
+                  ? 'Change or remove password'
+                  : 'Ask for a password'
+            }
+            onPress={() =>
+              router.push({ pathname: '/groups/password/[id]', params: { id: group.id } })
+            }
+          />
+        )}
       </InfoCard>
       {!manager ? (
         <Text

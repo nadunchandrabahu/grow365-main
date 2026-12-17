@@ -11,6 +11,9 @@ export const THEME_LABELS: Record<ThemePreference, string> = {
   dark: 'Dark',
   olive: 'Olive',
   retro: 'Retro',
+  sage: 'Sage',
+  starlight: 'Starlight',
+  vineyard: 'Vineyard',
 };
 
 const DESCRIPTIONS: Record<ThemePreference, string> = {
@@ -20,6 +23,9 @@ const DESCRIPTIONS: Record<ThemePreference, string> = {
   dark: 'Deep navy pages for low light.',
   olive: 'Soft sage pages with deep olive headings.',
   retro: 'Warm brown pages with mustard and teal, for low light.',
+  sage: 'Deep forest greens with soft leaf-green headings, for low light.',
+  starlight: 'Midnight blue with lavender and mauve, like a starry night.',
+  vineyard: 'Warm wheat pages with deep wine-red headings.',
 };
 
 /**

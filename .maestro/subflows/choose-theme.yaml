@@ -1,4 +1,4 @@
-# From Profile: Appearance, pick THEME (system, light, cream, dark, olive or retro), back to Profile (task 5.2).
+# From Profile: Appearance, pick THEME (system, light, cream, dark, olive, retro, sage, starlight or vineyard), back to Profile (task 5.2).
 # The choice is saved to the signed-in account, so flows that change it must end on `system`.
 appId: ${APP_ID}
 env:
@@ -13,6 +13,10 @@ env:
     visible:
       id: appearance-screen
     timeout: 15000
+# Nine themes since 6.1am: the later ones can be below the fold.
+- scrollUntilVisible:
+    element:
+      id: theme-option-${THEME}
 - tapOn:
     id: theme-option-${THEME}
 - assertVisible:

@@ -1,5 +1,6 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 import * as WebBrowser from 'expo-web-browser';
+import { Dimensions } from 'react-native';
 
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
 import { getSupabase } from '@/lib/supabase';
@@ -65,7 +66,11 @@ describe('profile', () => {
   it('draws Change password and Profile as framed rows, not bare text', async () => {
     // Regression: <Link asChild> dropped Pressable's style function, so these lost their frames.
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
-    expect(await screen.findByTestId('home-profile-link')).toHaveStyle({ borderWidth: 1 });
+    // Since 6.1ai the photo is the round end of Home's bar, which carries the frame.
+    expect(await screen.findByTestId('home-actions')).toHaveStyle({ borderWidth: 1 });
+    expect(
+      within(screen.getByTestId('home-actions')).getByTestId('home-profile-link'),
+    ).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('link', { name: 'Profile' }));
     expect(await screen.findByTestId('profile-change-password')).toHaveStyle({
@@ -161,5 +166,72 @@ describe('profile', () => {
 
     expect(await screen.findByTestId('welcome-screen')).toBeOnTheScreen();
     expect(screen.queryByTestId('profile-screen')).toBeNull();
+  });
+});
+
+describe('the streak numbers, each a way in (6.1aj)', () => {
+  beforeEach(() => {
+    fake.rpcResults.get_my_streak = {
+      data: [{ current: 3, longest: 9, today_completed: true }],
+      error: null,
+    };
+    fake.rpcResults.my_streak_days = { data: [], error: null };
+    fake.rpcResults.my_longest_streak_days = { data: [], error: null };
+  });
+
+  it('the current streak opens the streak page', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    const current = await screen.findByRole('link', { name: 'Current streak, 3 days' });
+    expect(current).toHaveProp('accessibilityHint', 'Opens your streak');
+    // Today is read: the leaf is lit, as on Home's bar.
+    expect(screen.getByTestId('profile-streak-leaf-lit')).toBeOnTheScreen();
+    await fireEvent.press(current);
+    expect(screen).toHavePathname('/streak');
+    expect(await screen.findByTestId('streak-screen')).toBeOnTheScreen();
+  });
+
+  describe('at different text sizes', () => {
+    const windowAt = (fontScale: number) =>
+      jest
+        .spyOn(Dimensions, 'get')
+        .mockReturnValue({ width: 412, height: 915, scale: 3, fontScale });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shows the numbers side by side at the usual text size', async () => {
+      windowAt(1);
+      await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+      const longest = await screen.findByRole('link', { name: 'Longest streak, 9 days' });
+      expect(longest).not.toHaveStyle({ flexDirection: 'row' });
+    });
+
+    it('stacks the numbers as rows at large text sizes, so no word is split', async () => {
+      windowAt(2);
+      await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+      const longest = await screen.findByRole('link', { name: 'Longest streak, 9 days' });
+      expect(longest).toHaveStyle({ flexDirection: 'row' });
+      await fireEvent.press(longest);
+      expect(screen).toHavePathname('/streak/longest');
+    });
+  });
+
+  it('the longest streak opens the longest-streak page', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    const longest = await screen.findByRole('link', { name: 'Longest streak, 9 days' });
+    expect(longest).toHaveProp('accessibilityHint', 'Opens your longest streak');
+    await fireEvent.press(longest);
+    expect(screen).toHavePathname('/streak/longest');
+    expect(await screen.findByTestId('longest-screen')).toBeOnTheScreen();
+  });
+
+  it('shows the leaf unlit before today is read', async () => {
+    fake.rpcResults.get_my_streak = {
+      data: [{ current: 3, longest: 9, today_completed: false }],
+      error: null,
+    };
+    await renderRouter(APP_ROUTES, { initialUrl: '/profile' });
+    expect(await screen.findByTestId('profile-streak-leaf')).toBeOnTheScreen();
+    expect(
+      screen.getByTestId('profile-practice-bolt', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 });

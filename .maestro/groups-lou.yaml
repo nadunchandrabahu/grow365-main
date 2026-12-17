@@ -331,6 +331,11 @@ env:
     id: group-report
 - assertNotVisible:
     id: group-leave
+# 6.1an: only its named editors change its details; Alice isn't one.
+- assertNotVisible:
+    id: group-edit
+- assertNotVisible:
+    id: group-image-choose
 - takeScreenshot: screens/groups-lou-info-light
 - back
 - back

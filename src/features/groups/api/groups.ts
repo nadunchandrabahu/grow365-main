@@ -34,6 +34,9 @@ export const groupsKeys = {
     [...groupsKeys.feed(userId, groupId), kind] as const,
   post: (userId: string, postId: string) => [...groupsKeys.all, 'post', userId, postId] as const,
   blocks: (userId: string) => [...groupsKeys.all, 'blocks', userId] as const,
+  // 6.1an: whether the caller may change the group's name, description and picture.
+  editsDetails: (userId: string, groupId: string) =>
+    [...groupsKeys.all, 'edits-details', userId, groupId] as const,
   // Task 5.3: whether the caller has muted this group's notifications.
   muted: (userId: string, groupId: string) =>
     [...groupsKeys.all, 'muted', userId, groupId] as const,
@@ -293,6 +296,26 @@ export function useMayPostUpdates(groupId: string, enabled: boolean) {
         .maybeSingle();
       if (error) throw error;
       return data !== null;
+    },
+    enabled,
+    retry: shouldRetryGroups,
+  });
+}
+
+/**
+ * Whether the caller may change the everyone group's name, description and picture (6.1an): the
+ * two accounts the human named, once their address is confirmed. The server decides on every
+ * change too. Asked only there; in other groups the owner and admins do this (their role).
+ */
+export function useCanEditGroupDetails(groupId: string, enabled: boolean) {
+  const { client } = useAuth();
+  const userId = useUserId();
+  return useQuery({
+    queryKey: groupsKeys.editsDetails(userId, groupId),
+    queryFn: async () => {
+      const { data, error } = await client.rpc('can_edit_group_details', { p_group_id: groupId });
+      if (error) throw error;
+      return data === true;
     },
     enabled,
     retry: shouldRetryGroups,

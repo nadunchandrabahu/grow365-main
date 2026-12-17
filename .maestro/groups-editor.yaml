@@ -1,0 +1,96 @@
+# 6.1an (SPEC R16): the everyone group's named editors change its name, description and picture,
+# and nothing else. Locally the seed puts Bob on the list (the cloud projects have the two
+# addresses the human named). Bob opens Group info: Group details (picture, name and description),
+# no password, members or leaving; the edit screen opens with its name. Nothing is saved, so other
+# flows still see the seeded group. Ends signed in as Alice again.
+# Needs the local stack with the seed (`npx supabase db reset`).
+appId: ${APP_ID}
+name: Group editors
+tags:
+  - groups
+  - groups-editor
+  - backend
+env:
+  APP_ID: net.grow365.app.dev
+---
+- setDarkMode: disabled
+- runFlow: subflows/start-app.yaml
+- runFlow: subflows/sign-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      E2E_EMAIL: bob@test.local
+
+- tapOn: Groups
+- extendedWaitUntil:
+    visible:
+      id: groups-mine-0
+      text: "Lou's updates.*"
+    timeout: 15000
+    label: The everyone group is the first group
+- tapOn:
+    id: groups-mine-0
+- extendedWaitUntil:
+    visible:
+      id: group-updates-header
+    timeout: 15000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-info-screen
+    timeout: 15000
+
+# Group details: the picture, then the name and description.
+- extendedWaitUntil:
+    visible:
+      id: group-image-choose
+    timeout: 15000
+    label: Bob gets Group details
+- assertVisible: Group details
+- assertVisible: Add a picture
+- assertVisible:
+    id: group-edit
+- assertNotVisible:
+    id: group-password
+- assertNotVisible:
+    id: group-members
+- takeScreenshot: screens/groups-editor-info-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-editor-info-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: group-updates-note
+- assertVisible:
+    id: group-report
+- assertNotVisible:
+    id: group-leave
+
+# The edit screen opens with the group's name; nothing is saved.
+- scrollUntilVisible:
+    element:
+      id: group-edit
+    direction: UP
+- tapOn:
+    id: group-edit
+- extendedWaitUntil:
+    visible:
+      id: edit-group-screen
+    timeout: 15000
+- assertVisible: "Lou's updates"
+- takeScreenshot: screens/groups-editor-edit-light
+- back
+- back
+- back
+
+# Alice again, for the flows after this one (sign-out starts from Home or Profile).
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-screen
+    timeout: 15000
+- runFlow: subflows/sign-out.yaml
+- runFlow: subflows/sign-in.yaml

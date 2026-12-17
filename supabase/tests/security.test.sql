@@ -102,10 +102,10 @@ select results_eq(
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
         and p.proname not in ('is_group_member', 'is_moderator', 'manages_group_folder', 'parent_author_blocked', 'post_shown', 'sees_member')
       order by 1 $$,
-  $$ values ('accept_terms'::text), ('add_bookmark'), ('check_links'), ('close_account'), ('content_rules'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
+  $$ values ('accept_terms'::text), ('add_bookmark'), ('can_edit_group_details'), ('check_links'), ('close_account'), ('content_rules'), ('create_group'), ('create_group_post'), ('create_journal_entry'),
             ('delete_group'), ('delete_group_post'), ('delete_practice'), ('edit_group_post'), ('get_my_streak'), ('get_study'),
             ('group_members'), ('group_read_marks'), ('group_today'), ('group_unread_counts'), ('hide_post'), ('home_specials'), ('home_studies'), ('join_group'),
-            ('journal_feed'), ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('mark_group_read'), ('mark_reports_seen'), ('my_blocked_people'), ('my_library'), ('my_reports'), ('practice_count'), ('practice_post_studies'), ('practice_status'), ('practice_totals'), ('prayer_counts'),
+            ('journal_feed'), ('leave_group'), ('list_journal_entries'), ('list_open_reports'), ('mark_group_read'), ('mark_reports_seen'), ('my_blocked_people'), ('my_library'), ('my_longest_streak_days'), ('my_name_change_status'), ('my_reports'), ('my_streak_days'), ('practice_count'), ('practice_post_studies'), ('practice_status'), ('practice_totals'), ('prayer_counts'),
             ('record_practice'), ('record_study_view'), ('register_push_token'), ('remove_group_member'), ('report_content'), ('resolve_report'), ('restore_account'),
             ('set_group_admin'), ('set_group_image'), ('set_group_password'), ('set_prayed'), ('transfer_group_ownership'), ('update_group'), ('update_journal_entry') $$,
   'signed-in users can execute exactly the allowlisted RPC bodies in private'

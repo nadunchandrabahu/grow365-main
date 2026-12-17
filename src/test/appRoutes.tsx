@@ -1,6 +1,8 @@
 import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/(tabs)/index';
 import ModerationRoute from '@/app/(app)/moderation';
+import StreakRoute from '@/app/(app)/streak/index';
+import LongestStreakRoute from '@/app/(app)/streak/longest';
 import ReportRoute from '@/app/(app)/report';
 import AppearanceRoute from '@/app/(app)/profile/appearance';
 import NotificationsRoute from '@/app/(app)/profile/notifications';
@@ -68,6 +70,8 @@ export const APP_ROUTES = {
   '(app)/finish-sign-up': FinishSignUpRoute,
   '(app)/account-closed': AccountClosedRoute,
   '(app)/moderation': ModerationRoute,
+  '(app)/streak/index': StreakRoute,
+  '(app)/streak/longest': LongestStreakRoute,
   '(app)/(tabs)/profile': ProfileRoute,
   '(app)/profile/edit': EditProfileRoute,
   '(app)/profile/appearance': AppearanceRoute,

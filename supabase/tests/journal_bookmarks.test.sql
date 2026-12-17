@@ -197,15 +197,16 @@ select throws_ok($$ select public.add_bookmark(gen_random_uuid()) $$, '42501', n
 select throws_ok($$ select public.create_journal_entry('x', null) $$, '42501', null, 'anon can''t call create_journal_entry');
 reset role;
 
--- Public wrappers, with the real clock: a study dated today and one 30 days ago -----------
+-- Public wrappers, with the real clock: a study dated today and one about eight years ago (far from
+-- the fixed November 2026 dates above: at today − 30 it once landed on 17 November, 2026-12-17) ---
 -- Users can't read studies, so the ids reach them through a temp table.
 insert into public.studies (study_date, title, express_url, is_published) values
   (current_date, 'Real today', 'https://new.express.adobe.com/webpage/realtoday', true),
-  (current_date - 30, 'Real old', 'https://new.express.adobe.com/webpage/realold', true)
+  (current_date - 3000, 'Real old', 'https://new.express.adobe.com/webpage/realold', true)
   on conflict (study_date) where special_label is null do nothing;
 create temp table real_ids as
   select (select id from public.studies where study_date = current_date and special_label is null) as today,
-         (select id from public.studies where study_date = current_date - 30) as old;
+         (select id from public.studies where study_date = current_date - 3000) as old;
 grant select on real_ids to authenticated;
 
 select tests.authenticate_as('kai');

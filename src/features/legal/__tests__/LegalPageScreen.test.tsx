@@ -64,9 +64,9 @@ async function open(url: string) {
 
 describe('pages and links', () => {
   it('knows the five pages and nothing else', () => {
-    expect(['privacy', 'terms', 'faq', 'support', 'delete-account', 'child-safety'].every(isLegalSlug)).toBe(
-      true,
-    );
+    expect(
+      ['privacy', 'terms', 'faq', 'support', 'delete-account', 'child-safety'].every(isLegalSlug),
+    ).toBe(true);
     expect(isLegalSlug('pricing')).toBe(false);
     expect(isLegalSlug(undefined)).toBe(false);
     expect(findLegalPage('../privacy')).toBeNull();
@@ -80,7 +80,10 @@ describe('pages and links', () => {
 
   it.each([
     ['terms', { kind: 'page', slug: 'terms' }],
-    ['https://www.adobe.com/privacy.html', { kind: 'web', url: 'https://www.adobe.com/privacy.html' }],
+    [
+      'https://www.adobe.com/privacy.html',
+      { kind: 'web', url: 'https://www.adobe.com/privacy.html' },
+    ],
     ['mailto:support@grow365.net', { kind: 'email', url: 'mailto:support@grow365.net' }],
     ['http://example.com', null],
     ['javascript:alert(1)', null],
@@ -199,9 +202,9 @@ describe('a legal page', () => {
   });
 
   it('opens signed in too, without leaving for Welcome', async () => {
-    jest.mocked(getSupabase).mockReturnValue(
-      createFakeSupabase(fakeSession('alice@test.local')).client,
-    );
+    jest
+      .mocked(getSupabase)
+      .mockReturnValue(createFakeSupabase(fakeSession('alice@test.local')).client);
     await open('/legal/terms');
     expect(await screen.findByTestId('legal-page-terms')).toBeOnTheScreen();
     expect(screen).toHavePathname('/legal/terms');

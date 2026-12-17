@@ -60,6 +60,45 @@ export const palette = {
   teal300: '#7FD1BE', // retro buttons and links (8.4:1 on espresso800); espresso on it 9.6:1
   rust: '#9A3F14', // retro picture panels; parchment on it 5.4:1
 
+  // Sage theme (6.1am, from the human's picture of dark monstera leaves): forest-green pages,
+  // misty green text and light leaf-green buttons. Picture colours: #172621, #2A4038, #3B593F,
+  // #4D734C, #0D0D0D.
+  sage900: '#172621', // sage background
+  sage800: '#2A4038', // sage surface (cards)
+  sage700: '#3B593F', // sage dividers only
+  sage600: '#4D734C', // sage picture panels; mist on it 4.6:1
+  sageScrim: '#0D0D0D', // the fade over covers in Sage
+  sageMist: '#E6EFE3', // sage text and icons (9.4:1 on sage800)
+  sageMuted: '#B4C7B1', // sage secondary text (6.2:1 on sage800)
+  sageLeaf: '#A8D5A2', // sage headings (6.7:1 on sage800)
+  sageButton: '#9BCB94', // sage buttons and links (6.0:1 on sage800); sage900 on it 8.5:1
+  sageOutline: '#7F9C80', // sage control edges (3.7:1 on sage800)
+
+  // Starlight theme (6.1am, from the human's picture of a starry night over pines and a full
+  // moon): midnight-blue pages, starlit text, lavender buttons and mauve headings. Picture
+  // colours: #0B1C48, #4C3971, #8B79A9, #C5A5BC.
+  night900: '#0B1C48', // starlight background
+  night800: '#172A5C', // starlight surface (cards)
+  night950: '#060F2B', // the fade over covers in Starlight
+  violet700: '#4C3971', // starlight picture panels and dividers; starlit text on it 8.5:1
+  lavender500: '#8B79A9', // starlight control edges (3.6:1 on night800)
+  lavender300: '#B6A5D9', // starlight buttons and links (6.2:1 on night800); night900 on it 7.4:1
+  mauve300: '#C5A5BC', // starlight headings (6.2:1 on night800)
+  starlit: '#F1ECF7', // starlight text and icons (11.9:1 on night800)
+  starlitMuted: '#C9BEDC', // starlight secondary text (7.8:1 on night800)
+
+  // Vineyard theme (6.1am, from the human's wine-and-wheat colours): wheat pages, wine headings
+  // and buttons, a gold edge. Picture colours: #541220, #7F2333, #B5922D, #F0E3C8, #3B2C2A.
+  wheat100: '#F0E3C8', // vineyard background
+  wheat50: '#FBF6EA', // vineyard surface (cards)
+  wine700: '#7F2333', // vineyard headings, buttons, links and icons; white on it 9.6:1
+  wine900: '#541220', // vineyard picture panels; wheat on it 11.1:1
+  wineScrim: '#2A0B12', // the fade over covers in Vineyard
+  vineBrown: '#3B2C2A', // vineyard body text (12.3:1 on wheat50)
+  vineMuted: '#6A5450', // vineyard secondary text (6.5:1 on wheat50)
+  vineOutline: '#8A7568', // vineyard control edges (4.0:1 on wheat50)
+  gold200: '#DCC690', // vineyard dividers only (a tint of the picture's gold #B5922D)
+
   // Sign-in buttons (task 6.1): the providers' own brand colours, from their button guidelines.
   googleInk: '#1F1F1F', // Google's label on its light button
   googleOutline: '#747775', // Google's light button edge

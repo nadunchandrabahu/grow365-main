@@ -17,6 +17,8 @@ import { THEME_PREFERENCES, type ThemePreference } from '@/theme';
 export const profileKeys = {
   all: ['profile'] as const,
   mine: (userId: string) => [...profileKeys.all, 'mine', userId] as const,
+  // 6.1ao: how many name changes are left, and when the next opens.
+  nameChange: (userId: string) => [...profileKeys.all, 'name-change', userId] as const,
 };
 
 const PROFILE_COLUMNS =
@@ -167,10 +169,59 @@ function useProfileMutationBase() {
 
 export function useUpdateDisplayName() {
   const { client, userId, saved } = useProfileMutationBase();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (displayName: string) =>
       updateMyProfile(client, userId, { display_name: displayName }),
     onSuccess: saved,
+    // A change used one up, and a refusal means the count here was out of date (6.1ao).
+    onSettled: () => queryClient.invalidateQueries({ queryKey: profileKeys.nameChange(userId) }),
+  });
+}
+
+const nameChangeRows = z
+  .array(
+    z.object({
+      allowed: z.boolean(),
+      changes_left: z.number(),
+      next_change_at: z.string().nullable(),
+      first_month: z.boolean(),
+    }),
+  )
+  .length(1);
+
+export type NameChangeStatus = {
+  allowed: boolean;
+  changesLeft: number;
+  /** When the next change opens, while none is open. */
+  nextChangeAt: string | null;
+  /** The account's first 28 days, when two changes are allowed. */
+  firstMonth: boolean;
+};
+
+/**
+ * How often the name can change (6.1ao; SPEC R8): twice in an account's first 28 days, then once
+ * every 40 days. The server decides (name_change_status, and the profiles trigger on every save);
+ * this only words it on Edit profile.
+ */
+export function useNameChangeStatus() {
+  const { client, session } = useAuth();
+  const userId = session?.user.id ?? 'signed-out';
+  return useQuery({
+    queryKey: profileKeys.nameChange(userId),
+    enabled: session !== null,
+    queryFn: async (): Promise<NameChangeStatus> => {
+      const { data, error } = await client.rpc('name_change_status');
+      if (error) throw error;
+      const [row] = nameChangeRows.parse(data);
+      return {
+        allowed: row.allowed,
+        changesLeft: row.changes_left,
+        nextChangeAt: row.next_change_at,
+        firstMonth: row.first_month,
+      };
+    },
+    retry: shouldRetryProfile,
   });
 }
 

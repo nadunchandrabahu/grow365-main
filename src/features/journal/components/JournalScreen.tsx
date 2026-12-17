@@ -23,6 +23,7 @@ import {
   type JournalItem,
   type SharedGroup,
 } from '@/features/journal/api/journal';
+import { useJournalView } from '@/features/journal/lib/journalView';
 import { MyStudiesList } from '@/features/library/components/MyStudiesList';
 import { PRACTICE_SYMBOL, PracticeMark } from '@/features/practice/components/PracticeMark';
 import { deviceTimeZone, entryDay, type EntryDay } from '@/lib/dates';
@@ -83,14 +84,19 @@ export function sharedLine(groups: SharedGroup[]): string {
  * 6.1o: every "I did it" the person saves is here too, shared or not. On the margin rule it gets a
  * bolt in an orange disc, and its words sit on a card that says where it's showing. Chips above
  * the list show all, only notes, or only "I did it"s.
+ *
+ * 6.1aj: the segment and the filter live in `useJournalView`, so Profile's "Put into practice"
+ * can open the tab at Entries with only the "Did it"s showing.
  */
 export type JournalSegment = 'entries' | 'library';
 
 export function JournalScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
-  const [segment, setSegment] = useState<JournalSegment>('entries');
-  const [filter, setFilter] = useState<JournalFilter>('all');
+  const segment = useJournalView((view) => view.segment);
+  const filter = useJournalView((view) => view.filter);
+  const setSegment = useJournalView((view) => view.setSegment);
+  const setFilter = useJournalView((view) => view.setFilter);
   const journal = useJournalFeed(filter);
   const [refreshing, setRefreshing] = useState(false);
   const offline = journal.isError && isOfflineError(journal.error);
@@ -141,6 +147,8 @@ export function JournalScreen() {
         <MyStudiesList />
       ) : journal.data ? (
         <SectionList
+          // A new filter starts at the top.
+          key={filter}
           testID="journal-list"
           sections={sections}
           keyExtractor={(row) => `${row.item.kind}-${row.item.id}`}

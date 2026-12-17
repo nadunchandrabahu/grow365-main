@@ -18,6 +18,129 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-17 · Device checks for 6.1ai–6.1ao confirmed
+The human confirmed the phone checks for 6.1ai (Home bar and streak page), 6.1aj (Profile numbers, longest-streak page), 6.1ak (Lou's exact icon), 6.1al (Home "Did it" count → journal), 6.1am (Sage, Starlight, Vineyard), 6.1an (365 Coaching's editors) and 6.1ao (name-change limit): "i confirm those changes, commit and push to github". Ticked in PLAN; committed and pushed at their request.
+
+### 2026-12-17 · 6.1an 365 Coaching's editors · DONE
+Changed:
+- Migration `20261217053910_everyone_group_editors.sql`: `private.everyone_editor_emails` (lou@grow365.net, nadun.c.97@gmail.com; RLS on, no policies, no client grants), `private.edits_everyone_group` (the everyone group, a confirmed address on the list) and `private.edits_group_details` (owner or admin, or that). `update_group`, `set_group_image` and `manages_group_folder` (the group-images folder policies) now use it. New `can_edit_group_details(p_group_id)` (INVOKER wrapper, allowlisted body) for the app. The editors aren't admins: password, members, invites, leaving and deleting are unchanged.
+- Seed: locally Bob (`bob@test.local`) is on the list too, for the flow.
+- App: Group info on the everyone group asks `can_edit_group_details` and, if true, shows "Group details" (Add/Change/Remove picture, Name and description) above Report group; the same rows and code as other groups' settings, without the password row.
+Proof:
+- pgTAP `everyone_group_editors.test.sql` 33 (failed first: no table), security allowlist; `npm run test:db` 49 files, 1,972 PASS after a reset.
+- Jest `GroupDiscussion`: 3 new (editor sees Group details and opens the edit screen; Change/Remove with a picture; a failed check shows nothing), the member test also checks no editing; 2 failed first. Groups 367 PASS.
+- Maestro `groups-editor` (new): first run's checks all passed but it ended on Groups, where sign-out can't start; fixed (Home first), rerun PASS 2m 7s. Screens checked: `groups-editor-info-light/dark.png`, `groups-editor-edit-light.png`. `groups-lou` gained two "no editing for Alice" checks, not run (covered by Jest; the human asked for minimal runs).
+- Cloud dev: both migrations (`20261217053910_everyone_group_editors`, `20261217054648_profile_name_limit`) pushed on 2026-12-17 with the human's "Yes"; the dry run listed only these two. Read-only check: 2 editor addresses, both with a confirmed account; the 6 private bodies SECURITY DEFINER, the 2 public wrappers INVOKER; anon can execute neither wrapper; clients can't read the list; the name trigger is there.
+Device check: signed in as nadun.c.97@gmail.com, Groups → 365 Coaching → Group info shows Group details; change the description and back; another account sees no Group details.
+
+### 2026-12-17 · 6.1ao How often a name can change · DONE
+Changed:
+- Migration `20261217054648_profile_name_limit.sql`: `profiles.name_changed_at`, `profiles.name_changes_early` (server-set; not in the client update grant); `private.name_change_status(p_user, p_now)` (twice before created_at + 28 days, then 40 days after the last change); trigger `profiles_name_limit` (after `profiles_guard`, so trimmed) records a change and raises `NAME_CHANGE_LIMIT` when too soon; not counted: unchanged names, accept_terms (no terms yet), server changes (no caller). `name_change_status()` (INVOKER, allowlisted body) for the app.
+- App: Edit profile's hint says what's left ("…twice in your first 28 days, then once every 40 days.", "…once more…", "…once every 40 days."); with none left the field and Save lock with "You can change your name again on <date>." (the profile's time zone, the phone's language); a refused save says "You’ve changed your name recently, so it can’t change again yet." The status refreshes after every save.
+Proof:
+- pgTAP `profile_name_limit.test.sql` 31 (pinned clock across day 28/29 and 8 March); `profiles.test.sql` column list updated; test:db as above.
+- Jest `EditProfile`: 6 new (5 failed first); profile 81 PASS. `npm run verify:fast`: 103 suites, 1,985 PASS.
+- Maestro `profile` (tag `name-limit` added so it runs alone): PASS 2m 37s: the "twice" hint, "once more" after the first save, locked with "You can change your name again on January 26, 2027." after the second (`edit-profile-saved-dark.png`, `edit-profile-name-locked-light.png`, checked).
+- Cloud dev: pushed with 6.1an (see there).
+Device check: Edit profile shows the hint; existing accounts older than 28 days get one change, then the lock.
+
+### 2026-12-17 · Lou's updates now shows 365 Coaching's name, description and picture (cloud dev data only)
+The human, 2026-12-17: "i would like to change the group details of Lou's updates - this is the fixed group. Make it have the group name, description, and group photo of the group called : "365 Coaching". delete the original 365 Coaching group. i hope we don't need to do an app rebuild for this change, except only in the database?"
+- No app change or rebuild: the app shows the everyone group's name, description and picture from `groups`. Everything about the group (everyone in it, posters only, no replies, first in My groups) is keyed on `everyone` and its id, not the name.
+- Done on cloud dev only (the old group existed only there), one statement at a time with the CLI's `--yes`:
+  1. 365 Coaching's picture (1280×720 JPEG) copied to `group-images/00000000-0000-4000-8000-00000000a000/4a24a68b-….jpg` (the image_path check needs the group's own folder).
+  2. The 365 Coaching group (`19399d5a…`, 2 members, 0 posts) deleted.
+  3. The everyone group renamed "365 Coaching", with its description ("Stay connected with the author of Grow365…") and the copied picture.
+  4. The old picture file removed.
+- Checked (read-only): one group named 365 Coaching, the everyone group, 5 members and 12 posts kept, no files left in the old folder; the picture's public link returns 200 image/jpeg, 300,267 bytes.
+- Not changed: the local database and its seed still call it "Lou's updates" (the Maestro flows `groups-lou` and `groups-create` look for that name); code and docs still call the feature "Lou's updates" (6.1l).
+- Follow-up for production: the everyone group there is made by migration `20261214102108` as "Lou's updates". Before launch, give it the same name, description and picture (the picture can't be set by a migration; upload it as here). Added to PLAN 6.4.
+
+### 2026-12-17 · 6.1al Home's "Did it" count opens the journal's "Did it"s · DONE
+Changed: `HomeActions` calls `useJournalView.showDidIts()` then `router.navigate('/journal')` (the same as Profile's count, 6.1aj) instead of opening Lou's updates; `PracticeChip`'s hint is "Opens your “Did it”s in your journal". `src/features/groups/lib/everyone.ts` (only used for that link, new in 6.1ai) removed. SPEC §2 Home's bar updated; `.maestro/streak.yaml` checks the journal with "Did it" chosen instead of Lou's updates.
+Proof: the 3 changed or new tests failed first, then Jest `PracticeCount`, `JournalScreens` and `home`: 173 PASS. Maestro `streak` passed (3m 52s): the count opens the journal with "Did it" checked (`artifacts/screens/home-bar-did-its-light.png`, checked).
+Device check: on Home, tap the bolt count → Journal, Entries, only "Did it"s (also after leaving the journal on My Studies).
+
+### 2026-12-17 · 6.1am Three more themes: Sage, Starlight and Vineyard · DONE
+Changed:
+- Colours read from the human's pictures (`c:\projects\themes`): `sage.jpg` #172621 #2A4038 #3B593F #4D734C #0D0D0D (labelled); `name-this.jpg` (a starry night) #0B1C48 #4C3971 #8B79A9 #C5A5BC (sampled from its swatches); `name-this-2.jpg` #541220 #7F2333 #B5922D #F0E3C8 #3B2C2A (labelled). Named, as asked: **Starlight** (the night sky) and **Vineyard** (wine and wheat, after the vine of John 15, the app's vine and leaves).
+- `src/theme/tokens.ts`: 28 palette colours (the pictures' own, plus lighter tints where text or buttons need contrast, e.g. Starlight's lavender buttons #B6A5D9 from #8B79A9, Sage's leaf-green buttons #9BCB94). `themes.ts`: Sage (dark: forest pages and cards, misty text, leaf-green headings and buttons, #4D734C panels, #0D0D0D cover fade), Starlight (dark: midnight pages, starlit text, mauve headings, lavender buttons and edges, violet panels), Vineyard (light: wheat pages, brown ink, wine headings, buttons and icons, wine panels, gold dividers). All keep the brand orange accent and the fixed sign-in, QR and badge colours.
+- Appearance offers them after Retro with a description each. Migration `20261217044251_profile_themes_sage_starlight_vineyard.sql` lets `profiles.theme` hold them (pushed to cloud dev on 2026-12-17 with the human's OK: the dry run listed only this file; read-only check: `profiles_theme_check` lists all nine themes).
+- Maestro: the theme subflow scrolls to the option (nine no longer fit); `themes.yaml` covers each new theme on Home, Journal, Groups, Profile, the streak page and Appearance.
+Proof:
+- Contrast before writing (every rule in `themes.test.ts`): all pass; the closest is Sage's text on its picture panel, 4.6:1.
+- Jest: 7 tests failed first; then `src/theme`, `settings`, `profile`: 415 PASS.
+- pgTAP: `profiles.test.sql` 55 (3 new); after a local reset `npm run test:db` 47 files, 1,908 PASS. Types regenerated.
+- Maestro (only the changed features, as the human asked): `--include-tags theme,streak` 2/2 passed in 9m 42s. Screens checked by eye: `artifacts/screens/theme-{sage,starlight,vineyard}-{home,journal,groups,profile,streak}.png`, `appearance-{sage,starlight,vineyard}.png`.
+- `npm run verify:fast` on an idle PC: 103 suites, 1,976 PASS (the contrast rules now run for nine themes).
+Device check: Profile → Appearance → each of Sage, Starlight, Vineyard: Home, Journal, a group, Profile and the streak page read well; the choice survives an app restart.
+
+### 2026-12-17 · 6.1ak Lou's exact icon everywhere · DONE
+Changed:
+- `assets/images/app-icon/source/grow365-icon.svg` is now Lou's `new-icon.svg`, byte for byte (`cmp`): a Pixelmator export wrapping one 1548 × 1553 picture. The 6.1ah vector sources (background, mark, monochrome, notification, tile) are removed.
+- `scripts/make-icons.cjs` rewritten: renders Lou's SVG at its own size (1500 × 1504) with resvg, takes the middle 1500 rows, and resizes with an area-weighted filter. Exports: `icon.png` 1024 and `logo.png` 384 (opaque; Lou's rounded corners filled with a least-squares fit of the artwork's own blue ground; Lou's corner radius is 20.7 %, iOS rounds 22.4 %, Welcome 25 %, the study opening screen 27 %, so the fill never shows); Android `android-foreground.png` (Lou's picture at 61 % so all of it shows in the 66 dp circle, its outer 8 % fading into) `android-background.png` (the same fitted blue, continued); `android-monochrome.png` (traced digits with their holes, solid drop); `splash.png` (Lou's rounded tile at half the canvas); `favicon.png` 48 (the tile); `notification-icon.png` 96 (the drop alone, white).
+- `app.config.ts`: adaptive `backgroundColor` `#1487DF` (the fitted ground's middle); comments. README, SPEC §8 updated.
+Proof:
+- `icon.png` vs an independent resvg render of Lou's SVG at 1024 over all 977,274 opaque pixels: mean difference 0.18 of 255, 99.3 % within 2 levels, max 10 (resampling only).
+- Contact sheet checked (`C:\Users\nadun\AppData\Local\Temp\claude\s\848311929551\scratchpad\icon-sheet.png`): iOS mask, Android circle and squircle (no seam between the layers), themed icon on dark, splash on `#004080`, notification icon, favicon. The first silhouette left the drop hollow (gaps in its rim); fixed by tracing the drop by colour distance from the ground.
+- `app-config.test.ts` 26 PASS; `npm run verify:fast` 103 suites, 1,863 PASS. `npx expo prebuild -p android` regenerated the launcher mipmaps (foreground, background, monochrome, round).
+Device check (Pixel, new local dev build):
+1. Launcher icon (and the round one in the app drawer): Lou's icon, digits and drop fully inside the shape, no visible edge between the picture and the blue around it.
+2. Themed icons on (Wallpaper & style → Themed icons): the 365 and a solid drop.
+3. Cold start: the splash shows Lou's tile on brand blue.
+4. Welcome (signed out) and a study's opening screen: Lou's icon as the rounded tile.
+5. A notification (e.g. a group post): the white drop in the status bar.
+Not verified: iPhone (next TestFlight build).
+
+### 2026-12-17 · 6.1aj Profile's numbers open the streak pages and the "Did it"s; the longest-streak page · DONE
+Changed:
+- Server: migration `20261217010125_longest_streak_days.sql`: `private.my_longest_streak_days(p_user, p_now)` (SECURITY DEFINER, `assert_caller`, gaps and islands over the days read, the later run on a tie) and the INVOKER wrapper `public.my_longest_streak_days()`; allowlisted in `security.test.sql`. Pushed to cloud dev on 2026-12-17 with the human's OK ("ok push it"): dry run listed only this file, then `db push --remote --yes`; read-only check: `private.my_longest_streak_days` SECURITY DEFINER, `public.my_longest_streak_days` INVOKER, authenticated can execute, anon cannot.
+- App: Profile's three numbers are links with their marks (leaf lit once today is read, trophy, bolt) and chevrons: Current streak → `/streak`, Longest streak → new `/streak/longest`, Put into practice → Journal at Entries with only "Did it"s (`useJournalView` store, reset at sign-out). From large text sizes (font scale 1.3+) they stack as full-width rows, so no label splits mid-word. The streak page gained a link to the longest streak. New longest-streak page (hero with the trophy and the dates it ran, "Still going", "Catching up" bar and match/beat text, Read today's study, the way back, the record's studies on the vine). The streak screens now share `StreakParts.tsx`; `formatDateSpan` in `src/lib/dates.ts`. The route moved to `src/app/(app)/streak/index.tsx` + `longest.tsx`.
+- Fixed on screen: the first leaf covered the vine's caption ("3 leaves, one for each day you read.") on both streak pages.
+- Tests/tooling: the local e2e helper got a `/history` action (made-up reading history for e2e accounts only); `.maestro/streak.yaml` covers Profile → both pages → Journal "Did it"s; `.maestro/large-text.yaml` adds both pages and now waits for a seeded post instead of one another flow leaves behind. Pre-existing pgTAP flake fixed: `journal_bookmarks.test.sql` put its "old" study at `current_date - 30`, which on 2026-12-17 collided with the fixed "Yesterday" study (now `- 3000`).
+Proof:
+- pgTAP: `longest_streak_days.test.sql` 21 new; with security, streak_days, streak: 4 files, 96 PASS. `npm run test:db` 47 files, 1,905 PASS (after a local reset).
+- `npm run verify:fast`: typecheck, lint clean; Jest 103 suites, 1,863 PASS (new: LongestStreakScreen 8, Profile links 3 + text sizes 2 (fails with stacking off), Journal "Did it"s 2, streakJourney, formatDateSpan, helper history).
+- Maestro full run (`npm run e2e`, emulator, Metro 8082, 12:29–14:21): 34/35 passed; `groups-lou` failed waiting for the online video player, then passed on a rerun after a local reset (6m 24s). Streak flow 3m 24s.
+- `npm run e2e:large-text` (font scale 2.0): passed after the fixes (3m 40s). Then `--include-tags profile,streak` at normal size after the Profile change: 5/5 passed (17m 33s).
+- Screens checked (light and dark): `artifacts/screens/profile-stats-*`, `streak-history-*`, `streak-history-end-*`, `longest-*`, `longest-end-*`, `profile-did-its-light`, `text-2.0/40-profile`, `text-2.0/43-streak`, `text-2.0/44-longest-streak`.
+Device check (Pixel dev build; the migration is on cloud dev):
+1. Profile: the three numbers show their marks and chevrons; each opens the right page (Current → streak page, Longest → longest-streak page, Put into practice → Journal, Entries, only "Did it"s).
+2. Longest-streak page: number and dates are right for your account; "Still going" if your current streak is the record; otherwise the "Catching up" bar; tap a day you can open → the reader.
+3. Streak page → "Your longest streak" row → the longest page → "Your current streak" → back to the streak page (not a new copy).
+4. Phone font size at the largest: Profile's numbers stack as rows; both streak pages read cleanly.
+5. Sign out and back in: Journal shows all entries again.
+Not verified: iPhone (TestFlight later); motion feel on a real phone.
+Next: device check, then commit 6.1ai + 6.1aj.
+
+### 2026-12-17 · 6.1ai Home's bar: the count, the streak and the photo as one; the streak page · DONE
+The human: "on the home screen the icon used for studies in practice should look exactly how they look in the journal where it says "Put into pratice" … make them all into one shape … pressing on the studies put to practice button will take the user to the top of Lou's updates group … pressing the streak button should take them to a new page … which lists all the studies that belong to the current streak - this screen should encourage to the user to keep their streak going".
+Changed:
+- Migration `20261217002058_streak_days.sql`: `private.my_streak_days(p_user, p_now)` (SECURITY DEFINER, `assert_caller`) and the `public.my_streak_days()` wrapper; allowlisted in `security.test.sql`. Types regenerated.
+- `src/features/home/components/HomeActions.tsx` (new): Home's bar, one rounded body 48 tall (surface, border, a soft lift on light themes), faint dividers; the photo is its round end. `HomeScreen.tsx` uses it (tips now on long press).
+- `PracticeChip.tsx`: a segment of the bar; the journal's mark (bolt on a 22 pt orange disc, `onAccent` bolt); shows 0, only the mark while loading or on an error; tap opens Lou's updates (`src/features/groups/lib/everyone.ts`, the fixed id); the burst plays from the disc (a light flash with Reduce Motion).
+- `StreakChip.tsx`: a segment; leaf on a disc (filled once today is read, a pale tint before); a placeholder while loading, a dash on an error; tap opens `/streak`; rings and leaves burst from the disc.
+- Streak page: `src/app/(app)/streak.tsx`, `src/features/streak/components/StreakScreen.tsx`, `lib/streakJourney.ts` (milestones and words), `api/streak.ts` (`useStreakDays`, under the streak key so the reader refreshes it), `routes.ts`. The brand hero (number, "days in a row", "You reached …" on a milestone; the leaf settles in once, 300 ms), then a panel: what keeps it going with Read today's study (and Read yesterday's study with no streak), the next milestone as a filling bar (600 ms once; instant with Reduce Motion) with the record, and the vine of studies (Day N, Today / Yesterday / date, title, scripture, cover; today's study as a dashed bud until read; "It began on …"). Loading, error, offline, empty; pull to refresh.
+- Docs: SPEC §2 (Home's bar, the streak page), R13's Home count, §6 `my_streak_days`; PLAN 6.1ai.
+- Maestro: `streak.yaml` now opens the streak page (screens `streak-page-light/dark`, `home-bar-light/dark`) and Lou's updates from the count (`home-bar-lou-light`); `practice.yaml` expects 0 shown and long-press tips. Not run: the human put them on the pile for the full run (2026-12-17: "no need to run the emulator flows, add them to the pile we'll do that later").
+Proof:
+- pgTAP (local, after `supabase migration up`): `streak_days.test.sql` 24/24, `security.test.sql` and `streak.test.sql` pass (75 tests in the three files).
+- Jest: `streakJourney` 10, `StreakScreen` 11, `StreakChip` 15, `PracticeCount` 13, `ProfileScreen` 14 (the frame now on the bar) passed; `npm run verify:fast`: typecheck and lint clean; Jest 102 suites, 1,836 passed, 0 failed (after updating `ProfileScreen`'s frame check to the bar).
+- No emulator screenshots yet (flows on the pile), so the look is unchecked on a screen until the Pixel check.
+Device check (human, Pixel dev build over the cloud Metro; the streak page needs the migration on cloud dev first):
+1. Home: the count, the streak and your photo are one rounded bar, with faint lines between; the count shows the orange disc with the bolt, as in the journal's "Put into practice".   [ ] Android  [ ] iPhone
+2. Tap the count → Lou's updates opens at the top. Tap the photo → Profile.   [ ] Android
+3. Tap the streak → the streak page: the number on the blue hero, what to do today, the next milestone bar filling once, and your streak's studies as leaves (today and yesterday open; older ones don't unless saved).   [ ] Android  [ ] iPhone
+4. Before today's read: today's study waits at the top as a dashed bud and "Read today's study" opens it; after reading, back on the page, today is Day N.   [ ] Android
+5. Long-press the count or the streak: the 3 s tip under the bar. Dark mode and the largest text size look right; Reduce Motion on: no bounce, the bar fills at once.   [ ] Android
+Not verified / risks:
+- Cloud dev (the human's OK, 2026-12-17: "yes"): `npx supabase db push --remote --dry-run` listed only `20261217002058_streak_days.sql`; `--yes` applied it; a second dry run says the remote is up to date. Checked read-only: `private.my_streak_days` SECURITY DEFINER, `public.my_streak_days` SECURITY INVOKER, both runnable by signed-in users and not by anon.
+- Older builds and TestFlight 3.4.0 keep the old chips until the next build (JS only, no native change).
+- A long streak (hundreds of days) is a long list: FlatList keeps it light, but the server walks every day since the first study (as `get_my_streak` already does).
+Next: the device check on the Pixel; the flows run with the full Maestro run.
+
+---
+
 ### 2026-12-17 · Pixel sign-off: 6.1y, 6.1z, 6.1aa, 6.1ab, 6.1ac, 6.1ae, 6.1ah DONE; 6.1af, 6.1ag device-checked · DONE
 The human, after the 3.4.0 builds (dev build over the cloud Metro, and Preview 3.4.0 / versionCode 13 on the Pixel): "i've done the pixel checks - everything works well - tick them".
 Device check (human, Pixel 10 Pro, cloud dev):

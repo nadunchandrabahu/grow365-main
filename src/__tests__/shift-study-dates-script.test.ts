@@ -12,6 +12,9 @@ import {
   shiftSql,
   shiftStudyDates,
   socialSql,
+  historySql,
+  giveReadingHistory,
+  parseHistoryDays,
   makeSocialAccount,
 } from '../../scripts/shift-study-dates';
 
@@ -147,6 +150,19 @@ describe('createShiftServer', () => {
     expect(social.mock.calls).toEqual([['e2e.1764560000000@test.local', 'google']]);
   });
 
+  it('gives an e2e account a reading history on request (6.1aj)', async () => {
+    const history = jest.fn();
+    const shifts = createShiftServer({ token: 'abc123', shift: jest.fn(), history });
+    const port = await shifts.listen();
+    expect(
+      (await post(port, '/abc123/history?email=e2e.1764560000000%40test.local&days=-9,-8,0'))
+        .status,
+    ).toBe(200);
+    expect((await post(port, '/wrong/history?email=x&days=0')).status).toBe(404);
+    await shifts.close();
+    expect(history.mock.calls).toEqual([['e2e.1764560000000@test.local', '-9,-8,0']]);
+  });
+
   it('listens only on 127.0.0.1', async () => {
     const shifts = createShiftServer({ token: 't', shift: jest.fn() });
     await shifts.listen();
@@ -178,6 +194,41 @@ describe('socialSql (task 6.1)', () => {
   it('checks the target is local before changing anything', () => {
     const run = jest.fn(() => '');
     makeSocialAccount('e2e.1764560000000@test.local', 'google', run);
+    expect(run.mock.calls[0]).toEqual(['select 1']);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('historySql (6.1aj)', () => {
+  it('finishes the study of each given day before the account’s today, for one e2e account', () => {
+    const sql = historySql('e2e.1764560000000@test.local', '-9,-8,-1,0');
+    expect(sql).toContain("where email = 'e2e.1764560000000@test.local'");
+    expect(sql).toContain('v_today := private.local_date(v_id, now());');
+    expect(sql).toContain('unnest(array[-9,-8,-1,0]::int[])');
+    expect(sql).toMatch(/^do \$\$/);
+    expect(sql).toMatch(/end \$\$;$/);
+  });
+
+  it('reads days as whole numbers up to today, each once', () => {
+    expect(parseHistoryDays('-3,-2,0')).toEqual([-3, -2, 0]);
+    expect(() => parseHistoryDays('1')).toThrow();
+    expect(() => parseHistoryDays('-61')).toThrow();
+    expect(() => parseHistoryDays('-1,-1')).toThrow();
+    expect(() => parseHistoryDays('-1; drop table x')).toThrow();
+    expect(() => parseHistoryDays('')).toThrow();
+  });
+
+  it.each([
+    ['alice@test.local', '-1'],
+    ["e2e.1764560000000@test.local'; drop table x; --", '-1'],
+    [null, '-1'],
+  ])('refuses %j', (email, days) => {
+    expect(() => historySql(email, days)).toThrow();
+  });
+
+  it('checks the target is local before changing anything', () => {
+    const run = jest.fn(() => '');
+    giveReadingHistory('e2e.1764560000000@test.local', '-2,-1', run);
     expect(run.mock.calls[0]).toEqual(['select 1']);
     expect(run).toHaveBeenCalledTimes(2);
   });

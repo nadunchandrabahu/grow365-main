@@ -1,5 +1,8 @@
 # Task 2.6: the Home streak chip. A brand-new account → the chip says there's no streak yet → read
 # today's study past R3's 20 s → back on Home the chip says "1-day streak", today read.
+# 6.1ai: then the streak opens its page, and the count on Home's bar opens Lou's updates.
+# 6.1aj: with a reading history made up for the account (scripts/reading-history.js), Profile's
+# numbers open the streak page, the longest-streak page and the journal's "Did it"s.
 # A fresh account each run (not alice, whom the Reader flow has already read for) makes the start
 # state certain, so the screenshots really show 0 → 1 (Phase 2 gate verifier, 2026-11-29). This also
 # proves R3 completion end to end: the chip only fills after a completed view.
@@ -55,3 +58,189 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: screens/streak-after-dark
 - setDarkMode: disabled
+
+# 6.1ai: the streak opens its page: the number on the hero, the next milestone, today's leaf.
+- tapOn:
+    id: streak-chip
+- extendedWaitUntil:
+    visible:
+      id: streak-day-1
+    timeout: 15000
+    label: The streak page lists today's study as Day 1
+- assertVisible:
+    id: streak-number
+    text: '1'
+- assertVisible:
+    id: streak-milestone
+- assertVisible: 'Today’s study is read. Come back tomorrow to make it 2 days.'
+- waitForAnimationToEnd
+- takeScreenshot: screens/streak-page-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/streak-page-dark
+- setDarkMode: disabled
+- back
+- extendedWaitUntil:
+    visible:
+      id: home-actions
+    timeout: 10000
+- takeScreenshot: screens/home-bar-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/home-bar-dark
+- setDarkMode: disabled
+
+# The count opens the journal's "Did it"s, as Profile's count does (6.1al).
+- tapOn:
+    id: practice-chip
+- extendedWaitUntil:
+    visible:
+      id: journal-screen
+    timeout: 15000
+    label: The journal opens
+- assertVisible:
+    id: journal-filter-did-it
+    checked: true
+- takeScreenshot: screens/home-bar-did-its-light
+- tapOn: Home
+- extendedWaitUntil:
+    visible:
+      id: home-actions
+    timeout: 10000
+
+# 6.1aj: a reading history: five days in a row a week ago, then the day before yesterday and
+# yesterday (today is read above): a current streak of 3 under a longest of 5.
+- runScript:
+    file: scripts/reading-history.js
+    env:
+      EMAIL: ${output.newEmail}
+      DAYS: '-9,-8,-7,-6,-5,-2,-1'
+- runFlow: subflows/open-profile.yaml
+# Pull to refresh: the numbers were fetched before the history was made.
+- swipe:
+    start: 50%, 30%
+    end: 50%, 85%
+- extendedWaitUntil:
+    visible:
+      id: profile-streak-current
+      text: 'Current streak, 3 days'
+    timeout: 15000
+    label: Profile shows the current streak of 3
+- assertVisible:
+    id: profile-streak-longest
+    text: 'Longest streak, 5 days'
+- waitForAnimationToEnd
+- takeScreenshot: screens/profile-stats-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/profile-stats-dark
+- setDarkMode: disabled
+
+# The current streak opens the streak page: three leaves, and the way to the longest.
+- tapOn:
+    id: profile-streak-current
+- extendedWaitUntil:
+    visible:
+      id: streak-screen
+    timeout: 15000
+- swipe:
+    start: 50%, 30%
+    end: 50%, 85%
+- extendedWaitUntil:
+    visible:
+      id: streak-number
+      text: '3'
+    timeout: 15000
+    label: The streak page shows 3
+- assertVisible:
+    id: streak-see-longest
+- waitForAnimationToEnd
+- takeScreenshot: screens/streak-history-light
+- scrollUntilVisible:
+    element:
+      id: streak-started
+- takeScreenshot: screens/streak-history-end-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/streak-history-end-dark
+- setDarkMode: disabled
+- scrollUntilVisible:
+    element:
+      id: streak-see-longest
+    direction: UP
+- tapOn:
+    id: streak-see-longest
+
+# The longest streak: five leaves a week ago, and how far the current streak is from it.
+- extendedWaitUntil:
+    visible:
+      id: longest-number
+      text: '5'
+    timeout: 15000
+    label: The longest-streak page shows 5
+- assertVisible:
+    id: longest-chase
+- assertVisible: 'Your current streak is 3 days. 2 more days to match your record, 3 more days to beat it.'
+- waitForAnimationToEnd
+- takeScreenshot: screens/longest-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/longest-dark
+- setDarkMode: disabled
+- scrollUntilVisible:
+    element:
+      id: longest-started
+- assertVisible:
+    id: longest-day-1
+- takeScreenshot: screens/longest-end-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- evalScript: ${ (function () { var end = Date.now() + 1500; while (Date.now() < end) {} })() }
+- takeScreenshot: screens/longest-end-dark
+- setDarkMode: disabled
+- scrollUntilVisible:
+    element:
+      id: longest-see-current
+    direction: UP
+# Back to the streak page underneath, not a second copy of it.
+- tapOn:
+    id: longest-see-current
+- extendedWaitUntil:
+    visible:
+      id: streak-screen
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 10000
+
+# The longest streak opens straight from Profile too.
+- tapOn:
+    id: profile-streak-longest
+- extendedWaitUntil:
+    visible:
+      id: longest-screen
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: profile-screen
+    timeout: 10000
+
+# "Put into practice" opens the journal's Entries with only the "Did it"s showing.
+- tapOn:
+    id: profile-practice
+- extendedWaitUntil:
+    visible:
+      id: journal-screen
+    timeout: 10000
+- assertVisible:
+    id: journal-filter-did-it
+    checked: true
+- takeScreenshot: screens/profile-did-its-light

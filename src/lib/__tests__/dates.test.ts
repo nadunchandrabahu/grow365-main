@@ -1,6 +1,7 @@
 import {
   addDays,
   daySeamLabel,
+  formatDateSpan,
   formatLongDate,
   formatStudyDate,
   greetingFor,
@@ -203,5 +204,18 @@ describe('formatLongDate', () => {
   it('falls back to UTC for an unknown zone, and is empty for a bad time', () => {
     expect(formatLongDate(instant, 'en-GB', 'Not/AZone')).toBe('14 January 2027');
     expect(formatLongDate('not a time', 'en-GB', 'UTC')).toBe('');
+  });
+});
+
+describe('formatDateSpan (the longest streak, 6.1aj)', () => {
+  it('writes a span once per shared month and year', () => {
+    expect(formatDateSpan('2026-11-03', '2026-11-09', 'en-GB')).toBe('3–9 November 2026');
+    expect(formatDateSpan('2026-10-28', '2026-11-03', 'en-GB')).toBe(
+      '28 October – 3 November 2026',
+    );
+    expect(formatDateSpan('2025-12-28', '2026-01-04', 'en-GB')).toBe(
+      '28 December 2025 – 4 January 2026',
+    );
+    expect(formatDateSpan('2026-11-03', '2026-11-03', 'en-GB')).toBe('3 November 2026');
   });
 });

@@ -77,7 +77,7 @@ describe('Appearance (task 5.2)', () => {
     expect(screen).toHavePathname('/profile/appearance');
   });
 
-  it('offers System, Light, Cream, Dark, Olive and Retro as one radio group, with what each looks like', async () => {
+  it('offers all nine themes as one radio group, with what each looks like', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile/appearance' });
 
     expect((await screen.findByLabelText('Theme')).props.accessibilityRole).toBe('radiogroup');
@@ -89,6 +89,9 @@ describe('Appearance (task 5.2)', () => {
       'Dark theme',
       'Olive theme',
       'Retro theme',
+      'Sage theme',
+      'Starlight theme',
+      'Vineyard theme',
     ]);
     expect(options[0].props.accessibilityHint).toBe('Matches your phone’s light or dark setting.');
     expect(screen.getByRole('radio', { name: 'System theme' })).toBeChecked();
@@ -113,7 +116,10 @@ describe('Appearance (task 5.2)', () => {
   it.each([
     ['Olive', 'olive'],
     ['Retro', 'retro'],
-  ] as const)('applies and saves the %s theme (2026-12-04)', async (label, name) => {
+    ['Sage', 'sage'],
+    ['Starlight', 'starlight'],
+    ['Vineyard', 'vineyard'],
+  ] as const)('applies and saves the %s theme', async (label, name) => {
     await renderRouter(APP_ROUTES, { initialUrl: '/profile/appearance' });
 
     await fireEvent.press(await screen.findByRole('radio', { name: `${label} theme` }));

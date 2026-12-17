@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo } from 'react-native';
 import { fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
 
+import { useJournalView } from '@/features/journal/lib/journalView';
 import * as dates from '@/lib/dates';
 import { CELEBRATE_AFTER_MS } from '@/features/streak/components/StreakChip';
 import { getEnv, requireEnv, type EnvResult } from '@/lib/env';
@@ -61,7 +62,7 @@ afterEach(() => {
 });
 
 describe('Home: the "I did it" chip', () => {
-  it('shows the mark and the count left of the streak', async () => {
+  it('shows the mark and the count first in the bar: count, streak, photo (6.1ai)', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
     const chip = await screen.findByLabelText('You’ve put 3 studies into practice');
     expect(chip).toHaveTextContent('3');
@@ -75,16 +76,33 @@ describe('Home: the "I did it" chip', () => {
       (n.children ?? []).forEach(walk);
     };
     walk(header);
+    expect(ids.indexOf('home-actions')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('practice-chip')).toBeGreaterThan(ids.indexOf('home-actions'));
     expect(ids.indexOf('practice-chip')).toBeLessThan(ids.indexOf('streak-chip'));
+    expect(ids.indexOf('streak-chip')).toBeLessThan(ids.indexOf('home-profile-link'));
+    // The journal's mark: the bolt on an orange disc.
+    expect(
+      within(chip).getByTestId('practice-chip-bolt', { includeHiddenElements: true }),
+    ).toBeTruthy();
   });
 
-  it('a tap says what the bolt counts; one tip at a time with the streak’s (2026-12-15)', async () => {
+  it('a tap opens the journal’s “Did it”s, as Profile’s count does (6.1al)', async () => {
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
-    await fireEvent.press(await screen.findByTestId('practice-chip'));
+    const chip = await screen.findByTestId('practice-chip');
+    expect(chip).toHaveAccessibleName('You’ve put 3 studies into practice');
+    expect(chip).toHaveProp('accessibilityHint', 'Opens your “Did it”s in your journal');
+    await fireEvent.press(chip);
+    expect(screen).toHavePathname('/journal');
+    expect(useJournalView.getState()).toMatchObject({ segment: 'entries', filter: 'practice' });
+  });
+
+  it('a long press says what the bolt counts; one tip at a time with the streak’s', async () => {
+    await renderRouter(APP_ROUTES, { initialUrl: '/' });
+    await fireEvent(await screen.findByTestId('practice-chip'), 'longPress');
     expect(screen.getByTestId('home-chip-tip')).toHaveTextContent(
       'You’ve put 3 studies into practice.',
     );
-    await fireEvent.press(await screen.findByTestId('streak-chip'));
+    await fireEvent(await screen.findByTestId('streak-chip'), 'longPress');
     expect(screen.getAllByTestId('home-chip-tip')).toHaveLength(1);
     expect(screen.getByTestId('home-chip-tip')).not.toHaveTextContent(/into practice/);
   });
@@ -98,23 +116,25 @@ describe('Home: the "I did it" chip', () => {
     expect(await screen.findByLabelText('You’ve put 1 study into practice')).toHaveTextContent('1');
   });
 
-  it('stays hidden at 0', async () => {
+  it('shows 0 before the first, so the bar keeps its shape (6.1ai)', async () => {
     fake.rpcResults.practice_status = {
       data: [{ practice_count: 0, done_today: false, today_study_id: null }],
       error: null,
     };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
-    expect(await screen.findByTestId('streak-chip')).toBeOnTheScreen();
-    await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_status'));
-    expect(screen.queryByTestId('practice-chip')).toBeNull();
+    expect(await screen.findByLabelText('You’ve put 0 studies into practice')).toHaveTextContent(
+      '0',
+    );
   });
 
-  it('stays hidden when the count can’t load', async () => {
+  it('shows only the mark when the count can’t load, and still opens the “Did it”s', async () => {
     fake.rpcResults.practice_status = { data: null, error: SERVER_ERROR };
     await renderRouter(APP_ROUTES, { initialUrl: '/' });
-    expect(await screen.findByTestId('streak-chip')).toBeOnTheScreen();
     await waitFor(() => expect(fake.rpc).toHaveBeenCalledWith('practice_status'));
-    expect(screen.queryByTestId('practice-chip')).toBeNull();
+    const chip = await screen.findByLabelText('Put into practice');
+    expect(chip).not.toHaveTextContent(/\d/);
+    await fireEvent.press(chip);
+    expect(screen).toHavePathname('/journal');
   });
 });
 
