@@ -153,6 +153,11 @@ describe('the Groups tab', () => {
     });
   });
 
+  it('says what groups are for under the title (the human, 2026-12-18)', async () => {
+    await openGroups();
+    expect(screen.getByText('Read the daily Bible study together.')).toBeOnTheScreen();
+  });
+
   it('keeps the title and buttons side by side at normal text size (6.3)', async () => {
     const initial = Dimensions.get('window');
     const normal = { ...initial, fontScale: 1 };

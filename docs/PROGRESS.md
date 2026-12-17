@@ -18,6 +18,21 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-18 · Device checks for 6.1ap confirmed
+- The human, on the Pixel (dev build, cloud dev): "all checks complete. all good". 6.1ap ticked.
+
+### 2026-12-18 · Task 6.1ap Orange lines for new posts and replies (and the Groups line) · DONE
+- What changed: in a group feed, while a thread is new to the person (the 6.1y rule behind the orange dot), the seam's fading line is orange too, still fading out (`Seam` `accentLine`). A new reply makes the rail orange from under its post's avatar down to it, and its elbow orange (`feedSeams.isNewTo`; `ThreadRail`/`ReplyElbow` in `GroupHome.tsx`); other replies' elbows stay grey. Once seen (the group reopened), all grey. The journal's line stays grey. Groups tab subtitle: "Read the daily Bible study together.". No server change.
+- Tests first: 6 new Jest tests failed before the change (isNewTo ×2, feed lines, reply rail and elbows, grey once seen, journal line grey), plus 1 for the Groups line; all pass after.
+- `npm run verify:fast`: typecheck and lint clean; 103 suites, 1,991 tests passed.
+- Maestro (only the changed area, tag `feed-lines`): `groups-unread.yaml`, 1/1 passed in 2m 42s. Carol replies to Bob's seeded message from the PC (`group-post.js` now takes `PARENT_ID`). Screenshots checked: `artifacts/screens/groups-unread-feed-light.png` and `-dark.png` (orange dot and fading line before the new post and the day seam; orange rail and elbow to Carol's reply), `groups-unread-feed-seen-light.png` (reopened: all grey), `groups-unread-none-light.png` (the new Groups line). The first run was stopped part-way to add the Groups line; Jest workers were stopped first to free memory, and the emulator and Metro were stopped after.
+- Pixel: dev build 6.1ak reinstalled over USB (no native change since), cloud Metro on 8081 with `adb reverse`; the bundle loaded.
+- Device checklist (Pixel, cloud dev):
+  1. Groups tab: the line under the title reads "Read the daily Bible study together."
+  2. Have someone else post in a group, and reply to an older post. Open the group: the new post's dot and fading line are orange; the rail from the older post down and round to the new reply is orange.
+  3. Leave the group and open it again: the line, rail and elbow are grey.
+  4. Dark theme: the same orange shows clearly.
+
 ### 2026-12-17 · Device checks for 6.1ai–6.1ao confirmed
 The human confirmed the phone checks for 6.1ai (Home bar and streak page), 6.1aj (Profile numbers, longest-streak page), 6.1ak (Lou's exact icon), 6.1al (Home "Did it" count → journal), 6.1am (Sage, Starlight, Vineyard), 6.1an (365 Coaching's editors) and 6.1ao (name-change limit): "i confirm those changes, commit and push to github". Ticked in PLAN; committed and pushed at their request.
 

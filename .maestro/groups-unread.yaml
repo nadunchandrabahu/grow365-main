@@ -3,6 +3,8 @@
 # with the Groups tab's count in the bottom bar. In the group, Questions shows "1" beside its name
 # (Discussion, on screen, is read at once); opening Questions clears it, and back on My groups the
 # tile is quiet again. Light and dark screenshots of the tile and the tabs.
+# 6.1ap: Carol replies to Bob's seeded message too; in Discussion the new post's dot and fading line
+# and the rail and elbow to Carol's new reply are orange (light and dark); reopened, all grey.
 # Needs `npm run e2e` (it passes the local key for the PC-side posts), the local stack with the
 # seed (`npx supabase db reset`) and Metro with the local .env.
 appId: ${APP_ID}
@@ -10,6 +12,7 @@ name: Groups unread counts
 tags:
   - groups
   - unread
+  - feed-lines
   - backend
 env:
   APP_ID: net.grow365.app.dev
@@ -40,6 +43,7 @@ env:
 - extendedWaitUntil:
     visible: Thursday Night Study
     timeout: 15000
+- assertVisible: Read the daily Bible study together.
 - assertNotVisible:
     text: '.*[0-9]+ unread.*'
 - takeScreenshot: screens/groups-unread-none-light
@@ -73,6 +77,16 @@ env:
 - takeScreenshot: screens/groups-unread-tile-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
+# Carol replies to Bob's message from this morning (6.1ap).
+- runScript:
+    file: scripts/group-post.js
+    env:
+      SUPABASE_KEY: ${LOCAL_SUPABASE_KEY}
+      EMAIL: carol@test.local
+      PASSWORD: grow365-local-1
+      GROUP_ID: ${GROUP_ID}
+      PARENT_ID: 00000000-0000-4000-8000-0000000e0002
+      BODY: It stayed with me too
 
 # In the group: Discussion is on screen (read); Questions has one.
 - tapOn: Thursday Night Study
@@ -90,6 +104,17 @@ env:
 - setDarkMode: enabled
 - waitForAnimationToEnd
 - takeScreenshot: screens/groups-unread-tabs-dark
+- setDarkMode: disabled
+- waitForAnimationToEnd
+# The new post's line and the new reply's rail and elbow are orange (6.1ap).
+- scrollUntilVisible:
+    element: It stayed with me too
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: screens/groups-unread-feed-light
+- setDarkMode: enabled
+- waitForAnimationToEnd
+- takeScreenshot: screens/groups-unread-feed-dark
 - setDarkMode: disabled
 - waitForAnimationToEnd
 - tapOn:
@@ -110,3 +135,14 @@ env:
       text: '.*[0-9]+ unread.*'
     timeout: 15000
 - takeScreenshot: screens/groups-unread-cleared-light
+
+# Opened again, everything has been seen: the lines, rail and elbow are grey (6.1ap).
+- tapOn: Thursday Night Study
+- extendedWaitUntil:
+    visible: See you all on Thursday
+    timeout: 15000
+- scrollUntilVisible:
+    element: It stayed with me too
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: screens/groups-unread-feed-seen-light

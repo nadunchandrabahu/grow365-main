@@ -1,4 +1,4 @@
-import { feedSeam, threadIsNew } from '@/features/groups/lib/feedSeams';
+import { feedSeam, isNewTo, threadIsNew } from '@/features/groups/lib/feedSeams';
 
 // The seams between a group's posts: the line between every two posts (2026-12-16), and the day
 // when the post below is from an older one.
@@ -99,5 +99,30 @@ describe('threadIsNew', () => {
   it('no mark (it couldn’t load, or is still loading): nothing is new', () => {
     expect(threadIsNew(thread('bob', '2026-12-15T09:00:00+00:00'), undefined, ME)).toBe(false);
     expect(threadIsNew(thread('bob', '2026-12-15T09:00:00+00:00'), 'not a time', ME)).toBe(false);
+  });
+});
+
+// 6.1ap (the human, 2026-12-18): a new reply's rail and elbow are orange; isNewTo decides it for
+// one post or reply, by the same rule as the thread's dot.
+describe('isNewTo', () => {
+  const since = '2026-12-15T08:00:00+00:00';
+  const item = (authorId: string, createdAt: string, removedAt: string | null = null) => ({
+    authorId,
+    createdAt,
+    removedAt,
+  });
+
+  it('someone else’s, after the mark: new', () => {
+    expect(isNewTo(item('bob', '2026-12-15T08:00:01+00:00'), since, 'me')).toBe(true);
+  });
+
+  it('at or before the mark, the person’s own, removed, or no mark: not new', () => {
+    expect(isNewTo(item('bob', '2026-12-15T08:00:00+00:00'), since, 'me')).toBe(false);
+    expect(isNewTo(item('me', '2026-12-15T09:00:00+00:00'), since, 'me')).toBe(false);
+    expect(
+      isNewTo(item('bob', '2026-12-15T09:00:00+00:00', '2026-12-15T09:05:00+00:00'), since, 'me'),
+    ).toBe(false);
+    expect(isNewTo(item('bob', '2026-12-15T09:00:00+00:00'), undefined, 'me')).toBe(false);
+    expect(isNewTo(item('bob', '2026-12-15T09:00:00+00:00'), 'not a time', 'me')).toBe(false);
   });
 });

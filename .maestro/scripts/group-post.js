@@ -3,8 +3,8 @@
 // can check the app shows it live (Realtime) without a refresh. Only ever talks to the local stack.
 // Inputs (runScript env): SUPABASE_KEY (the local publishable key; `npm run e2e` passes it from
 // .env as LOCAL_SUPABASE_KEY), EMAIL, PASSWORD (local seed values), GROUP_ID, BODY,
-// KIND (optional: message, question or prayer; message when left out, 6.1i), SUPABASE_URL
-// (optional). Output: output.groupPostId.
+// KIND (optional: message, question or prayer; message when left out, 6.1i), PARENT_ID (optional:
+// the post this one replies to, 6.1ap), SUPABASE_URL (optional). Output: output.groupPostId.
 var base = typeof SUPABASE_URL === 'undefined' ? 'http://127.0.0.1:54321' : SUPABASE_URL;
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) {
   throw new Error('group-post.js only talks to the local Supabase stack');
@@ -33,6 +33,7 @@ var post = http.post(base + '/rest/v1/rpc/create_group_post', {
     p_group_id: GROUP_ID,
     p_kind: typeof KIND === 'undefined' ? 'message' : KIND,
     p_body: BODY,
+    p_parent_id: typeof PARENT_ID === 'undefined' ? null : PARENT_ID,
   }),
 });
 if (post.status !== 200) throw new Error('create_group_post failed with ' + post.status);

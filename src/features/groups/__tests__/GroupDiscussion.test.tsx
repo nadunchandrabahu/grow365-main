@@ -2798,6 +2798,59 @@ describe('seams between posts (2026-12-15)', () => {
       expect(bead('feed-seam-top')).toHaveStyle(ORANGE);
     });
 
+    // 6.1ap (the human, 2026-12-18): while a post is new its fading line is orange too, and a new
+    // reply's rail and elbow, down from the post and round to the reply, are orange; seen, grey.
+    const hidden = { includeHiddenElements: true };
+    const lineStart = (id: string, at = 0) =>
+      String(
+        StyleSheet.flatten(screen.getAllByTestId(`${id}-line`, hidden)[at].props.style)
+          .experimental_backgroundImage,
+      );
+    const lineFrom = (colour: string) => `linear-gradient(90deg, ${colour} 0%`;
+    const rail = (id: string) =>
+      StyleSheet.flatten(screen.getByTestId(id, hidden).props.style).backgroundColor;
+    const elbow = (id: string) =>
+      StyleSheet.flatten(screen.getByTestId(id, hidden).props.style).borderColor;
+    const accent = themes.light.colors.accent;
+    const border = themes.light.colors.border;
+
+    it('a new post’s fading line is orange like its dot; a seen post’s is grey', async () => {
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T08:35:00+00:00');
+      await openHome();
+      await screen.findByText('From last week');
+      await waitFor(() => expect(lineStart('feed-seam-top')).toContain(lineFrom(accent)));
+      expect(lineStart('feed-seam-line', 0)).toContain(lineFrom(accent));
+      expect(lineStart('feed-seam-line', 1)).toContain(lineFrom(accent));
+      expect(lineStart('feed-seam-day', 0)).toContain(lineFrom(border));
+      expect(lineStart('feed-seam-day', 1)).toContain(lineFrom(border));
+    });
+
+    it('a new reply: the rail down from its post and the elbow round to it are orange', async () => {
+      // Carol's thread (the third): the person's own reply at 08:30 isn't new; Bob's at 08:40 is.
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T08:35:00+00:00');
+      await openHome();
+      await screen.findByText('Another reply');
+      await waitFor(() => expect(rail('feed-post-2-rail')).toBe(accent));
+      expect(elbow('feed-post-2-reply-0-elbow')).toBe(border);
+      expect(rail('feed-post-2-reply-0-rail')).toBe(accent);
+      expect(elbow('feed-post-2-reply-1-elbow')).toBe(accent);
+      // The last reply's rail stops at its elbow.
+      expect(screen.queryByTestId('feed-post-2-reply-1-rail', hidden)).toBeNull();
+    });
+
+    it('once seen, the lines, rails and elbows are grey again', async () => {
+      fake.rpcResults.group_read_marks = marksAt('2026-11-30T12:00:00+00:00');
+      await openHome();
+      await screen.findByText('Another reply');
+      await waitFor(() => expect(rpcCalls('mark_group_read').length).toBeGreaterThan(0));
+      expect(lineStart('feed-seam-top')).toContain(lineFrom(border));
+      expect(lineStart('feed-seam-line', 0)).toContain(lineFrom(border));
+      expect(rail('feed-post-2-rail')).toBe(border);
+      expect(elbow('feed-post-2-reply-0-elbow')).toBe(border);
+      expect(rail('feed-post-2-reply-0-rail')).toBe(border);
+      expect(elbow('feed-post-2-reply-1-elbow')).toBe(border);
+    });
+
     it('if the marks can’t load: every dot grey, and the tab is still marked read', async () => {
       fake.rpcResults.group_read_marks = { data: null, error: OFFLINE };
       await openHome();

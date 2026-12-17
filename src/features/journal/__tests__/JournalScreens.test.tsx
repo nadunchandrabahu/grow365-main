@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor, within } from 'expo-router/testing-library';
+import { StyleSheet } from 'react-native';
 
 import * as draftLib from '@/features/journal/lib/drafts';
 import { draftStorageKey } from '@/features/journal/lib/drafts';
@@ -10,6 +11,7 @@ import { getSupabase } from '@/lib/supabase';
 import { APP_ROUTES } from '@/test/appRoutes';
 import { answerDialog, expectDialog, noDialog } from '@/test/confirmDialog';
 import { createFakeSupabase, fakeSession } from '@/test/fakeSupabase';
+import { themes } from '@/theme';
 
 // Task 3.2: the Journal tab and the entry editor. Env, the Supabase client, the clock and the
 // phone's encrypted storage are the boundaries; the screens, hooks, drafts and rules are real.
@@ -455,6 +457,11 @@ describe('seams between entries (2026-12-15)', () => {
     expect(within(list.getByTestId('journal-did-it-2')).getByText('2')).toBeOnTheScreen();
     // One seam, between 29 and 2 November; none inside a day or across the month heading.
     expect(list.getAllByTestId('journal-seam', { includeHiddenElements: true })).toHaveLength(1);
+    // The journal's line stays the quiet grey; only group feeds turn it orange (6.1ap).
+    const line = list.getByTestId('journal-seam-line', { includeHiddenElements: true });
+    expect(String(StyleSheet.flatten(line.props.style).experimental_backgroundImage)).toContain(
+      `linear-gradient(90deg, ${themes.light.colors.border} 0%`,
+    );
   });
 });
 

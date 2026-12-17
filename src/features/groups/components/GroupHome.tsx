@@ -50,7 +50,7 @@ import { MemberAvatar } from '@/features/groups/components/MemberAvatar';
 import { GroupTabs } from '@/features/groups/components/GroupTabs';
 import { ICONS } from '@/features/groups/components/InfoList';
 import { POST_AVATAR, PostItem, REPLY_AVATAR } from '@/features/groups/components/PostItem';
-import { feedSeam, threadIsNew } from '@/features/groups/lib/feedSeams';
+import { feedSeam, isNewTo, threadIsNew } from '@/features/groups/lib/feedSeams';
 import { useHomePages } from '@/features/home/api/homeStudies';
 import { useMyLibrary } from '@/features/library/api/library';
 import { GroupPushOffer } from '@/features/notifications/components/GroupPushOffer';
@@ -357,34 +357,51 @@ export function GroupHome({
           { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xxl },
         ]}
         ListHeaderComponent={header}
-        renderItem={({ item, index }: { item: Thread; index: number }) => (
-          <View>
-            {/* A seam above the newest post too (6.1y, the human: "make sure there is a orange
-                dot above the newest (or top-most) post"). */}
-            {index === 0 ? (
-              <Seam
-                testID="feed-seam-top"
-                beadX={POST_AVATAR / 2}
-                quiet={!threadIsNew(item, since, me)}
-                roomy={updates}
-              />
-            ) : null}
+        renderItem={({ item, index }: { item: Thread; index: number }) => {
+          // Which replies are new (6.1ap): the rail is orange from the post down to the last of
+          // them, and each one's elbow is orange.
+          const newReplies = item.replies.map((reply) => isNewTo(reply, since, me));
+          const fresh = threadIsNew(item, since, me);
+          return (
             <View>
-              {renderPost(item, `feed-post-${index}`, false)}
-              {item.replies.length > 0 ? <ThreadRail /> : null}
-            </View>
-            {item.replies.length > 0 ? (
-              <View style={{ marginLeft: spacing.xxxl }}>
-                {item.replies.map((reply, r) => (
-                  <View key={reply.id}>
-                    <ReplyElbow last={r === item.replies.length - 1} />
-                    {renderPost(reply, `feed-post-${index}-reply-${r}`, true)}
-                  </View>
-                ))}
+              {/* A seam above the newest post too (6.1y, the human: "make sure there is a orange
+                dot above the newest (or top-most) post"). */}
+              {index === 0 ? (
+                <Seam
+                  testID="feed-seam-top"
+                  beadX={POST_AVATAR / 2}
+                  quiet={!fresh}
+                  accentLine={fresh}
+                  roomy={updates}
+                />
+              ) : null}
+              <View>
+                {renderPost(item, `feed-post-${index}`, false)}
+                {item.replies.length > 0 ? (
+                  <ThreadRail
+                    testID={`feed-post-${index}-rail`}
+                    fresh={newReplies.includes(true)}
+                  />
+                ) : null}
               </View>
-            ) : null}
-          </View>
-        )}
+              {item.replies.length > 0 ? (
+                <View style={{ marginLeft: spacing.xxxl }}>
+                  {item.replies.map((reply, r) => (
+                    <View key={reply.id}>
+                      <ReplyElbow
+                        testID={`feed-post-${index}-reply-${r}`}
+                        last={r === item.replies.length - 1}
+                        fresh={newReplies[r] === true}
+                        onward={newReplies.slice(r + 1).includes(true)}
+                      />
+                      {renderPost(reply, `feed-post-${index}-reply-${r}`, true)}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        }}
         // FlatList hands a separator only the post above it; the one below is the next thread.
         ItemSeparatorComponent={({ leadingItem }: { leadingItem?: Thread }) => {
           const above = leadingItem ? threads.indexOf(leadingItem) : -1;
@@ -396,8 +413,10 @@ export function GroupHome({
               testID={`feed-seam-${seam.label !== null ? 'day' : 'line'}`}
               beadX={POST_AVATAR / 2}
               label={seam.label}
-              // The dot is orange only while the post below it is new to the person (6.1y).
+              // The dot is orange only while the post below it is new to the person (6.1y), and
+              // its fading line with it (6.1ap).
               quiet={!threadIsNew(below, since, me)}
+              accentLine={threadIsNew(below, since, me)}
               roomy={updates}
             />
           );
@@ -852,17 +871,21 @@ function FeedEmpty({
   );
 }
 
-/** The reply rail's width: the journal's margin rule, in the quiet border colour. */
+/**
+ * The reply rail's width: the journal's margin rule, in the quiet border colour, or orange while a
+ * reply it leads to is new (6.1ap, the human, 2026-12-18: like the orange dots).
+ */
 const RAIL = 2;
 
 /**
  * A conversation's rail (2026-12-15): from under the post's avatar down to its replies, so a
  * reply reads as part of the post above it, not the next post.
  */
-function ThreadRail() {
+function ThreadRail({ fresh, testID }: { fresh: boolean; testID: string }) {
   const { colors, spacing } = useTheme();
   return (
     <View
+      testID={testID}
       pointerEvents="none"
       style={[
         styles.rail,
@@ -870,7 +893,7 @@ function ThreadRail() {
           left: POST_AVATAR / 2 - RAIL / 2,
           top: spacing.md + POST_AVATAR + spacing.xs,
           bottom: 0,
-          backgroundColor: colors.border,
+          backgroundColor: fresh ? colors.accent : colors.border,
         },
       ]}
     />
@@ -879,15 +902,27 @@ function ThreadRail() {
 
 /**
  * Where the rail turns into a reply: a rounded elbow to the reply's avatar, and the rail going on
- * down past it unless it's the last.
+ * down past it unless it's the last. `fresh`: this reply is new (its elbow is orange); `onward`: a
+ * later one is (the rail on down is orange).
  */
-function ReplyElbow({ last }: { last: boolean }) {
+function ReplyElbow({
+  fresh,
+  last,
+  onward,
+  testID,
+}: {
+  fresh: boolean;
+  last: boolean;
+  onward: boolean;
+  testID: string;
+}) {
   const { colors, radii, spacing } = useTheme();
   // Measured from the replies' own left edge, which is spacing.xxxl in from the post's.
   const railLeft = POST_AVATAR / 2 - spacing.xxxl - RAIL / 2;
   return (
     <>
       <View
+        testID={`${testID}-elbow`}
         pointerEvents="none"
         style={[
           styles.elbow,
@@ -897,17 +932,23 @@ function ReplyElbow({ last }: { last: boolean }) {
             // Up to just short of the reply's avatar, which sits spacing.md in.
             width: -railLeft + spacing.md - spacing.xs,
             height: spacing.md + REPLY_AVATAR / 2 + RAIL / 2,
-            borderColor: colors.border,
+            borderColor: fresh ? colors.accent : colors.border,
             borderBottomLeftRadius: radii.md,
           },
         ]}
       />
       {last ? null : (
         <View
+          testID={`${testID}-rail`}
           pointerEvents="none"
           style={[
             styles.rail,
-            { left: railLeft, top: 0, bottom: 0, backgroundColor: colors.border },
+            {
+              left: railLeft,
+              top: 0,
+              bottom: 0,
+              backgroundColor: onward ? colors.accent : colors.border,
+            },
           ]}
         />
       )}

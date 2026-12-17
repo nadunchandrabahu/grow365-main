@@ -78,7 +78,7 @@ export function GroupsScreen() {
             Groups
           </Text>
           <Text style={[typography.caption, { color: colors.textMuted }]}>
-            Read the daily study together.
+            Read the daily Bible study together.
           </Text>
         </View>
         <View testID="groups-actions" style={[styles.actionsRow, { gap: spacing.md }]}>

@@ -19,6 +19,10 @@ export const BEAD = 6;
  * orange bead, which sits on its orange margin rule. Since 6.1y a group feed passes `quiet` only
  * for posts the person has seen: a new post's dot is orange.
  *
+ * `accentLine` draws the fading line in orange too (6.1ap, the human, 2026-12-18: a new post's line is
+ * orange like its dot, still fading out); group feeds pass it with the orange dot. The journal's
+ * line stays grey.
+ *
  * `roomy` gives it more air above and below, for feeds of big posts (Lou's updates' videos and
  * cards, 2026-12-16).
  *
@@ -26,12 +30,14 @@ export const BEAD = 6;
  * (an avatar's centre, the journal's margin rule). Decorative unless it has a label.
  */
 export function Seam({
+  accentLine = false,
   beadX,
   label = null,
   quiet = false,
   roomy = false,
   testID,
 }: {
+  accentLine?: boolean;
   beadX: number;
   label?: string | null;
   quiet?: boolean;
@@ -39,7 +45,8 @@ export function Seam({
   testID?: string;
 }) {
   const { colors, spacing, typography } = useTheme();
-  const fade = `linear-gradient(90deg, ${colors.border} 0%, ${withAlpha(colors.border, 0)} 100%)`;
+  const tone = accentLine ? colors.accent : colors.border;
+  const fade = `linear-gradient(90deg, ${tone} 0%, ${withAlpha(tone, 0)} 100%)`;
   return (
     <View
       testID={testID}
@@ -67,7 +74,10 @@ export function Seam({
           {label}
         </Text>
       ) : null}
-      <View style={[styles.line, { marginLeft: spacing.sm, experimental_backgroundImage: fade }]} />
+      <View
+        testID={testID !== undefined ? `${testID}-line` : undefined}
+        style={[styles.line, { marginLeft: spacing.sm, experimental_backgroundImage: fade }]}
+      />
     </View>
   );
 }
