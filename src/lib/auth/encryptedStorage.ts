@@ -1,13 +1,11 @@
-import { gcm } from '@noble/ciphers/aes';
-import { bytesToHex, bytesToUtf8, hexToBytes, utf8ToBytes } from '@noble/ciphers/utils';
-
 /**
  * Encrypted key-value storage for the Supabase session (task 1.2, CLAUDE.md security rules).
  *
  * Supabase's "LargeSecureStore" pattern: SecureStore (Keychain / Android Keystore) is the safe
  * place for secrets but only holds about 2 KB, and a session is bigger. So each stored value
  * gets its own random 256-bit AES key in SecureStore, and the value itself is encrypted with
- * AES-256-GCM and kept in AsyncStorage.
+ * AES-256-GCM and kept in AsyncStorage. The AES-GCM itself is the phone's own (`cipher`; on devices
+ * `deviceAesGcm`, expo-crypto's native module, since 6.1aq; an in-JS cipher before, same records).
  *
  * - Record format: `v1.<nonce hex, 12 bytes>.<ciphertext + 16-byte tag, hex>`.
  * - A fresh nonce for every write. The storage key name is bound in as associated data, so a
@@ -28,11 +26,25 @@ export type DataStore = {
 /** Same shape as DataStore; backed by SecureStore on devices. */
 export type KeyStore = DataStore;
 
+/** AES-256-GCM with a 16-byte tag; `seal` returns the ciphertext with the tag appended. */
+export type AesGcm = {
+  seal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plain: Uint8Array): Promise<Uint8Array>;
+  /** Rejects when the key, nonce, associated data or record don't match. */
+  open(
+    key: Uint8Array,
+    nonce: Uint8Array,
+    aad: Uint8Array,
+    sealed: Uint8Array,
+  ): Promise<Uint8Array>;
+};
+
 export type EncryptedStorageDeps = {
   keyStore: KeyStore;
   dataStore: DataStore;
   /** Cryptographically secure random bytes (expo-crypto on devices). */
   randomBytes: (byteCount: number) => Uint8Array;
+  /** The phone's AES-GCM (`deviceAesGcm`). */
+  cipher: AesGcm;
 };
 
 export type EncryptedStorage = {
@@ -64,12 +76,39 @@ function checkStorageKey(key: string): void {
   }
 }
 
-function encrypt(key: Uint8Array, nonce: Uint8Array, name: string, value: string): string {
-  const sealed = gcm(key, nonce, utf8ToBytes(name)).encrypt(utf8ToBytes(value));
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
+  return out;
+}
+
+/** Only ever given strings already checked against KEY_HEX or RECORD (even length, hex). */
+function hexToBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+const utf8ToBytes = (text: string) => new TextEncoder().encode(text);
+const bytesToUtf8 = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+async function encrypt(
+  cipher: AesGcm,
+  key: Uint8Array,
+  nonce: Uint8Array,
+  name: string,
+  value: string,
+): Promise<string> {
+  const sealed = await cipher.seal(key, nonce, utf8ToBytes(name), utf8ToBytes(value));
   return `${VERSION}.${bytesToHex(nonce)}.${bytesToHex(sealed)}`;
 }
 
-function decrypt(keyHex: string, name: string, record: string): string {
+async function decrypt(
+  cipher: AesGcm,
+  keyHex: string,
+  name: string,
+  record: string,
+): Promise<string> {
   const match = RECORD.exec(record);
   const nonceHex = match?.[1];
   const sealedHex = match?.[2];
@@ -78,7 +117,10 @@ function decrypt(keyHex: string, name: string, record: string): string {
   }
   if (sealedHex.length / 2 < TAG_BYTES) throw new CorruptRecordError();
   try {
-    const plain = gcm(hexToBytes(keyHex), hexToBytes(nonceHex), utf8ToBytes(name)).decrypt(
+    const plain = await cipher.open(
+      hexToBytes(keyHex),
+      hexToBytes(nonceHex),
+      utf8ToBytes(name),
       hexToBytes(sealedHex),
     );
     return bytesToUtf8(plain);
@@ -91,6 +133,7 @@ export function createEncryptedStorage({
   keyStore,
   dataStore,
   randomBytes,
+  cipher,
 }: EncryptedStorageDeps): EncryptedStorage {
   // A simple queue: each operation starts after the previous one settles (success or failure).
   let tail: Promise<unknown> = Promise.resolve();
@@ -116,7 +159,7 @@ export function createEncryptedStorage({
         try {
           const keyHex = await keyStore.getItem(keyName(key));
           if (keyHex === null) throw new CorruptRecordError();
-          return decrypt(keyHex, key, record);
+          return await decrypt(cipher, keyHex, key, record);
         } catch {
           // Missing key, unreadable keystore or corrupt record: start again signed out.
           await clear(key);
@@ -132,7 +175,13 @@ export function createEncryptedStorage({
           keyHex = bytesToHex(randomBytes(KEY_BYTES));
           await keyStore.setItem(keyName(key), keyHex);
         }
-        const record = encrypt(hexToBytes(keyHex), randomBytes(NONCE_BYTES), key, value);
+        const record = await encrypt(
+          cipher,
+          hexToBytes(keyHex),
+          randomBytes(NONCE_BYTES),
+          key,
+          value,
+        );
         await dataStore.setItem(key, record);
       }),
 

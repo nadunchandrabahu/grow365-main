@@ -18,6 +18,24 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-18 · Task 6.1aq The phone's own encryption for the saved session · AWAITING DEVICE CHECK
+- What changed: `encryptedStorage` seals and opens through an injected `AesGcm`; on phones `deviceAesGcm` (expo-crypto's native AES-GCM: CryptoKit on iOS, javax.crypto on Android). Same record format, per-item key, fresh 12-byte nonce, storage key name as associated data and 16-byte tag, so earlier records open. `@noble/ciphers` removed from the app's dependencies (the Supabase CLI, a dev tool, still pulls it in; not in the bundle). expo-crypto 58.0.9 has been in every build since 2026-11-22, so this needs no new native build. Covers the session and journal drafts (both use `createDeviceSessionStorage`).
+- Tests first: the new `deviceAesGcm` suite (3) and 3 new `encryptedStorage` cases were added; the suite and 2 of the 3 cases failed before the change (the old-record case passed on the old code too, as it should); a fixed record generated with the old @noble code (`src/test/nodeAesGcm.ts` `OLD_RECORD`) opens with the new code and with the adapter, and the adapter seals byte-for-byte like the old code. All earlier storage cases kept, now through Node's AES-GCM standing in for the native module.
+- `npm run verify:fast`: typecheck and lint clean; 104 suites, 1,997 tests passed.
+- Emulator: after a cold boot with a session saved by the old code (from the earlier Lou's updates run), the app loaded the new code and opened signed in as Alice on Home: the native AES opened the old record.
+- Full Maestro run (session code changed; local db reset, Studio paused, watchdog): 36/36 passed in 1h 53m 17s, no re-runs, no memory alert. Emulator and Metro stopped after; Studio started again.
+- `verifier` subagent: PASS. It re-ran verify:fast (104 suites, 1,997 tests), decrypted OLD_RECORD independently with Node and with @noble (byte-for-byte), checked the expo-crypto calls against its iOS and Android native code (nonce bytes, associated data on both paths, tag appended and split at 16), found no JS cipher left in runtime dependencies (`npm ls --omit=dev` empty) and no weakened tests. Gaps it noted: native iOS (CryptoKit) unproven until TestFlight; the Jest mock checks `encoding` but the native side reads `outputFormat` and defaults to bytes (correct result, no change needed); no test for a native seal failure on write (it rejects like the existing disk-full path).
+- Device checklist (Pixel, dev build, cloud Metro; nothing to install):
+  1. Before updating: be signed in, and leave an unsaved journal draft (start an entry, go back without saving).
+  2. Load the new code (cloud Metro), close the app fully and open it again: still signed in, no sign-in screen.
+  3. The journal draft is still there.
+  4. Sign out and sign in again, then close and reopen the app: still signed in.
+  - iPhone: the same at the next TestFlight build (JS-only change; the TestFlight build installs fresh, so step 2 there means an update over build 18 keeps the session).
+
+### 2026-12-18 · Task 6.2 Security Advisor on cloud dev · local and dev parts DONE; prod BLOCKED (6.5)
+- The human's OK ("ok let's do both those"). Checked first that the CLI's linked project is cloud dev (the ref matches .env.cloud, not printed). Read-only: `npx supabase db advisors --remote --type all --level info`.
+- Result: 0 ERROR. 1 WARN `auth_leaked_password_protection` (Pro plan; on the 6.5 prod checklist). INFO: `rls_enabled_no_policy` ×15 (private.everyone_editor_emails, everyone_poster_emails, report_digests, set_aside_memberships; public.apple_auth_tokens, blocked_domains, blocked_terms, group_join_attempts, group_post_removals, group_reads, group_secrets, practice_reports, prayer_marks, push_receipts_pending, studies): server-only tables, RLS on with no policies on purpose, covered by pgTAP; `unused_index` ×7 (foreign-key indexes on study_id and similar, profiles_delete_after_idx, reports_target_idx): low traffic on dev, kept.
+
 ### 2026-12-18 · Full Maestro run after 6.1ai–6.1ap · DONE
 - Why the full suite: 6.1am changed a shared subflow (`.maestro/subflows/choose-theme.yaml`), and the deferred flows (groups-lou's 6.1an checks) were due. The human: "proceed with emulator flows, manage memory so it doesn't stop".
 - Setup: local `npx supabase db reset`; Studio paused for the run (started again after); emulator and Metro 8082 started as standalone processes; `hide_error_dialogs` on; watchdog `memwatch2.ps1` (one dip to 0.7 GB free RAM, recovered without action; no freeze dialog).

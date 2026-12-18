@@ -1,9 +1,11 @@
 import { randomBytes as nodeRandomBytes } from 'node:crypto';
 
 import { createEncryptedStorage, type DataStore, type KeyStore } from '@/lib/auth/encryptedStorage';
+import { nodeAesGcm, OLD_RECORD } from '@/test/nodeAesGcm';
 
 // The two device stores are the boundary: SecureStore (keys) and AsyncStorage (ciphertext).
-// They're stood in for by maps here; the encryption itself is real.
+// They're stood in for by maps here, and the phone's AES-GCM (expo-crypto, 6.1aq) by Node's; the
+// encryption itself is real.
 function memoryStore(): DataStore & KeyStore & { map: Map<string, string> } {
   const map = new Map<string, string>();
   return {
@@ -30,7 +32,12 @@ const SESSION = JSON.stringify({
 function setup() {
   const keys = memoryStore();
   const data = memoryStore();
-  const storage = createEncryptedStorage({ keyStore: keys, dataStore: data, randomBytes });
+  const storage = createEncryptedStorage({
+    keyStore: keys,
+    dataStore: data,
+    randomBytes,
+    cipher: nodeAesGcm,
+  });
   return { keys, data, storage };
 }
 
@@ -169,7 +176,12 @@ describe('encrypted session storage', () => {
   it('returns null and clears the data when the key store fails to read', async () => {
     const keys = memoryStore();
     const data = memoryStore();
-    const storage = createEncryptedStorage({ keyStore: keys, dataStore: data, randomBytes });
+    const storage = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: data,
+      randomBytes,
+      cipher: nodeAesGcm,
+    });
     await storage.setItem(STORAGE_KEY, SESSION);
     keys.getItem = async () => {
       throw new Error('Keystore unavailable');
@@ -211,7 +223,12 @@ describe('encrypted session storage', () => {
       setItem: jest.fn().mockRejectedValueOnce(new Error('disk full')),
     };
     failingData.setItem.mockImplementation(data.setItem);
-    const storage = createEncryptedStorage({ keyStore: keys, dataStore: failingData, randomBytes });
+    const storage = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: failingData,
+      randomBytes,
+      cipher: nodeAesGcm,
+    });
 
     await expect(storage.setItem(STORAGE_KEY, SESSION)).rejects.toThrow('disk full');
     await storage.setItem(STORAGE_KEY, SESSION);
@@ -229,9 +246,72 @@ describe('encrypted session storage', () => {
     data.setItem = async () => {
       throw new Error('write failed');
     };
-    const storage = createEncryptedStorage({ keyStore: keys, dataStore: data, randomBytes });
+    const storage = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: data,
+      randomBytes,
+      cipher: nodeAesGcm,
+    });
     const error = await storage.setItem(STORAGE_KEY, SESSION).catch((e: unknown) => e);
     expect(String(error)).not.toContain('refresh-token-secret');
     expect(String(error)).not.toContain([...keys.map.values()][0] ?? 'no-key');
+  });
+
+  // 6.1aq (2026-12-18): the phone's own AES-GCM replaced the in-JS one. Same record format, same
+  // algorithm: what the old code saved still opens, so nobody is signed out by the update.
+  it('opens a record the old in-JS cipher wrote (sessions and drafts survive the update)', async () => {
+    const { keys, data, storage } = setup();
+    data.map.set(OLD_RECORD.storageKey, OLD_RECORD.record);
+    keys.map.set(`grow365.enc.${OLD_RECORD.storageKey}`, OLD_RECORD.keyHex);
+    await expect(storage.getItem(OLD_RECORD.storageKey)).resolves.toBe(OLD_RECORD.value);
+    // And a write after it keeps the same key and format.
+    await storage.setItem(OLD_RECORD.storageKey, 'next');
+    expect(keys.map.get(`grow365.enc.${OLD_RECORD.storageKey}`)).toBe(OLD_RECORD.keyHex);
+    expect(data.map.get(OLD_RECORD.storageKey)).toMatch(/^v1\.[0-9a-f]{24}\.[0-9a-f]+$/);
+    await expect(storage.getItem(OLD_RECORD.storageKey)).resolves.toBe('next');
+  });
+
+  it('hands the cipher the key, the nonce and the storage key name as associated data', async () => {
+    const seal = jest.fn(nodeAesGcm.seal);
+    const keys = memoryStore();
+    const data = memoryStore();
+    const storage = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: data,
+      randomBytes,
+      cipher: { ...nodeAesGcm, seal },
+    });
+    await storage.setItem(STORAGE_KEY, SESSION);
+    const [key, nonce, aad, plain] = seal.mock.calls[0] ?? [];
+    expect(Buffer.from(key ?? []).toString('hex')).toBe(onlyValue(keys));
+    expect(Buffer.from(nonce ?? []).toString('hex')).toBe(onlyValue(data).split('.')[1]);
+    expect(Buffer.from(aad ?? []).toString('utf8')).toBe(STORAGE_KEY);
+    expect(Buffer.from(plain ?? []).toString('utf8')).toBe(SESSION);
+  });
+
+  it('a failing native cipher on read: returns null and clears it, so the person signs in again', async () => {
+    const keys = memoryStore();
+    const data = memoryStore();
+    const writer = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: data,
+      randomBytes,
+      cipher: nodeAesGcm,
+    });
+    await writer.setItem(STORAGE_KEY, SESSION);
+    const reader = createEncryptedStorage({
+      keyStore: keys,
+      dataStore: data,
+      randomBytes,
+      cipher: {
+        ...nodeAesGcm,
+        open: async () => {
+          throw new Error('native module failed');
+        },
+      },
+    });
+    await expect(reader.getItem(STORAGE_KEY)).resolves.toBeNull();
+    expect(data.map.size).toBe(0);
+    expect(keys.map.size).toBe(0);
   });
 });

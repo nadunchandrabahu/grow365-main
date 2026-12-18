@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomBytes } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 
+import { deviceAesGcm } from './deviceAesGcm';
 import { createEncryptedStorage, type EncryptedStorage } from './encryptedStorage';
 
 /**
@@ -28,5 +29,6 @@ export function createDeviceSessionStorage(): EncryptedStorage {
       removeItem: (key) => AsyncStorage.removeItem(key),
     },
     randomBytes: getRandomBytes,
+    cipher: deviceAesGcm,
   });
 }
