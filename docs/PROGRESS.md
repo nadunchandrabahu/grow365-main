@@ -18,6 +18,13 @@ Next: <next task or what is needed from the human>
 
 ---
 
+### 2026-12-18 · Full Maestro run after 6.1ai–6.1ap · DONE
+- Why the full suite: 6.1am changed a shared subflow (`.maestro/subflows/choose-theme.yaml`), and the deferred flows (groups-lou's 6.1an checks) were due. The human: "proceed with emulator flows, manage memory so it doesn't stop".
+- Setup: local `npx supabase db reset`; Studio paused for the run (started again after); emulator and Metro 8082 started as standalone processes; `hide_error_dialogs` on; watchdog `memwatch2.ps1` (one dip to 0.7 GB free RAM, recovered without action; no freeze dialog).
+- `npm run e2e -- -e METRO_URL=http://10.0.2.2:8082`: 35 of 36 passed in about 1 h 50 min. Failed: Lou's updates at `feed-post-0-video-player` (step 128): the feed was scrolled below the new top post, so the autoplaying player wasn't on screen (video viewability timing, seen before). Local `db reset` (the flow's "I did it" runs once a day), then `--include-tags lou`: 1/1 passed in 5m 40s. Every flow has a passing result.
+- Screenshots checked: `groups-lou-link-dark.png` (orange dot and fading line between new posts in Lou's updates), plus the 6.1ap feed screenshots above.
+- Emulator and Metro stopped afterwards.
+
 ### 2026-12-18 · Device checks for 6.1ap confirmed
 - The human, on the Pixel (dev build, cloud dev): "all checks complete. all good". 6.1ap ticked.
 
